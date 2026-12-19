@@ -105,5 +105,12 @@ export async function reviewCertEntry(db, siteId, kind, value, action, now) {
           .bind(siteId, kind, value, now)
       : db.prepare('DELETE FROM cert_baseline WHERE site_id = ?1 AND kind = ?2 AND value = ?3').bind(siteId, kind, value);
   const result = await statement.run();
+  if (result.meta.changes > 0 && action === 'remove' && kind === 'subdomain') {
+    // A subdomain that is no longer watched cannot stay an open takeover risk.
+    await db
+      .prepare("UPDATE findings SET resolved_at = ?3 WHERE site_id = ?1 AND kind = 'takeover' AND subject = ?2 AND resolved_at IS NULL")
+      .bind(siteId, value, now)
+      .run();
+  }
   return result.meta.changes > 0;
 }

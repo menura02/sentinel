@@ -232,6 +232,8 @@ CT monitoring does not catch lookalike domains such as `examp1e.com`. That is wh
 ### Subdomain takeover check
 For each known subdomain, Sentinel resolves its CNAME. If the target is a hosted service (GitHub Pages, cloud storage buckets, Heroku and others) and the response matches a known "this resource does not exist" fingerprint, the subdomain can be claimed by anyone. Sentinel flags it so you can delete the DNS record. The fingerprint list is based on the open-source [can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz) project.
 
+Each subdomain recorded by the certificate watch is checked about once a day, up to five per tick: one DNS-over-HTTPS lookup follows the CNAME chain, and only when it ends at a listed service does Sentinel request the subdomain over HTTP to compare the answer with the fingerprint (services marked by `NXDOMAIN`, such as Azure, need no request: the lookup itself shows the target is gone). Only services marked "Vulnerable" in the list are used, and the list (CC BY 4.0) is kept in `packages/core/security/takeover-fingerprints.js`. Removing a subdomain in the Certificates dialog also closes its takeover finding.
+
 ### SEO spam and cloaking detection
 Hacked sites often show spam only to search engines. Sentinel fetches the homepage twice, once as a regular browser and once with a search engine user agent, and alerts if:
 - the two versions differ markedly in text or links
@@ -388,7 +390,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Certificate and subdomain watch
 - [x] Security score (A–F) and `security.txt` check
 - [x] SEO spam and cloaking detection
-- [ ] Subdomain takeover check
+- [x] Subdomain takeover check
 - [ ] CMS version check
 - [ ] Have I Been Pwned integration
 - [ ] Lookalike domain watch
