@@ -1,10 +1,11 @@
 /**
  * Sentinel cron worker.
  *
- * One cron trigger fires every minute. Each tick will pick the sites that are due,
- * run their checks, evaluate alert rules and send notifications (see README.md).
- * The logic is added roadmap item by roadmap item; this file is only the entry point.
+ * One cron trigger fires every minute. Each tick picks the sites that are due,
+ * runs their checks and stores the results (see README.md). Alert rules and
+ * notifications are added with their roadmap items.
  */
+import { runTick } from './tick.js';
 
 /**
  * @typedef {object} Env
@@ -15,7 +16,9 @@ export default {
   /**
    * @param {ScheduledController} controller
    * @param {Env} env
-   * @param {ExecutionContext} ctx
+   * @param {ExecutionContext} _ctx
    */
-  async scheduled(controller, env, ctx) {},
+  async scheduled(controller, env, _ctx) {
+    await runTick(env, controller.scheduledTime);
+  },
 };

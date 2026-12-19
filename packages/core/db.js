@@ -8,3 +8,118 @@ export const SITE_STATUSES = /** @type {const} */ (['UP', 'DOWN', 'MAINTENANCE',
 
 /** Allowed per-site check intervals in minutes, matching the CHECK constraint on sites.interval_min. */
 export const CHECK_INTERVALS = /** @type {const} */ ([1, 5, 15, 30, 60]);
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/**
+ * @typedef {object} DueSite
+ * @property {number} id
+ * @property {string} name
+ * @property {string} url
+ * @property {number} interval_min
+ * @property {string | null} keyword
+ * @property {string | null} error_keyword
+ * @property {number} maintenance
+ */
+
+/**
+ * Active sites whose next check time has arrived, most overdue first.
+ * Sites without a state row (never checked) are due immediately. Paused sites are skipped;
+ * sites in maintenance mode are still checked.
+ * @param {D1Database} db
+ * @param {number} now   epoch ms
+ * @param {number} limit
+ * @returns {Promise<DueSite[]>}
+ */
+export async function listDueSites(db, now, limit) {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance
+         FROM sites s
+         LEFT JOIN site_state st ON st.site_id = s.id
+        WHERE s.active = 1
+          AND (st.next_check_at IS NULL OR st.next_check_at <= ?1)
+        ORDER BY COALESCE(st.next_check_at, 0), s.id
+        LIMIT ?2`,
+    )
+    .bind(now, limit)
+    .all();
+  return /** @type {DueSite[]} */ (results);
+}
+
+/**
+ * The time a site is next due: the start of the tick's minute plus the site's interval.
+ * Aligning to the minute keeps the schedule from drifting by the few seconds a tick takes.
+ * @param {number} intervalMin
+ * @param {number} tickTime  epoch ms of the cron tick
+ */
+export function nextCheckAt(intervalMin, tickTime) {
+  return Math.floor(tickTime / MINUTE) * MINUTE + intervalMin * MINUTE;
+}
+
+/**
+ * @typedef {object} CheckRow
+ * @property {number} siteId
+ * @property {number} intervalMin
+ * @property {boolean} ok
+ * @property {number | null} statusCode
+ * @property {number} responseMs
+ * @property {boolean} retried
+ * @property {string | null} error
+ */
+
+/**
+ * Writes check results to `checks` and the latest values to `site_state` in one batch.
+ * @param {D1Database} db
+ * @param {CheckRow[]} rows
+ * @param {number} tickTime  epoch ms of the cron tick, used for the next due time
+ * @param {number} now       epoch ms when the checks finished
+ */
+export async function saveCheckResults(db, rows, tickTime, now) {
+  if (rows.length === 0) return;
+  const insertCheck = db.prepare(
+    `INSERT INTO checks (site_id, ts, ok, status_code, response_ms, retried, error)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+  );
+  const upsertState = db.prepare(
+    `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?2)
+     ON CONFLICT (site_id) DO UPDATE SET
+       last_check_at    = excluded.last_check_at,
+       next_check_at    = excluded.next_check_at,
+       last_status_code = excluded.last_status_code,
+       last_response_ms = excluded.last_response_ms,
+       last_error       = excluded.last_error,
+       updated_at       = excluded.updated_at`,
+  );
+  const statements = rows.flatMap((r) => [
+    insertCheck.bind(r.siteId, now, r.ok ? 1 : 0, r.statusCode, r.responseMs, r.retried ? 1 : 0, r.error),
+    upsertState.bind(r.siteId, now, nextCheckAt(r.intervalMin, tickTime), r.statusCode, r.responseMs, r.error),
+  ]);
+  await db.batch(statements);
+}
+
+/**
+ * Reads one setting as an integer, falling back to a default when it is missing or invalid.
+ * @param {D1Database} db
+ * @param {string} key
+ * @param {number} fallback
+ */
+export async function getIntSetting(db, key, fallback) {
+  const value = await db.prepare('SELECT value FROM settings WHERE key = ?1').bind(key).first('value');
+  const n = Number.parseInt(String(value ?? ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * Deletes check rows older than the retention period (settings.checks_retention_days, default 30).
+ * @param {D1Database} db
+ * @param {number} now  epoch ms
+ * @returns {Promise<number>} number of rows deleted
+ */
+export async function pruneChecks(db, now) {
+  const days = await getIntSetting(db, 'checks_retention_days', 30);
+  const result = await db.prepare('DELETE FROM checks WHERE ts < ?1').bind(now - days * DAY).run();
+  return result.meta.changes;
+}
