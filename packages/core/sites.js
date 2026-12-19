@@ -6,6 +6,7 @@ import { CHECK_INTERVALS } from './db.js';
 import { AUTH_SECRET, BODY_METHODS, formatAssertionLines, formatHeaderLines, HTTP_METHODS, MAX_BODY, parseAssertionLines, parseHeaderLines, parseStatusSpec } from './checks/api.js';
 import { displayStatus } from './status.js';
 import { windowOpenSql } from './maintenance.js';
+import { listingsFromSubjects } from './dnsbl.js';
 
 const MAX_NAME = 200;
 const MAX_URL = 2048;
@@ -177,6 +178,8 @@ export async function listSites(db, now = Date.now()) {
                 WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
+              (SELECT json_group_array(f.subject) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'dnsbl' AND f.resolved_at IS NULL) AS dnsbl,
               (SELECT json_group_array(l.domain) FROM lookalikes l
                 WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes,
               ${windowOpenSql('s', '?NOW')} AS window_open
@@ -216,6 +219,8 @@ export async function getSite(db, id, now = Date.now()) {
                 WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
+              (SELECT json_group_array(f.subject) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'dnsbl' AND f.resolved_at IS NULL) AS dnsbl,
               (SELECT json_group_array(l.domain) FROM lookalikes l
                 WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes,
               ${windowOpenSql('s', '?NOW')} AS window_open
@@ -367,6 +372,7 @@ function toApiSite(row) {
     exposed_files: (parse(row.exposed_files) ?? []).sort(),
     seo_spam: (parse(row.seo_spam) ?? []).sort(),
     takeover: (parse(row.takeover) ?? []).sort(),
+    dnsbl: listingsFromSubjects(parse(row.dnsbl) ?? []),
     lookalikes: (parse(row.lookalikes) ?? []).sort(),
     cms: row.cms_name
       ? {

@@ -4,6 +4,8 @@
  * interpreted as markup by Telegram or email clients.
  */
 
+import { LIST_NAMES } from '../security/dnsbl.js';
+
 /** @typedef {'tr' | 'en'} Language */
 
 /**
@@ -98,6 +100,11 @@ const TEXT = {
       `${p.subdomain} → ${p.cname} (${p.service})`,
       'Bu kayıt artık var olmayan bir hizmeti gösteriyor; başkası bu adı alıp alt alan adında kendi içeriğini yayınlayabilir. Kullanılmıyorsa DNS kaydını sil.',
     ],
+    dnsbl: (p) => [
+      `🔴 KARA LİSTEDE: ${p.site_name}`,
+      ...(p.listings ?? []).map((l) => `- ${l.target}: ${l.list}`),
+      'Bu sunucudan giden e-postalar reddedilebilir; sunucu ya da site spam veya zararlı yazılım için kötüye kullanılmış olabilir. Nedeni bulup düzelttikten sonra listenin sitesinden kaldırma iste.',
+    ],
     outdated_cms: (p) => [
       `🟠 GÜNCEL OLMAYAN CMS: ${p.site_name}`,
       `${p.cms} ${p.version} kullanılıyor, son sürüm ${p.latest}.`,
@@ -178,6 +185,11 @@ const TEXT = {
       `${p.subdomain} → ${p.cname} (${p.service})`,
       'This record points to a service that no longer exists; anyone can claim it and publish their own content on the subdomain. Delete the DNS record if it is not in use.',
     ],
+    dnsbl: (p) => [
+      `🔴 BLOCKLISTED: ${p.site_name}`,
+      ...(p.listings ?? []).map((l) => `- ${l.target}: ${l.list}`),
+      'Mail sent from this server may be rejected, and the server or site may have been abused for spam or malware. Find and fix the cause, then ask the list to remove the entry on its website.',
+    ],
     outdated_cms: (p) => [
       `🟠 OUTDATED CMS: ${p.site_name}`,
       `${p.cms} ${p.version} is in use; the latest release is ${p.latest}.`,
@@ -198,13 +210,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
   },
 };
 
@@ -416,10 +428,20 @@ function integrationAlert(lang, p) {
   return [`🟠 ${name.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}: ${p.label || p.site_name}`, text];
 }
 
+/**
+ * "<ip or domain> <list id>" as "<ip or domain> (<list name>)".
+ * @param {string} subject
+ */
+function dnsblDetail(subject) {
+  const [target, list] = String(subject).split(' ');
+  return list ? `${target} (${LIST_NAMES[list] ?? list})` : target;
+}
+
 const SCORE_ISSUES = {
   tr: {
     exposed_file: (d) => `Herkese açık dosya: ${d}`,
     takeover: (d) => `Ele geçirilebilir alt alan adı: ${d}`,
+    dnsbl: (d) => `Kara listede: ${dnsblDetail(d)}`,
     seo_spam: (d) => `SEO spam: ${SPAM_REASON.tr[d] ?? d}`,
     flagged_unsafe: () => 'Güvenli olmayan site olarak işaretli',
     script_pending: (d) => `Onaylanmamış script alan adı: ${d}`,
@@ -436,6 +458,7 @@ const SCORE_ISSUES = {
   en: {
     exposed_file: (d) => `Publicly reachable file: ${d}`,
     takeover: (d) => `Subdomain open to takeover: ${d}`,
+    dnsbl: (d) => `Blocklisted: ${dnsblDetail(d)}`,
     seo_spam: (d) => `SEO spam: ${SPAM_REASON.en[d] ?? d}`,
     flagged_unsafe: () => 'Flagged as unsafe',
     script_pending: (d) => `Unapproved script domains: ${d}`,

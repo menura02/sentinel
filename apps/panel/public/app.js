@@ -263,6 +263,9 @@ function renderSites() {
         Array.isArray(site.takeover) && site.takeover.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('takeover.list') }, site.takeover.map((name) =>
             h('li', {}, [h('span', { text: t('takeover.tag') }), h('code', { class: 'num', text: name })]))),
+        Array.isArray(site.dnsbl) && site.dnsbl.length > 0 &&
+          h('ul', { class: 'broken-links', 'aria-label': t('dnsbl.list') }, site.dnsbl.map((l) =>
+            h('li', {}, [h('span', { text: t('dnsbl.tag') }), h('code', { class: 'num', text: l.target }), ` ${l.list}`]))),
         Array.isArray(site.lookalikes) && site.lookalikes.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('lookalike.list') }, site.lookalikes.map((name) =>
             h('li', {}, [h('span', { text: t('lookalike.tag') }), h('code', { class: 'num', text: name })]))),
@@ -1336,7 +1339,7 @@ function renderDetail() {
       h('li', {}, [
         h('span', { class: `badge weight-${issue.weight}`, text: t(`score.weight.${issue.weight}`) }),
         ' ',
-        t(`score.issue.${issue.code}`, { detail: issue.code === 'seo_spam' ? t(`spam.reason.${issue.detail}`) : issue.detail ?? '' }),
+        t(`score.issue.${issue.code}`, { detail: issue.code === 'seo_spam' ? t(`spam.reason.${issue.detail}`) : issue.code === 'dnsbl' ? String(issue.detail ?? '').replace(' ', ' · ') : issue.detail ?? '' }),
       ])),
   );
 
