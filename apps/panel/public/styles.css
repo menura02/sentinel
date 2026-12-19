@@ -262,6 +262,7 @@ input[aria-invalid="true"] { border-color: var(--down); }
 }
 .field-row { display: grid; align-items: start; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin-bottom: .75rem; }
 
+.field[hidden] { display: none; }
 .field { display: grid; gap: .25rem; margin-bottom: .75rem; }
 .field label { font-weight: 600; font-size: .9375rem; }
 .hint { margin: 0; font-size: .8125rem; color: var(--text-muted); }

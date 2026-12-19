@@ -63,6 +63,7 @@ const TEXT = {
     ],
     test: () => ['✅ Sentinel test bildirimi', 'Bu kanal çalışıyor.'],
     monthly_report: (p) => monthlyReport('tr', p),
+    integration: (p) => integrationAlert('tr', p),
   },
   en: {
     down: (p) => [`🔴 DOWN: ${p.site_name}`, p.site_url, `Cause: ${cause('en', p.cause)}`],
@@ -96,6 +97,7 @@ const TEXT = {
     ],
     test: () => ['✅ Sentinel test notification', 'This channel works.'],
     monthly_report: (p) => monthlyReport('en', p),
+    integration: (p) => integrationAlert('en', p),
   },
 };
 
@@ -104,13 +106,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', integration: 'Integration alert',
   },
 };
 
@@ -132,7 +134,11 @@ export function normalizeLanguage(language) {
 export function renderAlert(type, payload, language) {
   const lang = normalizeLanguage(language);
   const lines = TEXT[lang][type](/** @type {any} */ (payload));
-  const label = 'heartbeat_name' in payload && payload.heartbeat_name ? payload.heartbeat_name : 'site_name' in payload ? payload.site_name : '';
+  const label = 'heartbeat_name' in payload && payload.heartbeat_name
+    ? payload.heartbeat_name
+    : 'label' in payload && payload.label
+      ? payload.label
+      : 'site_name' in payload ? payload.site_name : '';
   const name = label ? ` ${label}` : '';
   if (type === 'monthly_report' && 'month' in payload) {
     return { subject: `[Sentinel] ${SUBJECTS[lang][type]} ${payload.month}:${name}`, text: lines.join('\n') };
@@ -240,4 +246,42 @@ function monthlyReport(lang, p) {
   if (s.scripts_pending > 0) lines.push(r.scripts(s.scripts_pending));
   lines.push('', r.footer);
   return lines;
+}
+
+const INTEGRATION = {
+  tr: {
+    names: { email_dns: 'E-posta DNS', domain_expiry: 'Alan adı', brevo: 'Brevo', gsc: 'Search Console' },
+    codes: {
+      spf_missing: () => 'SPF kaydı yok. Alan adın adına sahte e-posta gönderilebilir.',
+      spf_multiple: () => 'Birden fazla SPF kaydı var. SPF bu durumda geçersiz sayılır.',
+      spf_permissive: () => 'SPF kaydı "+all" ile bitiyor: herkes alan adın adına e-posta gönderebilir.',
+      dmarc_missing: () => 'DMARC kaydı yok.',
+      dmarc_none: () => 'DMARC politikası "none": sahte e-postalar engellenmiyor.',
+      dkim_missing: (p) => `DKIM anahtarı bulunamadı (seçici: ${p.selector}).`,
+      domain_expiring: (p) => (Number(p.days) < 0 ? 'Alan adının kaydı sona erdi.' : `Alan adının kaydı ${p.days} gün içinde sona eriyor.`),
+    },
+  },
+  en: {
+    names: { email_dns: 'Email DNS', domain_expiry: 'Domain', brevo: 'Brevo', gsc: 'Search Console' },
+    codes: {
+      spf_missing: () => 'No SPF record. Anyone can send email that claims to be from your domain.',
+      spf_multiple: () => 'More than one SPF record. SPF treats this as invalid.',
+      spf_permissive: () => 'The SPF record ends in "+all": anyone may send email for your domain.',
+      dmarc_missing: () => 'No DMARC record.',
+      dmarc_none: () => 'DMARC policy is "none": spoofed email is not blocked.',
+      dkim_missing: (p) => `No DKIM key found (selector: ${p.selector}).`,
+      domain_expiring: (p) => (Number(p.days) < 0 ? 'The domain registration has expired.' : `The domain registration expires in ${p.days} days.`),
+    },
+  },
+};
+
+/**
+ * @param {Language} lang
+ * @param {Record<string, any>} p  { integration, label, code, params }
+ */
+function integrationAlert(lang, p) {
+  const t = INTEGRATION[lang];
+  const name = t.names[p.integration] ?? p.integration;
+  const text = t.codes[p.code]?.(p.params ?? {}) ?? p.code;
+  return [`🟠 ${name.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}: ${p.label || p.site_name}`, text];
 }

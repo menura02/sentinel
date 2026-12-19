@@ -1,0 +1,158 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestD1 } from '../../../test/d1.js';
+import { renderAlert } from '../alerts/messages.js';
+import { normalizeDomain, txtValues } from './doh.js';
+import { check as domainCheck, expiryDate } from './domain-expiry.js';
+import { check as emailCheck } from './email-dns.js';
+import { createIntegration, listIntegrations, runIntegrationsJob, validateIntegrationInput } from './index.js';
+
+const DAY = 864e5;
+const now = Date.UTC(2026, 5, 1);
+
+/** Fake DoH: records keyed by "name TYPE" → array of TXT strings, or a status number. */
+function doh(records) {
+  return vi.fn(async (url) => {
+    const u = new URL(url);
+    if (u.hostname !== 'cloudflare-dns.com') throw new Error(`unexpected ${url}`);
+    const entry = records[`${u.searchParams.get('name')} ${u.searchParams.get('type')}`];
+    if (typeof entry === 'number') return Response.json({ Status: entry });
+    return Response.json({ Status: entry ? 0 : 3, Answer: (entry ?? []).map((v) => ({ type: 16, data: `"${v}"` })) });
+  });
+}
+
+describe('doh helpers', () => {
+  it('joins split TXT strings and unescapes quotes', () => {
+    expect(txtValues([{ type: 16, data: '"v=spf1 include:_spf.example" " -all"' }, { type: 5, data: 'x.' }, { type: 16, data: '"a\\"b"' }])).toEqual(['v=spf1 include:_spf.example -all', 'a"b']);
+  });
+  it('accepts bare domain names only', () => {
+    expect(normalizeDomain(' Example.COM. ')).toBe('example.com');
+    expect(normalizeDomain('https://example.com')).toBeNull();
+    expect(normalizeDomain('localhost')).toBeNull();
+    expect(normalizeDomain('a..b.com')).toBeNull();
+  });
+});
+
+describe('email DNS', () => {
+  it('passes a domain with SPF, an enforcing DMARC policy and DKIM keys', async () => {
+    vi.stubGlobal('fetch', doh({
+      'example.com TXT': ['google-site-verification=x', 'v=spf1 include:_spf.google.com ~all'],
+      '_dmarc.example.com TXT': ['v=DMARC1; p=quarantine; rua=mailto:d@example.com'],
+      'google._domainkey.example.com TXT': ['v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA'],
+    }));
+    const r = await emailCheck({ domain: 'example.com', dkim_selectors: ['google'] });
+    expect(r).toEqual({
+      status: 'ok',
+      metrics: { spf: 'v=spf1 include:_spf.google.com ~all', dmarc_policy: 'quarantine', dmarc: true, dkim: { google: true } },
+      alerts: [],
+      requests: 3,
+    });
+  });
+
+  it('flags missing, duplicate and permissive records', async () => {
+    vi.stubGlobal('fetch', doh({ 'a.example TXT': ['v=spf1 +all'], '_dmarc.a.example TXT': ['v=DMARC1; p=none'] }));
+    expect((await emailCheck({ domain: 'a.example', dkim_selectors: ['s1'] })).alerts.map((a) => a.key)).toEqual(['spf_permissive', 'dmarc_none', 'dkim_missing:s1']);
+    vi.stubGlobal('fetch', doh({ 'b.example TXT': ['v=spf1 -all', 'v=spf1 ~all'] }));
+    expect((await emailCheck({ domain: 'b.example' })).alerts.map((a) => a.key)).toEqual(['spf_multiple', 'dmarc_missing']);
+    vi.stubGlobal('fetch', doh({}));
+    const none = await emailCheck({ domain: 'c.example' });
+    expect(none.status).toBe('warn');
+    expect(none.alerts.map((a) => a.key)).toEqual(['spf_missing', 'dmarc_missing']);
+  });
+
+  it('reports an error, not an alert, when DNS lookups fail', async () => {
+    vi.stubGlobal('fetch', doh({ 'd.example TXT': 2 }));
+    expect(await emailCheck({ domain: 'd.example' })).toEqual({ status: 'error', metrics: { error: 'dns_error' }, alerts: [], requests: 1 });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('x'); }));
+    expect((await emailCheck({ domain: 'd.example' })).metrics.error).toBe('dns_unavailable');
+  });
+});
+
+describe('domain expiry', () => {
+  const rdap = (expires, status = 200) => vi.fn(async (url) => {
+    expect(String(url)).toBe('https://rdap.org/domain/example.com');
+    return status === 200 ? Response.json({ events: [{ eventAction: 'registration', eventDate: '2010-01-01T00:00:00Z' }, { eventAction: 'expiration', eventDate: new Date(expires).toISOString() }] }) : new Response('', { status });
+  });
+
+  it('reads the expiration event', () => {
+    expect(expiryDate({ events: [{ eventAction: 'expiration', eventDate: '2027-01-02T03:04:05Z' }] })).toBe(Date.UTC(2027, 0, 2, 3, 4, 5));
+    expect(expiryDate({})).toBeNull();
+  });
+
+  it('alerts at 30, 7 and 1 days with a different key each time', async () => {
+    vi.stubGlobal('fetch', rdap(now + 200 * DAY));
+    expect(await domainCheck({ domain: 'example.com' }, {}, { now })).toEqual({ status: 'ok', metrics: { expires_at: now + 200 * DAY, days_left: 200 }, alerts: [], requests: 2 });
+    vi.stubGlobal('fetch', rdap(now + 20 * DAY));
+    expect((await domainCheck({ domain: 'example.com' }, {}, { now })).alerts).toEqual([{ key: 'domain_expiring:30', code: 'domain_expiring', params: { days: '20' } }]);
+    vi.stubGlobal('fetch', rdap(now + 5 * DAY));
+    expect((await domainCheck({ domain: 'example.com' }, {}, { now })).alerts[0].key).toBe('domain_expiring:7');
+    vi.stubGlobal('fetch', rdap(now - DAY));
+    expect((await domainCheck({ domain: 'example.com' }, {}, { now })).alerts[0].key).toBe('domain_expiring:1');
+  });
+
+  it('reports registries without RDAP as errors', async () => {
+    vi.stubGlobal('fetch', rdap(0, 404));
+    expect((await domainCheck({ domain: 'example.com' }, {}, { now })).metrics.error).toBe('rdap_not_found');
+  });
+});
+
+describe('integration runner', () => {
+  /** @type {ReturnType<typeof createTestD1>} */
+  let db;
+  beforeEach(() => {
+    db = createTestD1();
+  });
+
+  it('validates input', () => {
+    expect(validateIntegrationInput({ type: 'email_dns', config: { domain: 'Example.com', dkim_selectors: 'google, mail' } })).toEqual({
+      ok: true,
+      value: { type: 'email_dns', site_id: null, config: { domain: 'example.com', dkim_selectors: ['google', 'mail'] } },
+    });
+    expect(validateIntegrationInput({ type: 'nope' })).toEqual({ ok: false, errors: { type: 'invalid' } });
+    expect(validateIntegrationInput({ type: 'domain_expiry', config: { domain: 'x' }, site_id: 'a' })).toEqual({ ok: false, errors: { site_id: 'invalid', domain: 'invalid_domain' } });
+    expect(validateIntegrationInput({ type: 'email_dns', config: { domain: 'a.com', dkim_selectors: ['bad selector'] } }).ok).toBe(false);
+  });
+
+  it('runs one due integration a day and alerts only when a problem first appears', async () => {
+    const { integration } = /** @type {any} */ (await createIntegration(db, { type: 'email_dns', site_id: null, config: { domain: 'a.example' } }, 0));
+    vi.stubGlobal('fetch', doh({ 'a.example TXT': ['v=spf1 -all'] }));
+
+    const first = await runIntegrationsJob({ DB: db }, now, 20);
+    expect(first.requests).toBe(2);
+    expect(first.alerts).toEqual([{
+      dedupKey: `integration:${integration.id}:dmarc_missing:${now}`,
+      type: 'integration',
+      siteId: null,
+      payload: { integration: 'email_dns', label: 'a.example', code: 'dmarc_missing', params: {} },
+    }]);
+    expect((await runIntegrationsJob({ DB: db }, now + DAY - 1, 20)).requests).toBe(0);
+    expect((await runIntegrationsJob({ DB: db }, now + DAY, 20)).alerts).toEqual([]);
+
+    // A DNS outage keeps the open alert, so it is not sent again after the outage.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502 })));
+    await runIntegrationsJob({ DB: db }, now + 2 * DAY, 20);
+    expect((await listIntegrations(db))[0]).toMatchObject({ status: 'error', open_alerts: ['dmarc_missing'] });
+    vi.stubGlobal('fetch', doh({ 'a.example TXT': ['v=spf1 -all'] }));
+    expect((await runIntegrationsJob({ DB: db }, now + 3 * DAY, 20)).alerts).toEqual([]);
+
+    // Fixed, then broken again: alerts again.
+    vi.stubGlobal('fetch', doh({ 'a.example TXT': ['v=spf1 -all'], '_dmarc.a.example TXT': ['v=DMARC1; p=reject'] }));
+    await runIntegrationsJob({ DB: db }, now + 4 * DAY, 20);
+    expect((await listIntegrations(db))[0]).toMatchObject({ status: 'ok', open_alerts: [] });
+    vi.stubGlobal('fetch', doh({ 'a.example TXT': ['v=spf1 -all'] }));
+    expect((await runIntegrationsJob({ DB: db }, now + 5 * DAY, 20)).alerts).toHaveLength(1);
+  });
+
+  it('waits when the budget is too small', async () => {
+    await createIntegration(db, { type: 'email_dns', site_id: null, config: { domain: 'a.example' } }, 0);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runIntegrationsJob({ DB: db }, now, 3)).toEqual({ requests: 0, alerts: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('renders integration alerts', () => {
+    const msg = renderAlert('integration', { site_name: '', site_url: '', integration: 'domain_expiry', label: 'example.com', code: 'domain_expiring', params: { days: '5' } }, 'tr');
+    expect(msg).toEqual({ subject: '[Sentinel] Entegrasyon uyarısı: example.com', text: '🟠 ALAN ADI: example.com\nAlan adının kaydı 5 gün içinde sona eriyor.' });
+    expect(renderAlert('integration', { integration: 'email_dns', label: 'a.example', code: 'dkim_missing', params: { selector: 's1' } }, 'en').text).toBe('🟠 EMAIL DNS: a.example\nNo DKIM key found (selector: s1).');
+  });
+});
