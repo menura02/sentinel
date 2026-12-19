@@ -70,5 +70,16 @@
   "toast.saved": "Saved.",
   "toast.deleted": "Deleted.",
   "toast.testSent": "Test notification sent to {name}.",
-  "toast.testFailed": "Test to {name} failed: {error}"
+  "toast.testFailed": "Test to {name} failed: {error}",
+  "scripts.review": "Needs review ({n})",
+  "scripts.title": "Script domains: {name}",
+  "scripts.intro": "Domains this page loads scripts or iframes from. The first scan is approved automatically; new domains wait for your review.",
+  "scripts.empty": "No script domains recorded yet. They appear after the next check.",
+  "scripts.approved": "Approved",
+  "scripts.pending": "New",
+  "scripts.firstSeen": "First seen",
+  "action.scripts": "Scripts",
+  "action.approve": "Approve",
+  "action.remove": "Remove",
+  "action.close": "Close"
 }

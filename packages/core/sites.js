@@ -99,7 +99,8 @@ export async function listSites(db) {
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
-              st.keyword_ok, st.headers
+              st.keyword_ok, st.headers,
+              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         ORDER BY s.name COLLATE NOCASE, s.id`,
@@ -118,7 +119,8 @@ export async function getSite(db, id) {
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
-              st.keyword_ok, st.headers
+              st.keyword_ok, st.headers,
+              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.id = ?1`,
@@ -219,6 +221,7 @@ function toApiSite(row) {
     last_error: row.last_error ?? null,
     keyword_ok: row.keyword_ok == null ? null : row.keyword_ok === 1,
     headers,
+    scripts_pending: Number(row.scripts_pending ?? 0),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

@@ -70,5 +70,16 @@
   "toast.saved": "Kaydedildi.",
   "toast.deleted": "Silindi.",
   "toast.testSent": "{name} kanalına test bildirimi gönderildi.",
-  "toast.testFailed": "{name} kanalına test başarısız: {error}"
+  "toast.testFailed": "{name} kanalına test başarısız: {error}",
+  "scripts.review": "İnceleme gerekli ({n})",
+  "scripts.title": "Script alan adları: {name}",
+  "scripts.intro": "Bu sayfanın script ya da iframe yüklediği alan adları. İlk tarama otomatik onaylanır; yeni alan adları senin incelemeni bekler.",
+  "scripts.empty": "Henüz kayıtlı script alan adı yok. Bir sonraki kontrolden sonra görünür.",
+  "scripts.approved": "Onaylı",
+  "scripts.pending": "Yeni",
+  "scripts.firstSeen": "İlk görülme",
+  "action.scripts": "Scriptler",
+  "action.approve": "Onayla",
+  "action.remove": "Kaldır",
+  "action.close": "Kapat"
 }

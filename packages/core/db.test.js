@@ -96,3 +96,17 @@ describe('0002_outbox.sql', () => {
     expect(() => db.prepare("INSERT INTO outbox (created_at, dedup_key, type, payload, next_attempt_at) VALUES (?, 'x', 'bogus', '{}', ?)").run(now, now)).toThrow(/CHECK/);
   });
 });
+
+describe('0003_script_baseline.sql', () => {
+  it('keeps queued alerts and accepts new alert types after rebuilding the outbox', () => {
+    db.exec(outboxSql);
+    db.prepare("INSERT INTO outbox (created_at, dedup_key, type, payload, next_attempt_at) VALUES (1, 'down:1', 'down', '{}', 1)").run();
+    db.exec(readFileSync(new URL('../../migrations/0003_script_baseline.sql', import.meta.url), 'utf8'));
+    expect(db.prepare('SELECT dedup_key FROM outbox').all()).toEqual([{ dedup_key: 'down:1' }]);
+    expect(() => db.prepare("INSERT INTO outbox (created_at, dedup_key, type, payload, next_attempt_at) VALUES (1, 'new_script:1:x:1', 'new_script', '{}', 1)").run()).not.toThrow();
+    expect(() => db.prepare("INSERT INTO outbox (created_at, dedup_key, type, payload, next_attempt_at) VALUES (1, 'down:1', 'down', '{}', 1)").run()).toThrow(/UNIQUE/);
+    const id = addSite();
+    db.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (?, 'a.example', 'approved', 0, 0)").run(id);
+    expect(() => db.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (?, 'b.example', 'maybe', 0, 0)").run(id)).toThrow(/CHECK/);
+  });
+});

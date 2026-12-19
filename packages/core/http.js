@@ -15,8 +15,8 @@ export function json(body, status = 200) {
 }
 
 /**
- * Wraps an API handler so it verifies the Cloudflare Access JWT itself (CLAUDE.md
- * rule 5), even though the /api middleware and Access already do, and turns
+ * Wraps an API handler so it verifies the Cloudflare Access JWT itself, even
+ * though the /api middleware and Access already do, and turns
  * unexpected errors into a plain 500 without details.
  * @template {{ request: Request, env: any }} C
  * @param {(context: C) => Promise<Response>} handler

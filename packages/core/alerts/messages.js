@@ -16,6 +16,7 @@
  * @property {number} [reminder_count]
  * @property {'missing' | 'error_word'} [reason]
  * @property {string} [header]
+ * @property {string} [domain]
  */
 
 const CAUSES = {
@@ -34,6 +35,12 @@ const TEXT = {
       p.reason === 'error_word' ? 'Sayfada hata kelimesi görüldü.' : 'Beklenen kelime sayfada yok.',
     ],
     header_lost: (p) => [`🟠 GÜVENLİK BAŞLIĞI KAYBOLDU: ${p.site_name}`, p.site_url, `Başlık: ${p.header}`],
+    new_script: (p) => [
+      `🔴 YENİ SCRIPT ALAN ADI: ${p.site_name}`,
+      p.site_url,
+      `Alan adı: ${p.domain}`,
+      'Bu alan adını sen eklemediysen site ele geçirilmiş olabilir. Panelden onayla ya da incele.',
+    ],
     test: () => ['✅ Sentinel test bildirimi', 'Bu kanal çalışıyor.'],
   },
   en: {
@@ -46,13 +53,25 @@ const TEXT = {
       p.reason === 'error_word' ? 'An error word appeared on the page.' : 'The expected word is missing from the page.',
     ],
     header_lost: (p) => [`🟠 SECURITY HEADER LOST: ${p.site_name}`, p.site_url, `Header: ${p.header}`],
+    new_script: (p) => [
+      `🔴 NEW SCRIPT DOMAIN: ${p.site_name}`,
+      p.site_url,
+      `Domain: ${p.domain}`,
+      'If you did not add this domain, the site may be compromised. Approve or review it in the dashboard.',
+    ],
     test: () => ['✅ Sentinel test notification', 'This channel works.'],
   },
 };
 
 const SUBJECTS = {
-  tr: { down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime', header_lost: 'Güvenlik başlığı kayboldu', test: 'Test bildirimi' },
-  en: { down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword', header_lost: 'Security header lost', test: 'Test notification' },
+  tr: {
+    down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
+    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', test: 'Test bildirimi',
+  },
+  en: {
+    down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
+    header_lost: 'Security header lost', new_script: 'New script domain', test: 'Test notification',
+  },
 };
 
 /**
