@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../test/d1.js';
-import { runHttpsRedirectJob, runSslJob } from './daily.js';
+import { runBrokenLinksJob, runHttpsRedirectJob, runSslJob } from './daily.js';
+import { FakeHTMLRewriter } from '../../test/htmlrewriter.js';
 
 const DAY = 864e5;
 const t0 = Date.UTC(2026, 0, 2);
@@ -116,6 +117,44 @@ describe('runSslJob', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     expect(await runSslJob({ DB: db }, now, 1)).toEqual({ requests: 0, alerts: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('runBrokenLinksJob', () => {
+  const linkState = (id) => db.raw.prepare('SELECT links_checked_at AS at, links_checked AS checked, broken_links AS broken FROM site_state WHERE site_id = ?').get(id);
+  const html = '<a href="/ok">ok</a><a href="/missing">missing</a>';
+
+  beforeEach(() => vi.stubGlobal('HTMLRewriter', FakeHTMLRewriter));
+
+  it('stores the scan result for one site per day and sends no alert', async () => {
+    const id = addSite('https://example.com/');
+    const fetchMock = vi.fn(async (url) => {
+      if (url === 'https://example.com/') return new Response(html);
+      return new Response(null, { status: url.endsWith('/missing') ? 404 : 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runBrokenLinksJob({ DB: db }, t0, 30)).toEqual({ requests: 4, alerts: [] });
+    expect(linkState(id)).toEqual({ at: t0, checked: 2, broken: JSON.stringify([{ url: 'https://example.com/missing', status: 404 }]) });
+    expect(await runBrokenLinksJob({ DB: db }, t0 + DAY - 1, 30)).toEqual({ requests: 0, alerts: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the previous result when the homepage cannot be read', async () => {
+    const id = addSite('https://example.com/');
+    vi.stubGlobal('fetch', vi.fn(async (url) => (url === 'https://example.com/' ? new Response(html) : new Response(null, { status: 404 }))));
+    await runBrokenLinksJob({ DB: db }, t0 - 2 * DAY, 30);
+    const before = linkState(id);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('down'); }));
+    await runBrokenLinksJob({ DB: db }, t0, 30);
+    expect(linkState(id)).toEqual({ ...before, at: t0 });
+  });
+
+  it('waits when the budget cannot cover the page and one link', async () => {
+    addSite('https://example.com/');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runBrokenLinksJob({ DB: db }, t0, 2)).toEqual({ requests: 0, alerts: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

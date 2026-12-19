@@ -328,7 +328,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 - [x] Cookie flags, version leak headers and HTTPS redirect checks
 - [x] Heartbeat monitoring
 - [x] SSL expiry via Certificate Transparency logs
-- [ ] Broken-link scanning
+- [x] Broken-link scanning
 - [ ] Site detail page: response chart, 30-day uptime bars, incident timeline
 - [ ] One-click setup: "Deploy to Cloudflare" button or GitHub Actions workflow
 

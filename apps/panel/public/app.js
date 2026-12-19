@@ -185,6 +185,10 @@ function renderSites() {
       const days = Math.floor((site.ssl_not_after - Date.now()) / 864e5);
       details.push(meta_(t('site.ssl'), days < 0 ? t('site.sslExpired') : t('site.sslDays', { n: days, date: formatDate(site.ssl_not_after) })));
     }
+    if (site.links_checked != null) {
+      const broken = site.broken_links ?? [];
+      details.push(meta_(t('site.links'), broken.length ? t('site.linksBroken', { broken: broken.length, n: site.links_checked }) : t('site.linksOk', { n: site.links_checked })));
+    }
 
     const titleId = `site-${site.id}-name`;
     list.append(
@@ -197,6 +201,12 @@ function renderSites() {
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
         h('dl', { class: 'site-meta' }, details),
+        Array.isArray(site.broken_links) && site.broken_links.length > 0 &&
+          h('ul', { class: 'broken-links', 'aria-label': t('site.linksBrokenList') }, site.broken_links.map((link) =>
+            h('li', {}, [
+              h('span', { class: 'num', text: link.status ? String(link.status) : t(`linkError.${link.error === 'timeout' ? 'timeout' : 'network'}`) }),
+              h('a', { href: link.url, target: '_blank', rel: 'noopener noreferrer', class: 'num', text: link.url }),
+            ]))),
         h('div', { class: 'site-actions', role: 'group', 'aria-label': t('site.actions', { name: site.name }) }, [
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.edit'), onclick: () => openSiteDialog(site) }),
           h('button', {

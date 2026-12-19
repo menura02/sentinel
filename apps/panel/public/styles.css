@@ -218,6 +218,15 @@ input[aria-invalid="true"] { border-color: var(--down); }
   dt { color: var(--text-muted); }
   dd { margin: 0; }
 }
+.broken-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .8125rem;
+  li { display: flex; gap: .5rem; min-width: 0; }
+  li > span { color: var(--danger); flex: none; }
+  a { color: var(--text-muted); overflow-wrap: anywhere; }
+}
 .site-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 .badge {

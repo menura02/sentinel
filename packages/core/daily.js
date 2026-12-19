@@ -5,6 +5,7 @@
  */
 import { check as redirectCheck, MAX_HOPS } from './checks/redirect.js';
 import { check as tlsCheck, REQUESTS as TLS_REQUESTS } from './checks/tls.js';
+import { check as linksCheck, PAGE_REQUESTS } from './checks/links.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -91,4 +92,40 @@ export async function runSslJob(env, now, budget) {
     payload: { days_left: f.days_left, not_after: m.not_after },
   }));
   return { requests: m.requests, alerts };
+}
+
+/**
+ * Scans the homepage of the site that waited longest for broken same-origin
+ * links. Results are shown on the dashboard; no alert is sent. When the budget
+ * is tight the scan tests fewer links rather than waiting.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {number} now
+ * @param {number} budget
+ * @returns {Promise<{ requests: number, alerts: import('./alerts/outbox.js').Alert[] }>}
+ */
+export async function runBrokenLinksJob(env, now, budget) {
+  if (budget < PAGE_REQUESTS + 1) return { requests: 0, alerts: [] };
+  const site = await env.DB.prepare(
+    `SELECT s.id, s.url
+       FROM sites s JOIN site_state st ON st.site_id = s.id
+      WHERE s.active = 1 AND (st.links_checked_at IS NULL OR st.links_checked_at <= ?1)
+      ORDER BY COALESCE(st.links_checked_at, 0), s.id
+      LIMIT 1`,
+  )
+    .bind(now - DAY)
+    .first();
+  if (!site) return { requests: 0, alerts: [] };
+
+  const { metrics } = await linksCheck(site, env, { budget });
+  // A failed homepage fetch keeps the previous results; the uptime check reports the outage.
+  await env.DB.prepare(
+    `UPDATE site_state
+        SET links_checked_at = ?2,
+            links_checked    = COALESCE(?3, links_checked),
+            broken_links     = CASE WHEN ?3 IS NULL THEN broken_links ELSE ?4 END
+      WHERE site_id = ?1`,
+  )
+    .bind(site.id, now, metrics.checked, JSON.stringify(metrics.broken))
+    .run();
+  return { requests: metrics.requests, alerts: [] };
 }
