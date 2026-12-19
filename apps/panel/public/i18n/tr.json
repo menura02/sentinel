@@ -209,5 +209,11 @@
   "int.gscIndexed": "Dizinde {n}/{total} sayfa",
   "int.gscSitemapErrors": "Site haritası hatası: {n}",
   "error.invalid_property": "sc-domain:example.com ya da / ile biten bir https:// adresi yaz.",
-  "error.invalid_pages": "En fazla 5 tam adres yaz, her satıra bir tane."
+  "error.invalid_pages": "En fazla 5 tam adres yaz, her satıra bir tane.",
+  "dns.review": "DNS değişti ({n})",
+  "dns.title": "DNS kayıtları: {name}",
+  "dns.intro": "Bu sitenin A, AAAA, NS ve MX kayıtları; günde bir kez kontrol edilir. İlk tarama otomatik onaylanır; yeni bir ad sunucusu, posta sunucusu ya da tamamen yeni bir adres kümesi onayını bekler.",
+  "dns.empty": "Henüz DNS kaydı yok. İlk günlük kontrolden sonra görünür.",
+  "dns.lastSeen": "Son görülme",
+  "action.dns": "DNS"
 }

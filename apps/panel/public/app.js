@@ -205,6 +205,7 @@ function renderSites() {
           h('span', { class: `badge badge-${site.status}`, text: t(`status.${site.status}`) }),
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
           site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
+          site.dns_pending > 0 && h('span', { class: 'badge badge-review', text: t('dns.review', { n: site.dns_pending }) }),
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
         h('dl', { class: 'site-meta' }, details),
@@ -229,6 +230,7 @@ function renderSites() {
             onclick: () => setMaintenance(site.id, !site.maintenance),
           }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.scripts'), onclick: () => openScriptsDialog(site) }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.dns'), onclick: () => openDnsDialog(site) }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteSite(site) }),
         ]),
       ]),
@@ -501,6 +503,56 @@ async function reviewScript(site, domain, action) {
   toast(t(result.ok ? 'toast.saved' : 'error.generic'));
   await renderScripts(site);
   $('scripts-title').focus();
+  await load();
+}
+
+/* ---------- DNS records ---------- */
+
+/** @param {any} site */
+async function openDnsDialog(site) {
+  const dialog = /** @type {HTMLDialogElement} */ ($('dns-dialog'));
+  $('dns-title').textContent = t('dns.title', { name: site.name });
+  await renderDns(site);
+  if (!dialog.open) dialog.showModal();
+}
+
+/** @param {any} site */
+async function renderDns(site) {
+  const list = $('dns-list');
+  const result = await api(`/sites/${site.id}/dns`);
+  const records = result.ok ? result.data.records : [];
+  list.replaceChildren();
+  $('dns-empty').hidden = records.length > 0;
+  for (const r of records) {
+    const pending = r.status === 'pending';
+    list.append(
+      h('li', {}, [
+        h('span', {}, [
+          h('span', { class: 'script-domain', text: `${r.type} ${r.value}` }),
+          ' ',
+          h('span', { class: `badge ${pending ? 'badge-review' : 'badge-UP'}`, text: t(pending ? 'scripts.pending' : 'scripts.approved') }),
+          ' ',
+          h('span', { class: 'hint', text: `${t('dns.lastSeen')}: ${formatTime(r.last_seen)}` }),
+        ]),
+        h('span', { class: 'site-actions' }, [
+          pending && h('button', { type: 'button', class: 'button button-primary button-small', text: t('action.approve'), onclick: () => reviewDns(site, r, 'approve') }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.remove'), onclick: () => reviewDns(site, r, 'remove') }),
+        ]),
+      ]),
+    );
+  }
+}
+
+/**
+ * @param {any} site
+ * @param {{ type: string, value: string }} record
+ * @param {'approve' | 'remove'} action
+ */
+async function reviewDns(site, record, action) {
+  const result = await api(`/sites/${site.id}/dns`, { method: 'POST', body: { type: record.type, value: record.value, action } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await renderDns(site);
+  $('dns-title').focus();
   await load();
 }
 

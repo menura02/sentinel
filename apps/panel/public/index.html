@@ -284,6 +284,16 @@
       </form>
     </dialog>
 
+    <dialog id="dns-dialog" aria-labelledby="dns-title" closedby="any">
+      <h1 id="dns-title" class="dialog-title" tabindex="-1"></h1>
+      <p class="hint" data-i18n="dns.intro"></p>
+      <p id="dns-empty" class="muted" data-i18n="dns.empty" hidden></p>
+      <ul id="dns-list" class="scripts-list"></ul>
+      <form method="dialog" class="dialog-actions">
+        <button class="button button-ghost" autofocus data-i18n="action.close">Kapat</button>
+      </form>
+    </dialog>
+
     <dialog id="hb-created-dialog" aria-labelledby="hb-created-title" aria-describedby="hb-created-body">
       <h1 id="hb-created-title" class="dialog-title"></h1>
       <p id="hb-created-body" data-i18n="hb.createdBody"></p>
