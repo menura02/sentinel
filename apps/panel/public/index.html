@@ -229,6 +229,21 @@
           <button type="submit" class="button button-primary" data-i18n="channels.add">Kanal ekle</button>
         </form>
       </section>
+
+      <section aria-labelledby="spam-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="spam-heading" data-i18n="spam.heading">SEO spam kelimeleri</h2>
+        </div>
+        <form id="spam-form" class="channel-form" novalidate>
+          <div class="field">
+            <label for="spam-keywords" data-i18n="spam.label">Kelime ve ifadeler (her satıra bir tane)</label>
+            <textarea id="spam-keywords" name="keywords" rows="8" maxlength="10000" aria-describedby="spam-hint spam-keywords-error"></textarea>
+            <p id="spam-hint" class="hint" data-i18n="spam.hint"></p>
+            <p id="spam-keywords-error" class="field-error" hidden></p>
+          </div>
+          <button type="submit" class="button button-primary" data-i18n="action.save">Kaydet</button>
+        </form>
+      </section>
       </div>
     </main>
 

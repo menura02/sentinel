@@ -116,7 +116,9 @@ export async function listSites(db) {
               (SELECT json_object('grade', sc.grade, 'points', sc.points, 'day', sc.day, 'issues', json(sc.issues))
                  FROM scores sc WHERE sc.site_id = s.id ORDER BY sc.day DESC LIMIT 1) AS score,
               (SELECT json_group_array(f.subject) FROM findings f
-                WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files
+                WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files,
+              (SELECT json_group_array(f.subject) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         ORDER BY s.name COLLATE NOCASE, s.id`,
@@ -145,7 +147,9 @@ export async function getSite(db, id) {
               (SELECT json_object('grade', sc.grade, 'points', sc.points, 'day', sc.day, 'issues', json(sc.issues))
                  FROM scores sc WHERE sc.site_id = s.id ORDER BY sc.day DESC LIMIT 1) AS score,
               (SELECT json_group_array(f.subject) FROM findings f
-                WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files
+                WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files,
+              (SELECT json_group_array(f.subject) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.id = ?1`,
@@ -273,6 +277,7 @@ function toApiSite(row) {
     certs_pending: Number(row.certs_pending ?? 0),
     score: parse(row.score) ?? null,
     exposed_files: (parse(row.exposed_files) ?? []).sort(),
+    seo_spam: (parse(row.seo_spam) ?? []).sort(),
     cookies: parse(row.cookies),
     version_leaks: parse(row.version_leaks),
     https_redirect_ok: row.https_redirect_ok == null ? null : row.https_redirect_ok === 1,

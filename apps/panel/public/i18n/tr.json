@@ -236,7 +236,7 @@
   "score.weight.low": "Düşük",
   "score.issue.exposed_file": "Herkese açık dosya: {detail}",
   "score.issue.takeover": "Ele geçirilebilir alt alan adı: {detail}",
-  "score.issue.seo_spam": "SEO spam ya da cloaking",
+  "score.issue.seo_spam": "SEO spam: {detail}",
   "score.issue.flagged_unsafe": "Güvenli olmayan site olarak işaretli",
   "score.issue.script_pending": "Onaylanmamış script alan adı: {detail}",
   "score.issue.no_https_redirect": "HTTP'den HTTPS'e yönlendirme yok",
@@ -247,5 +247,15 @@
   "score.issue.version_leak": "Sürüm bilgisi sızdıran başlık: {detail}",
   "score.issue.dmarc_weak": "DMARC politikası zayıf ya da yok",
   "score.issue.security_txt_missing": "security.txt yok",
-  "score.issue.security_txt_expired": "security.txt süresi dolmuş"
+  "score.issue.security_txt_expired": "security.txt süresi dolmuş",
+  "spam.heading": "SEO spam kelimeleri",
+  "spam.label": "Kelime ve ifadeler (her satıra bir tane)",
+  "spam.hint": "Günlük SEO spam kontrolü, her ana sayfanın ziyaretçiye ve arama motoruna görünen metninde bunları arar. Varsayılan liste ilaç, kumarhane ve kredi spam'ini ve Türkçe yasa dışı bahis spam'ini kapsar. Kendi sitelerinde olması gereken ifadeleri listeden çıkar.",
+  "spam.list": "SEO spam belirtileri",
+  "spam.tag": "SEO spam",
+  "spam.reason.cloaking": "Arama motoruna ziyaretçiden farklı sayfa gösteriliyor",
+  "spam.reason.redirect": "Sayfa başka bir alan adına yönlendiriyor",
+  "spam.reason.hidden_links": "Gizlenmiş dış linkler",
+  "spam.reason.spam_keywords": "Sayfada spam kelimeleri var",
+  "error.invalid_keywords": "En fazla 200 satır, satır başına en fazla 100 karakter gir."
 }

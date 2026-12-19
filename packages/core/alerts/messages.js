@@ -86,6 +86,11 @@ const TEXT = {
       `${p.from} → ${p.to} (${p.points}/100)`,
       ...(p.issues ?? []).map((i) => `- ${scoreIssue('tr', i)}`),
     ],
+    seo_spam: (p) => [
+      `🔴 SEO SPAM: ${p.site_name}`,
+      ...(p.reasons ?? []).map((r) => `- ${SPAM_REASON.tr[r.code] ?? r.code}${r.detail?.length ? `: ${r.detail.join(', ')}` : ''}`),
+      'Site ele geçirilmiş olabilir. Sunucudaki dosyaları ve eklentileri incele, parolaları değiştir.',
+    ],
     monthly_report: (p) => monthlyReport('tr', p),
     integration: (p) => integrationAlert('tr', p),
   },
@@ -144,6 +149,11 @@ const TEXT = {
       `${p.from} → ${p.to} (${p.points}/100)`,
       ...(p.issues ?? []).map((i) => `- ${scoreIssue('en', i)}`),
     ],
+    seo_spam: (p) => [
+      `🔴 SEO SPAM: ${p.site_name}`,
+      ...(p.reasons ?? []).map((r) => `- ${SPAM_REASON.en[r.code] ?? r.code}${r.detail?.length ? `: ${r.detail.join(', ')}` : ''}`),
+      'The site may have been hacked. Review the files and plugins on the server and change passwords.',
+    ],
     monthly_report: (p) => monthlyReport('en', p),
     integration: (p) => integrationAlert('en', p),
   },
@@ -154,13 +164,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', integration: 'Integration alert',
   },
 };
 
@@ -357,7 +367,7 @@ const SCORE_ISSUES = {
   tr: {
     exposed_file: (d) => `Herkese açık dosya: ${d}`,
     takeover: (d) => `Ele geçirilebilir alt alan adı: ${d}`,
-    seo_spam: () => 'SEO spam ya da cloaking',
+    seo_spam: (d) => `SEO spam: ${SPAM_REASON.tr[d] ?? d}`,
     flagged_unsafe: () => 'Güvenli olmayan site olarak işaretli',
     script_pending: (d) => `Onaylanmamış script alan adı: ${d}`,
     no_https_redirect: () => "HTTP'den HTTPS'e yönlendirme yok",
@@ -373,7 +383,7 @@ const SCORE_ISSUES = {
   en: {
     exposed_file: (d) => `Publicly reachable file: ${d}`,
     takeover: (d) => `Subdomain open to takeover: ${d}`,
-    seo_spam: () => 'SEO spam or cloaking',
+    seo_spam: (d) => `SEO spam: ${SPAM_REASON.en[d] ?? d}`,
     flagged_unsafe: () => 'Flagged as unsafe',
     script_pending: (d) => `Unapproved script domains: ${d}`,
     no_https_redirect: () => 'No HTTP to HTTPS redirect',
@@ -396,3 +406,18 @@ export function scoreIssue(lang, issue) {
   const text = SCORE_ISSUES[lang][issue.code];
   return text ? text(issue.detail ?? '') : issue.code;
 }
+
+const SPAM_REASON = {
+  tr: {
+    cloaking: 'Arama motoruna ziyaretçiden farklı sayfa gösteriliyor',
+    redirect: 'Sayfa başka bir alan adına yönlendiriyor',
+    hidden_links: 'Gizlenmiş dış linkler',
+    spam_keywords: 'Spam kelimeleri',
+  },
+  en: {
+    cloaking: 'Search engines see a different page than visitors',
+    redirect: 'The page redirects to another domain',
+    hidden_links: 'Hidden links to other sites',
+    spam_keywords: 'Spam keywords',
+  },
+};
