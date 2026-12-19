@@ -215,5 +215,8 @@
   "dns.intro": "Bu sitenin A, AAAA, NS ve MX kayıtları; günde bir kez kontrol edilir. İlk tarama otomatik onaylanır; yeni bir ad sunucusu, posta sunucusu ya da tamamen yeni bir adres kümesi onayını bekler.",
   "dns.empty": "Henüz DNS kaydı yok. İlk günlük kontrolden sonra görünür.",
   "dns.lastSeen": "Son görülme",
-  "action.dns": "DNS"
+  "action.dns": "DNS",
+  "exposed.badge": "Açık dosya ({n})",
+  "exposed.list": "Herkese açık hassas dosyalar",
+  "exposed.tag": "Açık"
 }

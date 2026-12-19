@@ -206,9 +206,13 @@ function renderSites() {
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
           site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
           site.dns_pending > 0 && h('span', { class: 'badge badge-review', text: t('dns.review', { n: site.dns_pending }) }),
+          site.exposed_files?.length > 0 && h('span', { class: 'badge badge-DOWN', text: t('exposed.badge', { n: site.exposed_files.length }) }),
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
         h('dl', { class: 'site-meta' }, details),
+        Array.isArray(site.exposed_files) && site.exposed_files.length > 0 &&
+          h('ul', { class: 'broken-links', 'aria-label': t('exposed.list') }, site.exposed_files.map((path) =>
+            h('li', {}, [h('span', { text: t('exposed.tag') }), h('code', { class: 'num', text: path })]))),
         Array.isArray(site.broken_links) && site.broken_links.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('site.linksBrokenList') }, site.broken_links.map((link) =>
             h('li', {}, [

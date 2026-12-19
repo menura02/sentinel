@@ -218,6 +218,8 @@ Sentinel requests a short list of paths that should never be public:
 
 Sentinel checks only whether the response **looks like** the real file (for example, a `.git/HEAD` that starts with `ref:`). **It never stores the content**, because the content may itself be a secret. The alert names the path and tells you to block it and rotate any credentials it may have exposed.
 
+The scan runs once a day per site, against the site's origin, with one request per path (`/.git/HEAD`, `/.git/config`, `/.env`, `/wp-content/debug.log`, `/.DS_Store`, `/phpinfo.php`, `/info.php`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/dump.sql`). Redirects are not followed and only the first kilobyte is read. A path alerts once when it becomes reachable; when it is blocked again the finding is resolved, and it alerts again if it comes back.
+
 ### Certificate and subdomain watch
 The daily Certificate Transparency lookup used for SSL expiry also reveals:
 - **Unexpected certificates:** a certificate from a CA that is not on the site's approved list (for example, a new issuer when the site always uses Let's Encrypt)
@@ -376,7 +378,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **v0.4: security monitoring**
 - [x] DNS change monitoring
-- [ ] Exposed file scan
+- [x] Exposed file scan
 - [ ] Certificate and subdomain watch
 - [ ] Security score (A–F) and `security.txt` check
 - [ ] SEO spam and cloaking detection
