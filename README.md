@@ -48,6 +48,7 @@ See [Security monitoring](#security-monitoring) for how each check works.
 - **Screenshot on failure** *(optional)*: when a site goes down, a JPEG of its first screen is taken through Cloudflare Browser Run (Browser Rendering) and linked from the incident on the detail page. The free plan allows 10 browser minutes a day and one request every 10 seconds, so Sentinel takes at most one screenshot per minute and 40 a day, only for outages opened in the last 15 minutes, and keeps them for 30 days. Turn it on with two worker secrets: `CF_ACCOUNT_ID` and `CF_BROWSER_TOKEN` (an API token with the Browser Run edit permission).
 - **CSV export:** hourly uptime and response time (checks, failures, average and maximum) and the incident list of the last 30 days, downloaded from the detail page
 - **Monthly client report:** uptime, incidents and security status per site, by email
+- **Customer status page:** each customer signs in at `/status` through Cloudflare Access with a one-time code sent to their email and sees only the sites assigned to them. For every site you choose what customers see (see [Customer status page](#customer-status-page)).
 - **Integrations:** Google Search Console, Brevo, email DNS records (SPF, DKIM, DMARC) and domain expiry
 
 ### Dashboard
@@ -156,6 +157,27 @@ curl -fsS https://<your-dashboard>/hb/<token>/fail   # report an explicit failur
 
 You set the expected interval and a grace period. If no ping arrives in time, Sentinel alerts you.
 
+### Customer status page
+
+`/status` is a separate page for your customers. You keep seeing every site in the dashboard; a customer sees only the sites you assign to them.
+
+- **Login:** the status page is its own Cloudflare Access application (one-time PIN by email; the free plan allows 50 users). Its audience tag differs from the dashboard's, so a customer's login never opens the dashboard or its API, and yours does not open the status API unless you add yourself as a customer.
+- **Customers:** added in the dashboard with a name, an email address and the sites they can see. The address is not stored: only its SHA-256 hash, to recognise the customer after login, and a masked form (`a***@example.com`) for the dashboard.
+- **What customers see:** the site's name and status (up or down) always. Everything else is chosen per site in the site form:
+
+  | Option | Default |
+  |---|---|
+  | Uptime (24 hours, 7 days, 30 days) and the 30-day uptime bars | on |
+  | Response time chart (last 24 hours) | on |
+  | Incident history (outages of the last 30 days, without error details) | on |
+  | SSL certificate expiry | on |
+  | Domain expiry (needs a domain expiry integration) | on |
+  | Security grade (A–F) | off |
+  | Security findings, as type and severity only, never paths or subjects | off |
+  | Last month's report | off |
+
+- **Never shown:** URLs, DNS records, integrations, alert channels, heartbeats, script and certificate baselines, screenshots, other customers and sites that are not theirs.
+
 ### Google Safe Browsing usage note
 
 The Safe Browsing API is free but licensed for **non-commercial use only**. For commercial use, Google offers the separate Web Risk API. Monitoring client sites for a fee may count as commercial use, so this check is **off by default**. Enable it only if your use is non-commercial, or configure Web Risk instead.
@@ -177,6 +199,9 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `incidents` | Opened and closed incidents with duration, used for timelines and reports |
 | `heartbeats` | Name, hashed token, interval, grace period, last ping |
 | `channels` | Telegram chats and email addresses that alerts can be routed to |
+| `customers` | Status page customers: name, SHA-256 hash and masked form of their email |
+| `site_customers` | Which sites each customer can see |
+| `site_share` | What customers can see for each site |
 | `events` | Alert history and deduplication |
 | `settings` | Language, theme, thresholds, reminder intervals |
 
@@ -190,6 +215,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 ### Security
 
 - **Access control:** the whole dashboard, API included, sits behind Cloudflare Access, so only your email can log in. The API also verifies the Access JWT itself, so it stays closed even if Access is misconfigured.
+- **Customer status page:** `/status` is behind its own Access application. Its API verifies the JWT against that application's audience tag and serves only the sites assigned to the signed-in customer.
 - **One public route only:** `/hb/*` bypasses Access so your jobs can ping it. Tokens are 32 random bytes, stored only as SHA-256 hashes, and the endpoint accepts no request body and is rate-limited.
 - **No public worker:** the cron worker has no public route.
 - **Secrets stay out of the repo and out of the browser:** tokens, API keys and email addresses are stored as Cloudflare secrets and are never included in any API response sent to the dashboard.
@@ -299,9 +325,11 @@ sentinel/
 ├── apps/
 │   ├── panel/                    # Cloudflare Pages project
 │   │   ├── public/               # index.html, app.js, styles.css, _headers
+│   │   │   ├── status/           # customer status page
 │   │   │   └── i18n/             # tr.json, en.json
 │   │   ├── functions/
 │   │   │   ├── api/              # JSON API (behind Access)
+│   │   │   ├── status/api/       # customer status page API (behind its own Access application)
 │   │   │   └── hb/[[token]].js   # heartbeat endpoint (public)
 │   │   └── wrangler.toml
 │   └── worker/                   # Cron Worker
@@ -338,7 +366,7 @@ You need a free Cloudflare account, Node.js 22 or later, a Telegram bot (create 
 3. In your fork, open **Settings → Secrets and variables → Actions** and add:
    - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
    - `SENTINEL_WORKER_SECRETS` (optional), a JSON object such as `{"TELEGRAM_BOT_TOKEN":"…","ALERT_EMAIL_FROM":"alerts@example.com","ALERT_TELEGRAM_OPS":"<chat id>"}`
-   - `SENTINEL_PANEL_SECRETS` (optional, after step 5), `{"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"<audience tag>"}`
+   - `SENTINEL_PANEL_SECRETS` (optional, after step 5), `{"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"<audience tag>","STATUS_ACCESS_AUD":"<status page audience tag>"}`
 4. Open **Actions → Deploy → Run workflow**. It runs the tests, creates the D1 database, applies the migrations, deploys the cron worker and the dashboard, and uploads the secrets. Running it again is safe. To deploy on every push to `main`, add the repository variable `SENTINEL_AUTO_DEPLOY` = `true`.
 
 ### Option B: from your computer
@@ -358,6 +386,7 @@ Until this is done, every `/api` request is refused, so the dashboard shows noth
 1. In **Zero Trust → Access → Applications**, add a self-hosted application for `sentinel-panel.pages.dev` (and your custom domain, if any) with a policy that allows only your email address.
 2. Add a second application for the path `/hb/*` on the same host with a **Bypass** policy for everyone, so your jobs can send heartbeats.
 3. Copy the first application's **Audience (AUD) tag** and your team domain into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`, then run the deploy again (or use `wrangler pages secret put`).
+4. *(Optional, for the customer status page)* Add a third application for the path `/status` on the same host, with the **One-time PIN** login method and a policy that allows your customers' email addresses. Put its Audience tag in `STATUS_ACCESS_AUD`. Then add each customer in the dashboard's **Customers** section with the same email address. Until `STATUS_ACCESS_AUD` is set, the status API refuses every request.
 
 ### 6. Alerts
 
@@ -404,7 +433,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Lookalike domain watch
 
 **Later**
-- [ ] Public status page and README status badge
+- [x] Customer status page behind Cloudflare Access (replaces the public status page and badge: each customer sees only their own sites)
 - [x] Screenshot on failure via Cloudflare Browser Rendering (pending a check of its free-plan limits)
 - [x] Google Safe Browsing / Web Risk (optional)
 - [x] CSV export
@@ -442,13 +471,16 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 **Uyarılar:** Telegram ve e-posta; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; test bildirimi butonu.
 
-**Raporlama ve entegrasyonlar:** Site detay sayfası (24 saatlik yanıt grafiği, 30 günlük çalışma çubukları, olay zaman çizelgesi), aylık müşteri raporu, Google Search Console, Brevo, e-posta DNS kayıtları ve alan adı bitiş tarihi.
+**Raporlama ve entegrasyonlar:** Site detay sayfası (24 saatlik yanıt grafiği, 30 günlük çalışma çubukları, olay zaman çizelgesi), aylık müşteri raporu, müşteri durum sayfası, Google Search Console, Brevo, e-posta DNS kayıtları ve alan adı bitiş tarihi.
+
+**Müşteri durum sayfası:** Müşteri `/status` adresine Cloudflare Access ile, e-postasına gelen tek kullanımlık kodla girer ve yalnızca kendisine atanan siteleri görür. Sen panelde bütün siteleri görmeye devam edersin. Müşterinin neleri göreceğini (uptime, yanıt süresi, kesintiler, SSL ve alan adı bitiş tarihi, güvenlik notu, bulgular, aylık rapor) her site için ayrı ayrı seçersin. Müşterinin e-postası saklanmaz; yalnızca özeti ve maskeli hali tutulur.
 
 **Panel:** Açık/koyu tema (varsayılan olarak sistem ayarını izler), Türkçe/İngilizce, Cloudflare Access ile korumalı, build adımı yok.
 
 ### Mimari kısaca
 
 - **Panel (Cloudflare Pages):** Arayüz ve API aynı adreste çalışır, ikisi de Cloudflare Access arkasındadır.
+- **Müşteri durum sayfası:** `/status` kendi Access uygulamasının arkasındadır; müşterinin girişi paneli açmaz.
 - **Heartbeat adresi:** Tek herkese açık yol. Token'lar yalnızca hash olarak saklanır.
 - **Cron Worker:** Dakikada bir uyanır, sırası gelen siteleri kontrol eder. Herkese açık bir adresi yoktur.
 - **D1 veritabanı:** Panel ve Worker'ın ortak veritabanı. Kontrol geçmişi 30 gün saklanır.

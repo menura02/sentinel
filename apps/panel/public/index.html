@@ -246,6 +246,38 @@
         </form>
       </section>
 
+      <section aria-labelledby="customers-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="customers-heading" data-i18n="customers.heading">Müşteriler</h2>
+        </div>
+        <p class="hint" data-i18n="customers.intro"></p>
+        <p id="customers-message" class="muted" hidden></p>
+        <ul id="customer-list" class="channel-list"></ul>
+        <form id="customer-form" class="channel-form" novalidate>
+          <h3 data-i18n="customers.add">Müşteri ekle</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="customer-label" data-i18n="customers.label">Ad</label>
+              <input id="customer-label" name="label" required maxlength="100" autocomplete="off" aria-describedby="customer-label-error">
+              <p id="customer-label-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="customer-email" data-i18n="customers.email">E-posta</label>
+              <input id="customer-email" name="email" type="email" class="mono" required maxlength="254" autocomplete="off"
+                     spellcheck="false" aria-describedby="customer-email-hint customer-email-error">
+              <p id="customer-email-hint" class="hint" data-i18n="customers.emailHint"></p>
+              <p id="customer-email-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <fieldset class="field checks">
+            <legend data-i18n="customers.sites">Görebileceği siteler</legend>
+            <div id="customer-sites"></div>
+            <p id="customer-site_ids-error" class="field-error" hidden></p>
+          </fieldset>
+          <button type="submit" class="button button-primary" data-i18n="customers.add">Müşteri ekle</button>
+        </form>
+      </section>
+
       <section aria-labelledby="spam-heading" class="panel">
         <div class="panel-head">
           <h2 id="spam-heading" data-i18n="spam.heading">SEO spam kelimeleri</h2>
@@ -303,6 +335,11 @@
           <div id="site-channels"></div>
           <p id="site-channel_ids-error" class="field-error" hidden></p>
         </fieldset>
+        <fieldset class="field checks" aria-describedby="site-share-hint">
+          <legend data-i18n="form.share">Müşterinin görebilecekleri</legend>
+          <p id="site-share-hint" class="hint" data-i18n="form.shareHint"></p>
+          <div id="site-share"></div>
+        </fieldset>
         <p id="site-form-error" class="field-error" hidden></p>
         <div class="dialog-actions">
           <button type="button" class="button button-ghost" data-close data-i18n="action.cancel">Vazgeç</button>
@@ -357,6 +394,21 @@
       </div>
       <form method="dialog" class="dialog-actions">
         <button class="button button-primary" data-i18n="action.close">Kapat</button>
+      </form>
+    </dialog>
+
+    <dialog id="customer-sites-dialog" aria-labelledby="customer-sites-title">
+      <form id="customer-sites-form" method="dialog" novalidate>
+        <h1 id="customer-sites-title" class="dialog-title"></h1>
+        <fieldset class="field checks">
+          <legend data-i18n="customers.sites">Görebileceği siteler</legend>
+          <div id="customer-sites-edit"></div>
+        </fieldset>
+        <p id="customer-sites-error" class="field-error" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="button button-ghost" data-close data-i18n="action.cancel">Vazgeç</button>
+          <button type="submit" class="button button-primary" data-i18n="action.save">Kaydet</button>
+        </div>
       </form>
     </dialog>
 
