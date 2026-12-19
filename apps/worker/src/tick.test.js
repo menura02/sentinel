@@ -74,7 +74,7 @@ describe('runTick', () => {
   it('does nothing when no site is due', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [], reminders: [], notifications: { sent: 0, failed: 0, deferred: 0 } });
+    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [], reminders: [], notifications: { sent: 0, failed: 0, deferred: 0, suppressed: 0 } });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -320,6 +320,22 @@ describe('alerts', () => {
     expect(incidents).toEqual([{ open: 0 }, { open: 1 }]);
   });
 
+  it('sends nothing during maintenance and resumes reminders afterwards', async () => {
+    const id = addSite('https://shop.example', 1);
+    db.raw.prepare('UPDATE sites SET maintenance = 1 WHERE id = ?').run(id);
+    addEmailChannel();
+    const email = EMAIL();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+
+    for (let m = 0; m < 3; m++) await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {}, now: () => t0 + m * MINUTE });
+    expect(email.send).not.toHaveBeenCalled();
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM incidents WHERE kind = 'down' AND closed_at IS NULL").get().n).toBe(1);
+
+    db.raw.prepare('UPDATE sites SET maintenance = 0 WHERE id = ?').run(id);
+    for (let m = 3; m <= 31; m++) await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {}, now: () => t0 + m * MINUTE });
+    expect(subjects(email)).toEqual(['[Sentinel] Hâlâ çökük: s']);
+  });
+
   it('leaves room in the subrequest budget for checks', async () => {
     for (let i = 0; i < MAX_SITES_PER_TICK; i++) addSite(`https://s${i}.example`, 1);
     db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'fail_confirm_count'").run();
@@ -330,7 +346,7 @@ describe('alerts', () => {
     const r = await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0, { sleep: async () => {} });
 
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
-    expect(r.notifications).toEqual({ sent: 8, failed: 0, deferred: 12 });
+    expect(r.notifications).toEqual({ sent: 8, failed: 0, deferred: 12, suppressed: 0 });
     expect(db.raw.prepare('SELECT COUNT(*) AS n FROM outbox').get().n).toBe(12);
   });
 });
@@ -359,12 +375,12 @@ describe('site status', () => {
     expect(status()).toBe('DOWN');
   });
 
-  it('shows MAINTENANCE for a site in maintenance mode', async () => {
+  it('keeps tracking health for a site in maintenance mode', async () => {
     const id = addSite('https://a.example', 1);
     db.raw.prepare('UPDATE sites SET maintenance = 1 WHERE id = ?').run(id);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
     await tick(t0);
-    expect(status()).toBe('MAINTENANCE');
+    expect(status()).toBe('UP');
   });
 });
 

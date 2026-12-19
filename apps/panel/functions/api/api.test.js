@@ -3,6 +3,8 @@ import { resetKeyCache } from '../../../../packages/core/access.js';
 import { AUD, claims, createSigner, TEAM } from '../../../../test/jwt.js';
 import { onRequest as middleware } from './_middleware.js';
 import { onRequestPost as testChannel } from './channels/[id]/test.js';
+import { onRequestPut as maintenance } from './sites/[id]/maintenance.js';
+import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
 let token;
@@ -76,5 +78,35 @@ describe('POST /api/channels/:id/test', () => {
     expect((await testChannel(context({ worker: notFound }))).status).toBe(404);
     const broken = { fetch: vi.fn(async () => { throw new Error('down'); }) };
     expect((await testChannel(context({ worker: broken }))).status).toBe(502);
+  });
+});
+
+describe('PUT /api/sites/:id/maintenance', () => {
+  function put(db, { id = '1', body = { enabled: true }, auth = true } = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(auth ? { 'Cf-Access-Jwt-Assertion': token } : {}) };
+    return maintenance({
+      request: new Request(`https://panel.example/api/sites/${id}/maintenance`, { method: 'PUT', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }),
+      env: { DB: db, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD },
+      params: { id },
+      data: {},
+    });
+  }
+
+  it('turns maintenance on and off', async () => {
+    const db = createTestD1();
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    expect(await (await put(db)).json()).toEqual({ ok: true, maintenance: true });
+    expect(db.raw.prepare('SELECT maintenance FROM sites').get().maintenance).toBe(1);
+    await put(db, { body: { enabled: false } });
+    expect(db.raw.prepare('SELECT maintenance FROM sites').get().maintenance).toBe(0);
+  });
+
+  it('validates the request', async () => {
+    const db = createTestD1();
+    expect((await put(db, { auth: false })).status).toBe(401);
+    expect((await put(db, { id: 'x' })).status).toBe(400);
+    expect((await put(db, { body: 'not json' })).status).toBe(400);
+    expect((await put(db, { body: { enabled: 'yes' } })).status).toBe(400);
+    expect((await put(db, { id: '42' })).status).toBe(404);
   });
 });

@@ -7,6 +7,10 @@
  * - UP: the last check succeeded, or the site was UP and a single failure is not
  *   yet confirmed.
  * - UNKNOWN: never checked, or failing since the first check without confirmation yet.
+ *
+ * The tick stores the health (UP, DOWN or UNKNOWN) in site_state.status. PAUSED
+ * and MAINTENANCE come from the sites row and are applied by displayStatus() when
+ * the status is shown, so toggling them takes effect at once.
  */
 
 /** @typedef {'UP' | 'DOWN' | 'MAINTENANCE' | 'PAUSED' | 'UNKNOWN'} SiteStatus */
@@ -20,7 +24,7 @@ export function healthStatus({ downOpen, successes, previous }) {
   if (downOpen) return 'DOWN';
   if (successes > 0) return 'UP';
   // A failure that is not confirmed yet keeps an UP site UP (README "Alert reliability").
-  if (previous === 'UP' || previous === 'MAINTENANCE') return 'UP';
+  if (previous === 'UP') return 'UP';
   return 'UNKNOWN';
 }
 
