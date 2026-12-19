@@ -114,6 +114,46 @@
         </form>
       </section>
 
+      <section aria-labelledby="int-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="int-heading" data-i18n="int.heading">Entegrasyonlar</h2>
+        </div>
+        <p class="hint" data-i18n="int.intro"></p>
+        <p id="int-message" class="muted" hidden></p>
+        <ul id="int-list" class="channel-list"></ul>
+
+        <form id="int-form" class="channel-form" novalidate>
+          <h3 data-i18n="int.add">Entegrasyon ekle</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="int-type" data-i18n="int.type">Tür</label>
+              <select id="int-type" name="type">
+                <option value="email_dns" data-i18n="int.type.email_dns">E-posta DNS (SPF, DKIM, DMARC)</option>
+                <option value="domain_expiry" data-i18n="int.type.domain_expiry">Alan adı bitiş tarihi</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="int-domain" data-i18n="int.domain">Alan adı</label>
+              <input id="int-domain" name="domain" class="mono" required maxlength="253" autocomplete="off" placeholder="example.com" aria-describedby="int-domain-error">
+              <p id="int-domain-error" class="field-error" hidden></p>
+            </div>
+            <div class="field" id="int-selectors-field">
+              <label for="int-selectors" data-i18n="int.selectors">DKIM seçicileri (isteğe bağlı)</label>
+              <input id="int-selectors" name="dkim_selectors" class="mono" maxlength="200" autocomplete="off" placeholder="google, mail" aria-describedby="int-selectors-hint int-dkim_selectors-error">
+              <p id="int-selectors-hint" class="hint" data-i18n="int.selectorsHint"></p>
+              <p id="int-dkim_selectors-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="int-site" data-i18n="int.site">Site (isteğe bağlı)</label>
+              <select id="int-site" name="site_id" aria-describedby="int-site-hint int-site_id-error"></select>
+              <p id="int-site-hint" class="hint" data-i18n="int.siteHint"></p>
+              <p id="int-site_id-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <button type="submit" class="button button-primary" data-i18n="int.add">Entegrasyon ekle</button>
+        </form>
+      </section>
+
       <section aria-labelledby="channels-heading" class="panel">
         <div class="panel-head">
           <h2 id="channels-heading" data-i18n="channels.heading">Uyarı kanalları</h2>

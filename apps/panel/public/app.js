@@ -19,6 +19,8 @@ let sites = [];
 let channels = [];
 /** @type {any[]} */
 let heartbeats = [];
+/** @type {any[]} */
+let integrations = [];
 /** @type {number | null} id of the site being edited, null when adding */
 let editingId = null;
 
@@ -102,8 +104,8 @@ async function api(path, options = {}) {
 }
 
 async function load() {
-  const [s, c, b] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats')]);
-  if (!s.ok || !c.ok || !b.ok) {
+  const [s, c, b, i] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations')]);
+  if (!s.ok || !c.ok || !b.ok || !i.ok) {
     $('sites-message').textContent = t('sites.loadError');
     $('sites-message').hidden = false;
     return;
@@ -111,6 +113,7 @@ async function load() {
   sites = s.data.sites;
   channels = c.data.channels;
   heartbeats = b.data.heartbeats;
+  integrations = i.data.integrations;
   render();
 }
 
@@ -142,6 +145,7 @@ function render() {
   if (!strings['app.title']) return;
   renderSites();
   renderHeartbeats();
+  renderIntegrations();
   renderChannels();
   if (detail) renderDetail();
 }
@@ -581,6 +585,93 @@ async function confirmDeleteChannel(channel) {
 }
 
 
+/* ---------- integrations ---------- */
+
+const INT_BADGE = { ok: 'badge-UP', warn: 'badge-MAINTENANCE', error: 'badge-DOWN' };
+
+/** @param {any} item */
+function integrationSummary(item) {
+  const m = item.metrics;
+  if (!m) return t('int.notRun');
+  if (m.error) return t('int.error', { code: m.error });
+  if (item.type === 'domain_expiry') return t('int.expires', { n: m.days_left, date: formatDate(m.expires_at) });
+  if (item.type === 'email_dns') {
+    const dkim = Object.entries(m.dkim ?? {});
+    return [
+      `SPF ${m.spf ? '✓' : '✗'}`,
+      `DMARC ${m.dmarc_policy ?? '✗'}`,
+      dkim.length ? `DKIM ${dkim.map(([sel, ok]) => `${sel} ${ok ? '✓' : '✗'}`).join(', ')}` : null,
+    ].filter(Boolean).join(' · ');
+  }
+  return '';
+}
+
+function renderIntegrations() {
+  const list = $('int-list');
+  list.replaceChildren();
+  const message = $('int-message');
+  message.hidden = integrations.length > 0;
+  message.textContent = t('int.empty');
+  for (const item of integrations) {
+    list.append(
+      h('li', { class: 'channel' }, [
+        h('div', { class: 'channel-info' }, [
+          h('strong', { text: t(`int.type.${item.type}`) }),
+          h('code', { class: 'mono', text: item.config.domain ?? '' }),
+          h('span', { class: `badge ${INT_BADGE[item.status] ?? ''}`, text: t(`int.status.${item.status ?? 'pending'}`) }),
+          item.site_name && h('span', { class: 'muted', text: item.site_name }),
+          h('span', { class: 'hint', text: integrationSummary(item) }),
+        ]),
+        h('div', { class: 'site-actions' }, [
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteIntegration(item) }),
+        ]),
+      ]),
+    );
+  }
+  const select = /** @type {HTMLSelectElement} */ ($('int-site'));
+  const current = select.value;
+  select.replaceChildren(h('option', { value: '', text: t('int.noSite') }), ...sites.map((site) => h('option', { value: String(site.id), text: site.name })));
+  select.value = sites.some((site) => String(site.id) === current) ? current : '';
+  toggleSelectors();
+}
+
+function toggleSelectors() {
+  $('int-selectors-field').hidden = /** @type {HTMLSelectElement} */ ($('int-type')).value !== 'email_dns';
+}
+
+/** @param {SubmitEvent} event */
+async function submitIntegration(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const type = String(data.get('type'));
+  const siteId = String(data.get('site_id') ?? '');
+  /** @type {Record<string, unknown>} */
+  const config = { domain: String(data.get('domain') ?? '').trim() };
+  if (type === 'email_dns' && String(data.get('dkim_selectors') ?? '').trim()) config.dkim_selectors = String(data.get('dkim_selectors'));
+  const result = await api('/integrations', { method: 'POST', body: { type, site_id: siteId ? Number(siteId) : null, config } });
+  if (result.status === 422) {
+    showFieldErrors('int', result.data.fields ?? {});
+    return;
+  }
+  showFieldErrors('int', {});
+  if (!result.ok) {
+    toast(t('error.generic'));
+    return;
+  }
+  form.reset();
+  toast(t('toast.saved'));
+  await load();
+}
+
+/** @param {any} item */
+async function confirmDeleteIntegration(item) {
+  if (!(await confirmAction(t('deleteInt.title', { name: t(`int.type.${item.type}`) }), t('deleteInt.body')))) return;
+  const result = await api(`/integrations/${item.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
+}
+
 /* ---------- site detail page (#/site/<id>) ---------- */
 
 /** @type {any} */
@@ -758,6 +849,8 @@ $('site-form').addEventListener('submit', submitSite);
 $('site-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('site-dialog')).close());
 $('channel-form').addEventListener('submit', submitChannel);
 $('hb-form').addEventListener('submit', submitHeartbeat);
+$('int-form').addEventListener('submit', submitIntegration);
+$('int-type').addEventListener('change', toggleSelectors);
 
 window.addEventListener('hashchange', route);
 new ResizeObserver(() => {

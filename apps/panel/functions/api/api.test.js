@@ -10,6 +10,8 @@ import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
 import * as scriptsRoute from './sites/[id]/scripts.js';
 import * as detailRoute from './sites/[id]/detail.js';
+import * as integrationsRoute from './integrations/index.js';
+import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
 import * as heartbeatRoute from './heartbeats/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
@@ -187,6 +189,19 @@ describe('sites and channels API', () => {
 
     const bad = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'x', url: 'https://x.example', channel_ids: ['1'] } });
     expect(await bad.json()).toEqual({ error: 'validation', fields: { channel_ids: 'invalid' } });
+  });
+
+  it('adds, lists and removes integrations', async () => {
+    expect((await call(integrationsRoute.onRequestGet, { auth: false })).status).toBe(401);
+    const bad = await call(integrationsRoute.onRequestPost, { method: 'POST', body: { type: 'email_dns', config: { domain: 'https://x' } } });
+    expect(await bad.json()).toEqual({ error: 'validation', fields: { domain: 'invalid_domain' } });
+    const unknownSite = await call(integrationsRoute.onRequestPost, { method: 'POST', body: { type: 'domain_expiry', site_id: 5, config: { domain: 'a.example' } } });
+    expect(await unknownSite.json()).toEqual({ error: 'validation', fields: { site_id: 'invalid' } });
+    const created = await call(integrationsRoute.onRequestPost, { method: 'POST', body: { type: 'domain_expiry', config: { domain: 'A.example' } } });
+    expect(created.status).toBe(201);
+    const { integrations } = await (await call(integrationsRoute.onRequestGet)).json();
+    expect(integrations).toEqual([expect.objectContaining({ type: 'domain_expiry', config: { domain: 'a.example' }, status: null, open_alerts: [] })]);
+    expect((await call(integrationRoute.onRequestDelete, { method: 'DELETE', params: { id: String(integrations[0].id) } })).status).toBe(200);
   });
 
   it('rejects invalid sites with field errors', async () => {
