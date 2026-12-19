@@ -10,6 +10,7 @@ import { check as headersCheck, parseStoredHeaders } from '../../../packages/cor
 import { check as keywordCheck, needsBody } from '../../../packages/core/checks/keyword.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
+import { displayStatus, healthStatus } from '../../../packages/core/status.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
 
 /** Outbound fetches one invocation may make on the free plan. */
@@ -180,6 +181,14 @@ async function checkSite(site, env, thresholds, sleep) {
       headers: headers.metrics.present,
       failures: confirmation.failures,
       successes: confirmation.successes,
+      status: displayStatus(
+        { active: 1, maintenance: site.maintenance },
+        healthStatus({
+          downOpen: confirmation.transition === 'down' || (site.down_open === 1 && confirmation.transition !== 'recovered'),
+          successes: confirmation.successes,
+          previous: site.status,
+        }),
+      ),
     },
     findings: [...keyword.findings, ...headers.findings],
     transition: confirmation.transition,
