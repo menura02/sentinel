@@ -1,0 +1,161 @@
+/**
+ * Notification outbox with deduplication.
+ *
+ * Alerts are queued with a dedup key (for example `down:<incident id>`); queuing
+ * the same key twice does nothing. Each tick sends queued alerts to every enabled
+ * channel as far as the subrequest budget allows. Every delivery is logged in
+ * `events` under `<dedup key>:<channel id>`, a UNIQUE column, so the same alert is
+ * never sent to the same channel twice. Temporary failures are retried with
+ * backoff; an item leaves the outbox once every channel has an event for it.
+ */
+import { renderAlert } from './messages.js';
+import { sendToChannel, usesExternalRequest } from '../notify/index.js';
+
+/** Items handled per tick. */
+export const BATCH_SIZE = 20;
+/** Attempts per channel before a delivery is logged as failed. */
+export const MAX_ATTEMPTS = 5;
+
+/**
+ * @typedef {object} Alert
+ * @property {string} dedupKey
+ * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost'} type
+ * @property {number} siteId
+ * @property {number | null} [incidentId]
+ * @property {Omit<import('./messages.js').AlertPayload, 'site_name' | 'site_url'>} payload
+ *   message parameters; the site's name and URL are added when the alert is sent
+ */
+
+/**
+ * @param {D1Database} db
+ * @param {Alert[]} alerts
+ * @param {number} now
+ */
+export async function enqueueAlerts(db, alerts, now) {
+  if (alerts.length === 0) return;
+  const insert = db.prepare(
+    `INSERT INTO outbox (created_at, dedup_key, type, site_id, incident_id, payload, next_attempt_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?1)
+     ON CONFLICT (dedup_key) DO NOTHING`,
+  );
+  await db.batch(
+    alerts.map((a) => insert.bind(now, a.dedupKey, a.type, a.siteId, a.incidentId ?? null, JSON.stringify(a.payload))),
+  );
+}
+
+/**
+ * Sends due outbox items.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {number} now
+ * @param {number} budget  outbound fetches this tick may still make
+ * @returns {Promise<{ sent: number, failed: number, deferred: number }>}
+ */
+export async function drainOutbox(env, now, budget) {
+  const db = env.DB;
+  const { results: items } = await db
+    .prepare(
+      `SELECT o.*, s.name AS site_name, s.url AS site_url
+         FROM outbox o LEFT JOIN sites s ON s.id = o.site_id
+        WHERE o.next_attempt_at <= ?1
+        ORDER BY o.id LIMIT ?2`,
+    )
+    .bind(now, BATCH_SIZE)
+    .all();
+  const stats = { sent: 0, failed: 0, deferred: 0 };
+  if (items.length === 0) return stats;
+
+  const [{ results: channels }, language] = await Promise.all([
+    db.prepare("SELECT id, type, name, secret_name FROM channels WHERE enabled = 1 ORDER BY id").all(),
+    db.prepare("SELECT value FROM settings WHERE key = 'language'").first('value'),
+  ]);
+
+  const keys = items.flatMap((item) => channels.map((c) => `${item.dedup_key}:${c.id}`));
+  const done = new Set(
+    keys.length === 0
+      ? []
+      : (await db.prepare('SELECT dedup_key FROM events WHERE dedup_key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(keys)).all())
+          .results.map((r) => r.dedup_key),
+  );
+
+  const insertEvent = db.prepare(
+    `INSERT INTO events (ts, site_id, incident_id, channel_id, type, dedup_key, status, detail)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT (dedup_key) DO NOTHING`,
+  );
+  const deleteItem = db.prepare('DELETE FROM outbox WHERE id = ?1');
+  const retryItem = db.prepare('UPDATE outbox SET attempts = attempts + 1, next_attempt_at = ?2 WHERE id = ?1');
+  /** @type {D1PreparedStatement[]} */
+  const writes = [];
+  let remaining = budget;
+
+  for (const item of items) {
+    const event = (channelId, key, status, detail) =>
+      insertEvent.bind(now, item.site_id, item.incident_id, channelId, item.type, key, status, detail ? JSON.stringify(detail) : null);
+
+    if (channels.length === 0) {
+      writes.push(event(null, `${item.dedup_key}:none`, 'suppressed', { reason: 'no_channel' }), deleteItem.bind(item.id));
+      continue;
+    }
+
+    const payload = { ...JSON.parse(item.payload), site_name: item.site_name ?? '?', site_url: item.site_url ?? '' };
+    const message = renderAlert(item.type, payload, language);
+    let pending = 0;
+    let needsRetry = false;
+    for (const channel of channels) {
+      const key = `${item.dedup_key}:${channel.id}`;
+      if (done.has(key)) continue;
+      if (usesExternalRequest(channel) && remaining <= 0) {
+        pending++;
+        continue;
+      }
+      if (usesExternalRequest(channel)) remaining--;
+      const result = await sendToChannel(channel, message, env);
+      if (result.ok) {
+        writes.push(event(channel.id, key, 'sent', null));
+        stats.sent++;
+      } else if (result.retry && item.attempts + 1 < MAX_ATTEMPTS) {
+        pending++;
+        needsRetry = true;
+      } else {
+        writes.push(event(channel.id, key, 'failed', { error: result.error }));
+        stats.failed++;
+      }
+    }
+
+    if (pending === 0) writes.push(deleteItem.bind(item.id));
+    else if (needsRetry) writes.push(retryItem.bind(item.id, now + backoff(item.attempts)));
+    else stats.deferred++;
+  }
+
+  if (writes.length > 0) await db.batch(writes);
+  return stats;
+}
+
+/**
+ * Wait before the next attempt: 1, 2, 4, 8 minutes.
+ * @param {number} attempts  attempts already made
+ */
+export function backoff(attempts) {
+  return 60_000 * 2 ** Math.min(attempts, 4);
+}
+
+/**
+ * Sends a test message to one channel right away and logs it in events.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {number} channelId
+ * @param {number} now
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+export async function sendTestMessage(env, channelId, now) {
+  const channel = await env.DB.prepare('SELECT id, type, name, secret_name FROM channels WHERE id = ?1').bind(channelId).first();
+  if (!channel) return { ok: false, error: 'not_found' };
+  const language = await env.DB.prepare("SELECT value FROM settings WHERE key = 'language'").first('value');
+  const result = await sendToChannel(/** @type {any} */ (channel), renderAlert('test', {}, language), env);
+  await env.DB.prepare(
+    `INSERT INTO events (ts, channel_id, type, dedup_key, status, detail) VALUES (?1, ?2, 'test', ?3, ?4, ?5)
+     ON CONFLICT (dedup_key) DO NOTHING`,
+  )
+    .bind(now, channel.id, `test:${channel.id}:${now}`, result.ok ? 'sent' : 'failed', result.ok ? null : JSON.stringify({ error: result.error }))
+    .run();
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
+}

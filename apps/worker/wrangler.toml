@@ -20,11 +20,20 @@ database_name = "sentinel"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "../../migrations"
 
+# Alert emails (Cloudflare Email Service). On the Workers Free plan, recipients
+# must be verified destination addresses in Email Routing.
+[[send_email]]
+name = "EMAIL"
+
 [observability]
 enabled = true
 
 # Secrets are set with `npx wrangler secret put <NAME>` and never written here.
 # For local development put them in apps/worker/.dev.vars (git-ignored).
 # Expected secrets:
-#   TELEGRAM_BOT_TOKEN
-#   ALERT_EMAIL_FROM
+#   TELEGRAM_BOT_TOKEN   bot token from @BotFather
+#   ALERT_EMAIL_FROM     sender address on a domain with Email Routing enabled
+# Plus one secret per alert channel, named in channels.secret_name, holding the
+# Telegram chat id or the email address, e.g.:
+#   ALERT_TELEGRAM_OPS
+#   ALERT_EMAIL_OPS

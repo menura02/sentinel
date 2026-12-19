@@ -1,9 +1,10 @@
 /**
  * One cron tick: check the sites that are due, confirm failures and recoveries,
- * and store the results.
+ * queue alerts and send them.
  */
 import { confirm } from '../../../packages/core/alerts/confirmation.js';
 import { applyIncidentChanges } from '../../../packages/core/alerts/incidents.js';
+import { drainOutbox, enqueueAlerts } from '../../../packages/core/alerts/outbox.js';
 import { claimDueReminders } from '../../../packages/core/alerts/reminders.js';
 import { check as headersCheck, parseStoredHeaders } from '../../../packages/core/checks/headers.js';
 import { check as keywordCheck, needsBody } from '../../../packages/core/checks/keyword.js';
@@ -11,11 +12,16 @@ import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
 
+/** Outbound fetches one invocation may make on the free plan. */
+export const SUBREQUEST_LIMIT = 50;
+/** Fetches kept in reserve, never used by checks or notifications. */
+const SUBREQUEST_RESERVE = 2;
+
 /**
- * Most sites checked in one tick. The free plan allows 50 outbound requests per
- * invocation; each site needs one request and at most one retry (40 in total),
- * which leaves room for notifications. Sites that do not fit are picked up first
- * on the next tick, because the most overdue go first.
+ * Most sites checked in one tick. Each site needs one request and at most one
+ * retry (40 in total), which leaves room for notifications; alerts that do not
+ * fit wait in the outbox for the next tick. Sites that do not fit are picked up
+ * first on the next tick, because the most overdue go first.
  */
 export const MAX_SITES_PER_TICK = 20;
 
@@ -25,38 +31,52 @@ export const RETRY_DELAY_MS = 3_000;
 /**
  * @typedef {object} SiteResult
  * @property {number} siteId
- * @property {{ type: string, [key: string]: unknown }[]} findings  keyword and lost-header findings, for the alert rules
+ * @property {{ type: string, [key: string]: unknown }[]} findings  keyword and lost-header findings
  * @property {'down' | 'recovered' | null} transition  confirmed change of the site's availability
- * @property {number | null} incidentId  the incident opened or closed by the transition
+ * @property {number | null} incidentId  the down incident opened or closed by the transition
  */
 
 /**
- * @param {{ DB: D1Database }} env
+ * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} tickTime  the cron's scheduled time, epoch ms
  * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void> }} [options]
- * @returns {Promise<{ checked: number, pruned: number, results: SiteResult[], reminders: import('../../../packages/core/alerts/reminders.js').Reminder[] }>}
  */
 export async function runTick(env, tickTime, options = {}) {
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const results = await checkDueSites(env, tickTime, now, sleep);
+
+  const { results, alerts, requests } = await checkDueSites(env, tickTime, now, sleep);
+
   // Reminders are evaluated on every tick, not only when the site itself is due,
   // so a site with a 60-minute interval still gets its 30-minute reminder.
-  const reminders = await claimDueReminders(env.DB, now());
+  const reminderTime = now();
+  const reminders = await claimDueReminders(env.DB, reminderTime);
+  for (const r of reminders) {
+    alerts.push({
+      dedupKey: `still_down:${r.incidentId}:${r.reminderCount}`,
+      type: 'still_down',
+      siteId: r.siteId,
+      incidentId: r.incidentId,
+      payload: { opened_at: r.openedAt, closed_at: reminderTime, reminder_count: r.reminderCount },
+    });
+  }
+
+  await enqueueAlerts(env.DB, alerts, now());
+  const notifications = await drainOutbox(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - requests);
   const pruned = await maybePrune(env, tickTime, now);
-  return { checked: results.length, pruned, results, reminders };
+  return { checked: results.length, pruned, results, reminders, notifications };
 }
 
 /**
- * @param {{ DB: D1Database }} env
+ * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} tickTime
  * @param {() => number} now
  * @param {(ms: number) => Promise<void>} sleep
- * @returns {Promise<SiteResult[]>}
+ * @returns {Promise<{ results: SiteResult[], alerts: import('../../../packages/core/alerts/outbox.js').Alert[], requests: number }>}
  */
 async function checkDueSites(env, tickTime, now, sleep) {
   const sites = await listDueSites(env.DB, tickTime, MAX_SITES_PER_TICK);
-  if (sites.length === 0) return [];
+  if (sites.length === 0) return { results: [], alerts: [], requests: 0 };
 
   const settings = await getSettings(env.DB);
   const thresholds = {
@@ -68,23 +88,48 @@ async function checkDueSites(env, tickTime, now, sleep) {
   const finishedAt = now();
   await saveCheckResults(env.DB, outcomes.map((o) => o.row), tickTime, finishedAt);
 
-  const changes = outcomes
-    .filter((o) => o.transition)
-    .map((o) => ({
-      siteId: o.row.siteId,
-      kind: /** @type {const} */ ('down'),
-      action: /** @type {const} */ (o.transition === 'down' ? 'open' : 'close'),
-      cause: o.row.error,
-    }));
+  /** @type {import('../../../packages/core/alerts/incidents.js').IncidentChange[]} */
+  const changes = [];
+  for (const o of outcomes) {
+    if (o.transition) {
+      changes.push({ siteId: o.row.siteId, kind: 'down', action: o.transition === 'down' ? 'open' : 'close', cause: o.row.error });
+    }
+    if (o.keywordChange) {
+      changes.push({ siteId: o.row.siteId, kind: 'keyword', action: o.keywordChange, cause: o.keywordReason });
+    }
+  }
   const applied = await applyIncidentChanges(env.DB, changes, finishedAt);
-  const incidentBySite = new Map(applied.map((a) => [a.siteId, a.incidentId]));
+  const find = (siteId, kind) => applied.find((a) => a.siteId === siteId && a.kind === kind);
 
-  return outcomes.map((o) => ({
-    siteId: o.row.siteId,
-    findings: o.findings,
-    transition: o.transition,
-    incidentId: incidentBySite.get(o.row.siteId) ?? null,
-  }));
+  /** @type {import('../../../packages/core/alerts/outbox.js').Alert[]} */
+  const alerts = [];
+  const results = outcomes.map((o) => {
+    const siteId = o.row.siteId;
+    const down = find(siteId, 'down');
+    if (down?.incidentId && down.action === 'open') {
+      alerts.push({ dedupKey: `down:${down.incidentId}`, type: 'down', siteId, incidentId: down.incidentId, payload: { cause: o.row.error } });
+    }
+    if (down?.incidentId && down.action === 'close') {
+      alerts.push({
+        dedupKey: `recovered:${down.incidentId}`,
+        type: 'recovered',
+        siteId,
+        incidentId: down.incidentId,
+        payload: { opened_at: down.openedAt ?? finishedAt, closed_at: finishedAt },
+      });
+    }
+    const keyword = find(siteId, 'keyword');
+    if (keyword?.incidentId && keyword.action === 'open') {
+      alerts.push({ dedupKey: `keyword:${keyword.incidentId}`, type: 'keyword', siteId, incidentId: keyword.incidentId, payload: { reason: o.keywordReason } });
+    }
+    for (const f of o.findings) {
+      if (f.type !== 'header_lost') continue;
+      alerts.push({ dedupKey: `header_lost:${siteId}:${f.header}:${tickTime}`, type: 'header_lost', siteId, payload: { header: String(f.header) } });
+    }
+    return { siteId, findings: o.findings, transition: o.transition, incidentId: down?.incidentId ?? null };
+  });
+
+  return { results, alerts, requests: outcomes.reduce((n, o) => n + o.requests, 0) };
 }
 
 /**
@@ -99,12 +144,12 @@ async function checkSite(site, env, thresholds, sleep) {
   const readBody = needsBody(site);
   let page = await fetchPage(site.url, { readBody });
   let uptime = await uptimeCheck(site, env, { page });
-  let retried = false;
+  let requests = 1;
   if (!uptime.ok) {
     await sleep(RETRY_DELAY_MS);
     page = await fetchPage(site.url, { readBody });
     uptime = await uptimeCheck(site, env, { page });
-    retried = true;
+    requests = 2;
   }
   const keyword = await keywordCheck(site, env, { page });
   const headers = await headersCheck(site, env, { page, previous: parseStoredHeaders(site.headers) });
@@ -114,6 +159,14 @@ async function checkSite(site, env, thresholds, sleep) {
     thresholds,
   );
 
+  // A keyword incident opens when the rule fails and closes when it passes again;
+  // while the page cannot be evaluated (site down, no rule) nothing changes.
+  /** @type {'open' | 'close' | null} */
+  let keywordChange = null;
+  if (keyword.metrics.keyword_ok === false && site.keyword_open !== 1) keywordChange = 'open';
+  if (keyword.metrics.keyword_ok === true && site.keyword_open === 1) keywordChange = 'close';
+  if (keyword.metrics.keyword_ok === null && site.keyword_open === 1 && !needsBody(site)) keywordChange = 'close';
+
   return {
     row: {
       siteId: site.id,
@@ -121,7 +174,7 @@ async function checkSite(site, env, thresholds, sleep) {
       ok: uptime.ok,
       statusCode: uptime.metrics.status_code,
       responseMs: uptime.metrics.response_ms,
-      retried,
+      retried: requests > 1,
       error: uptime.metrics.error,
       keywordOk: keyword.metrics.keyword_ok,
       headers: headers.metrics.present,
@@ -130,6 +183,9 @@ async function checkSite(site, env, thresholds, sleep) {
     },
     findings: [...keyword.findings, ...headers.findings],
     transition: confirmation.transition,
+    keywordChange,
+    keywordReason: keyword.findings[0]?.reason ?? null,
+    requests,
   };
 }
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../../test/d1.js';
 import worker from './index.js';
-import { MAX_SITES_PER_TICK, RETRY_DELAY_MS, runTick } from './tick.js';
+import { MAX_SITES_PER_TICK, RETRY_DELAY_MS, runTick, SUBREQUEST_LIMIT } from './tick.js';
 
 const MINUTE = 60_000;
 const t0 = Date.UTC(2026, 0, 1, 12, 3, 0);
@@ -74,7 +74,7 @@ describe('runTick', () => {
   it('does nothing when no site is due', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [], reminders: [] });
+    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [], reminders: [], notifications: { sent: 0, failed: 0, deferred: 0 } });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -265,11 +265,98 @@ describe('still down reminders', () => {
   });
 });
 
+describe('alerts', () => {
+  const EMAIL = () => ({ send: vi.fn(async () => ({ messageId: 'm' })) });
+  function addEmailChannel() {
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+  }
+  const envWith = (email) => ({ DB: db, EMAIL: email, ALERT_EMAIL_FROM: 'sentinel@x.example', ALERT_EMAIL_OPS: 'ops@x.example' });
+  const subjects = (email) => email.send.mock.calls.map((c) => c[0].subject);
+
+  it('sends one down alert, reminders and one recovery alert over an outage', async () => {
+    addSite('https://shop.example', 1);
+    addEmailChannel();
+    const email = EMAIL();
+    // 3 failed ticks (each with a retry), then up for 2 ticks
+    const statuses = [...Array(6).fill(503), ...Array(40).fill(200)];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: statuses.shift() })));
+    db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'reminder_first_min'").run();
+    db.raw.prepare("UPDATE settings SET value = 'en' WHERE key = 'language'").run();
+
+    for (let m = 0; m < 5; m++) {
+      await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {}, now: () => t0 + m * MINUTE });
+    }
+    expect(subjects(email)).toEqual([
+      '[Sentinel] Down: s',
+      '[Sentinel] Still down: s',
+      '[Sentinel] Recovered: s',
+    ]);
+    expect(email.send.mock.calls[2][0].text).toContain('Downtime: 3 min');
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'sent'").get().n).toBe(3);
+  });
+
+  it('sends a keyword alert once per incident and a header alert once per loss', async () => {
+    const id = addSite('https://shop.example', 1);
+    db.raw.prepare("UPDATE sites SET keyword = 'Welcome' WHERE id = ?").run(id);
+    addEmailChannel();
+    const email = EMAIL();
+    const pages = [
+      new Response('Welcome', { headers: { 'X-Frame-Options': 'DENY' } }),
+      new Response('Oops'),
+      new Response('Oops'),
+      new Response('Welcome'),
+      new Response('Oops'),
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => pages.shift()));
+
+    for (let m = 0; m < 5; m++) await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {} });
+
+    expect(subjects(email)).toEqual([
+      '[Sentinel] Anahtar kelime: s',
+      '[Sentinel] Güvenlik başlığı kayboldu: s',
+      '[Sentinel] Anahtar kelime: s',
+    ]);
+    const incidents = db.raw.prepare("SELECT closed_at IS NULL AS open FROM incidents WHERE kind = 'keyword' ORDER BY id").all();
+    expect(incidents).toEqual([{ open: 0 }, { open: 1 }]);
+  });
+
+  it('leaves room in the subrequest budget for checks', async () => {
+    for (let i = 0; i < MAX_SITES_PER_TICK; i++) addSite(`https://s${i}.example`, 1);
+    db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'fail_confirm_count'").run();
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('telegram', 'Ops', 'ALERT_TELEGRAM_OPS', 0)").run();
+    const fetchMock = vi.fn(async (url) => new Response('{}', { status: String(url).includes('telegram') ? 200 : 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const r = await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0, { sleep: async () => {} });
+
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
+    expect(r.notifications).toEqual({ sent: 8, failed: 0, deferred: 12 });
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM outbox').get().n).toBe(12);
+  });
+});
+
 describe('worker entry point', () => {
   it('runs a tick on the scheduled event', async () => {
     addSite('https://a.example');
     vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
     await worker.scheduled({ scheduledTime: t0, cron: '* * * * *' }, { DB: db }, {});
     expect(db.raw.prepare('SELECT COUNT(*) AS n FROM checks').get().n).toBe(1);
+  });
+});
+
+describe('worker test endpoint', () => {
+  it('sends a test notification to a channel', async () => {
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+    const EMAIL = { send: vi.fn(async () => ({})) };
+    const env = { DB: db, EMAIL, ALERT_EMAIL_FROM: 'a@x.example', ALERT_EMAIL_OPS: 'b@x.example' };
+    const response = await worker.fetch(new Request('https://w/channels/1/test', { method: 'POST' }), env);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(EMAIL.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects other paths and methods', async () => {
+    expect((await worker.fetch(new Request('https://w/'), { DB: db })).status).toBe(404);
+    expect((await worker.fetch(new Request('https://w/channels/1/test'), { DB: db })).status).toBe(405);
+    expect((await worker.fetch(new Request('https://w/channels/9/test', { method: 'POST' }), { DB: db })).status).toBe(404);
   });
 });
