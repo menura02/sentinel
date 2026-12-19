@@ -73,6 +73,14 @@ const TEXT = {
       ...(p.paths ?? []).map((path) => `Herkese açık: ${path}`),
       'Bu yola erişimi sunucuda engelle ve dosyanın açığa çıkarmış olabileceği parola ve anahtarları değiştir.',
     ],
+    unexpected_cert: (p) => [
+      `🟠 BEKLENMEYEN SERTİFİKA: ${p.site_name}`,
+      p.domain,
+      ...(p.issuers ?? []).map((i) => `Yeni sertifika sağlayıcısı: ${i}`),
+      ...(p.subdomains ?? []).map((d) => `Yeni alt alan adı: ${d}`),
+      p.more ? `ve ${p.more} alt alan adı daha` : null,
+      'Bu sertifikaları sen ya da hizmet sağlayıcın almadıysan inceleyip panelden onayla.',
+    ],
     monthly_report: (p) => monthlyReport('tr', p),
     integration: (p) => integrationAlert('tr', p),
   },
@@ -118,6 +126,14 @@ const TEXT = {
       ...(p.paths ?? []).map((path) => `Publicly reachable: ${path}`),
       'Block access to this path on the server and rotate any passwords or keys the file may have exposed.',
     ],
+    unexpected_cert: (p) => [
+      `🟠 UNEXPECTED CERTIFICATE: ${p.site_name}`,
+      p.domain,
+      ...(p.issuers ?? []).map((i) => `New certificate issuer: ${i}`),
+      ...(p.subdomains ?? []).map((d) => `New subdomain: ${d}`),
+      p.more ? `and ${p.more} more subdomains` : null,
+      'If you or your provider did not request these certificates, review them and approve them in the dashboard.',
+    ],
     monthly_report: (p) => monthlyReport('en', p),
     integration: (p) => integrationAlert('en', p),
   },
@@ -128,13 +144,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', integration: 'Integration alert',
   },
 };
 
@@ -155,7 +171,7 @@ export function normalizeLanguage(language) {
  */
 export function renderAlert(type, payload, language) {
   const lang = normalizeLanguage(language);
-  const lines = TEXT[lang][type](/** @type {any} */ (payload));
+  const lines = TEXT[lang][type](/** @type {any} */ (payload)).filter((line) => line != null);
   const label = 'heartbeat_name' in payload && payload.heartbeat_name
     ? payload.heartbeat_name
     : 'label' in payload && payload.label

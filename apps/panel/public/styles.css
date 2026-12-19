@@ -283,6 +283,7 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 .dialog-title { margin: 0 0 1rem; font-size: 1.25rem; }
+.dialog-subtitle { margin: 1.25rem 0 0; font-size: 1rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 
 .toast {

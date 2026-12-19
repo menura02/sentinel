@@ -218,5 +218,12 @@
   "action.dns": "DNS",
   "exposed.badge": "Açık dosya ({n})",
   "exposed.list": "Herkese açık hassas dosyalar",
-  "exposed.tag": "Açık"
+  "exposed.tag": "Açık",
+  "certs.review": "Yeni sertifika sağlayıcısı ({n})",
+  "certs.title": "Sertifikalar: {name}",
+  "certs.intro": "Bu alan adı için Sertifika Şeffaflığı kayıtlarında bulunan sertifika sağlayıcıları ve alt alan adları; günde bir kez kontrol edilir. İlk tarama otomatik kaydedilir; yeni bir sağlayıcı onayını bekler, yeni alt alan adları bildirilir ve listeye eklenir.",
+  "certs.empty": "Henüz kayıt yok. İlk günlük kontrolden sonra görünür (yalnızca https siteler).",
+  "certs.issuers": "Sertifika sağlayıcıları",
+  "certs.subdomains": "Alt alan adları",
+  "action.certs": "Sertifikalar"
 }

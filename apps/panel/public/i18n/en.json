@@ -218,5 +218,12 @@
   "action.dns": "DNS",
   "exposed.badge": "Exposed files ({n})",
   "exposed.list": "Publicly reachable sensitive files",
-  "exposed.tag": "Exposed"
+  "exposed.tag": "Exposed",
+  "certs.review": "New certificate issuer ({n})",
+  "certs.title": "Certificates: {name}",
+  "certs.intro": "Certificate issuers and subdomains found in Certificate Transparency logs for this domain, checked once a day. The first scan is recorded automatically; a new issuer waits for your approval, and new subdomains are reported and added to the list.",
+  "certs.empty": "Nothing recorded yet. Entries appear after the first daily check (https sites only).",
+  "certs.issuers": "Certificate issuers",
+  "certs.subdomains": "Subdomains",
+  "action.certs": "Certificates"
 }
