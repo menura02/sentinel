@@ -261,5 +261,9 @@
   "takeover.list": "Subdomains open to takeover",
   "takeover.tag": "Takeover risk",
   "site.cms": "CMS",
-  "site.cmsBehind": "{name} {version} (latest {latest})"
+  "site.cmsBehind": "{name} {version} (latest {latest})",
+  "int.type.hibp": "Have I Been Pwned",
+  "int.secretHintHibp": "Add your HIBP API key to the worker as a secret: npx wrangler secret put HIBP_API_KEY. The name must start with HIBP_. The domain must be verified in your HIBP dashboard.",
+  "int.hibpBreaches": "{n} breaches, {addresses} addresses: {names}",
+  "int.hibpClean": "No addresses in known breaches"
 }
