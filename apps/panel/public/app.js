@@ -1,0 +1,422 @@
+/**
+ * Sentinel dashboard. Plain JavaScript, no build step.
+ * User data (site names, URLs, keywords, channel names) is always rendered with
+ * textContent, never as HTML.
+ */
+
+const INTERVALS = [1, 5, 15, 30, 60];
+const REFRESH_MS = 60_000;
+const LANGS = ['tr', 'en'];
+
+/** @type {Record<string, string>} */
+let strings = {};
+let lang = 'tr';
+/** @type {any[]} */
+let sites = [];
+/** @type {any[]} */
+let channels = [];
+/** @type {number | null} id of the site being edited, null when adding */
+let editingId = null;
+
+const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+/* ---------- i18n ---------- */
+
+/**
+ * @param {string} key
+ * @param {Record<string, string | number>} [params]
+ */
+function t(key, params = {}) {
+  const text = strings[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ''));
+}
+
+function pickLanguage() {
+  try {
+    const stored = localStorage.getItem('lang');
+    if (stored && LANGS.includes(stored)) return stored;
+  } catch {}
+  return navigator.language?.toLowerCase().startsWith('en') ? 'en' : 'tr';
+}
+
+/** @param {string} next */
+async function setLanguage(next) {
+  const response = await fetch(`/i18n/${next}.json`);
+  strings = await response.json();
+  lang = next;
+  document.documentElement.lang = next;
+  /** @type {HTMLSelectElement} */ ($('lang-select')).value = next;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.getAttribute('data-i18n'));
+  fillIntervalOptions();
+  render();
+}
+
+/* ---------- theme (two-state toggle: system default or the opposite of it) ---------- */
+
+const meta = /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="color-scheme"]'));
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+function storedScheme() {
+  try {
+    return localStorage.getItem('color-scheme');
+  } catch {
+    return null;
+  }
+}
+
+function toggleTheme() {
+  const system = systemDark.matches ? 'dark' : 'light';
+  const rendered = storedScheme() ?? system;
+  const target = rendered === 'dark' ? 'light' : 'dark';
+  try {
+    if (target === system) localStorage.removeItem('color-scheme');
+    else localStorage.setItem('color-scheme', target);
+  } catch {}
+  meta.content = target === system ? 'light dark' : target;
+}
+
+window.addEventListener('storage', (event) => {
+  if (event.key === 'color-scheme') meta.content = event.newValue ?? 'light dark';
+  if (event.key === 'lang' && event.newValue && LANGS.includes(event.newValue)) setLanguage(event.newValue);
+});
+
+/* ---------- API ---------- */
+
+/**
+ * @param {string} path
+ * @param {{ method?: string, body?: unknown }} [options]
+ */
+async function api(path, options = {}) {
+  const response = await fetch(`/api${path}`, {
+    method: options.method ?? 'GET',
+    headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    credentials: 'same-origin',
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
+}
+
+async function load() {
+  const [s, c] = await Promise.all([api('/sites'), api('/channels')]);
+  if (!s.ok || !c.ok) {
+    $('sites-message').textContent = t('sites.loadError');
+    $('sites-message').hidden = false;
+    return;
+  }
+  sites = s.data.sites;
+  channels = c.data.channels;
+  render();
+}
+
+/* ---------- rendering ---------- */
+
+/**
+ * Creates an element. Text is set with textContent only.
+ * @param {string} tag
+ * @param {Record<string, any>} [props]
+ * @param {(Node | string | null | false)[]} [children]
+ */
+function h(tag, props = {}, children = []) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'text') el.textContent = String(value);
+    else if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else el.setAttribute(key, value === true ? '' : String(value));
+  }
+  for (const child of children) {
+    if (child === null || child === false) continue;
+    el.append(typeof child === 'string' ? document.createTextNode(child) : child);
+  }
+  return el;
+}
+
+function render() {
+  if (!strings['app.title']) return;
+  renderSites();
+  renderChannels();
+}
+
+/** @param {number | null} ts */
+function formatTime(ts) {
+  if (!ts) return t('site.never');
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(ts));
+}
+
+/** @param {string} label @param {string} value @param {boolean} [mono] */
+function meta_(label, value, mono = false) {
+  return h('div', {}, [h('dt', { text: label }), h('dd', { text: value, class: mono ? 'num' : undefined })]);
+}
+
+function renderSites() {
+  const list = $('site-list');
+  list.replaceChildren();
+  const message = $('sites-message');
+  message.hidden = sites.length > 0;
+  message.textContent = t('sites.empty');
+
+  for (const site of sites) {
+    const details = [meta_(t('site.lastCheck'), formatTime(site.last_check_at))];
+    if (site.last_response_ms != null) details.push(meta_(t('site.response'), `${site.last_response_ms} ms`, true));
+    if (site.last_status_code != null) details.push(meta_(t('site.statusCode'), String(site.last_status_code), true));
+    if (site.last_error) details.push(meta_(t('site.error'), site.last_error, true));
+    if (site.keyword_ok != null) details.push(meta_(t('site.keyword'), t(site.keyword_ok ? 'site.keywordOk' : 'site.keywordFail')));
+    if (site.headers) details.push(meta_(t('site.headers'), `${site.headers.length}/6`, true));
+
+    const titleId = `site-${site.id}-name`;
+    list.append(
+      h('li', { class: 'site', 'aria-labelledby': titleId }, [
+        h('div', { class: 'site-head' }, [
+          h('h3', { class: 'site-name', id: titleId, text: site.name }),
+          h('span', { class: `badge badge-${site.status}`, text: t(`status.${site.status}`) }),
+          h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
+        ]),
+        h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
+        h('dl', { class: 'site-meta' }, details),
+        h('div', { class: 'site-actions', role: 'group', 'aria-label': t('site.actions', { name: site.name }) }, [
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.edit'), onclick: () => openSiteDialog(site) }),
+          h('button', {
+            type: 'button',
+            class: 'button button-ghost button-small',
+            text: t(site.active ? 'action.pause' : 'action.resume'),
+            onclick: () => updateSite(site.id, { active: !site.active }),
+          }),
+          h('button', {
+            type: 'button',
+            class: 'button button-ghost button-small',
+            text: t(site.maintenance ? 'action.maintenanceOff' : 'action.maintenanceOn'),
+            onclick: () => setMaintenance(site.id, !site.maintenance),
+          }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteSite(site) }),
+        ]),
+      ]),
+    );
+  }
+}
+
+function renderChannels() {
+  const list = $('channel-list');
+  list.replaceChildren();
+  const message = $('channels-message');
+  message.hidden = channels.length > 0;
+  message.textContent = t('channels.empty');
+
+  for (const channel of channels) {
+    list.append(
+      h('li', { class: 'channel' }, [
+        h('div', { class: 'channel-info' }, [
+          h('strong', { text: channel.name }),
+          h('span', { class: 'muted', text: t(`channels.${channel.type}`) }),
+          h('code', { class: 'mono', text: channel.secret_name }),
+          !channel.enabled && h('span', { class: 'badge', text: t('channels.disabled') }),
+        ]),
+        h('div', { class: 'site-actions' }, [
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.test'), onclick: () => testChannel(channel) }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteChannel(channel) }),
+        ]),
+      ]),
+    );
+  }
+}
+
+/* ---------- feedback ---------- */
+
+let toastTimer = 0;
+/** @param {string} text */
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.textContent = ''), 5000);
+}
+
+/**
+ * Shows field errors from a 422 response next to their inputs.
+ * @param {string} prefix  id prefix, e.g. "site" or "channel"
+ * @param {Record<string, string>} fields
+ * @param {Record<string, string>} [aliases]  field name → id suffix
+ */
+function showFieldErrors(prefix, fields, aliases = {}) {
+  for (const el of document.querySelectorAll(`[id^="${prefix}-"][id$="-error"]`)) {
+    el.hidden = true;
+    el.textContent = '';
+  }
+  for (const input of document.querySelectorAll(`[id^="${prefix}-"][aria-invalid]`)) input.removeAttribute('aria-invalid');
+  let first = null;
+  for (const [field, code] of Object.entries(fields)) {
+    const suffix = aliases[field] ?? field;
+    const error = document.getElementById(`${prefix}-${suffix}-error`);
+    if (!error) continue;
+    error.textContent = t(`error.${code}`);
+    error.hidden = false;
+    const input = document.querySelector(`[aria-describedby~="${prefix}-${suffix}-error"]`);
+    input?.setAttribute('aria-invalid', 'true');
+    first ??= input;
+  }
+  /** @type {HTMLElement | null} */ (first)?.focus();
+}
+
+/* ---------- site dialog ---------- */
+
+function fillIntervalOptions() {
+  const select = /** @type {HTMLSelectElement} */ ($('site-interval'));
+  const current = select.value || '5';
+  select.replaceChildren(...INTERVALS.map((n) => h('option', { value: n, text: t('form.intervalOption', { n }) })));
+  select.value = current;
+}
+
+/** @param {any | null} site */
+function openSiteDialog(site = null) {
+  editingId = site ? site.id : null;
+  const form = /** @type {HTMLFormElement} */ ($('site-form'));
+  form.reset();
+  showFieldErrors('site', {});
+  $('site-form-error').hidden = true;
+  $('site-dialog-title').textContent = t(site ? 'form.editTitle' : 'form.addTitle');
+  form.elements.namedItem('name').value = site?.name ?? '';
+  form.elements.namedItem('url').value = site?.url ?? '';
+  form.elements.namedItem('interval_min').value = String(site?.interval_min ?? 5);
+  form.elements.namedItem('keyword').value = site?.keyword ?? '';
+  form.elements.namedItem('error_keyword').value = site?.error_keyword ?? '';
+  /** @type {HTMLDialogElement} */ ($('site-dialog')).showModal();
+}
+
+async function submitSite(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const body = {
+    name: String(data.get('name') ?? ''),
+    url: String(data.get('url') ?? ''),
+    interval_min: Number(data.get('interval_min')),
+    keyword: String(data.get('keyword') ?? ''),
+    error_keyword: String(data.get('error_keyword') ?? ''),
+  };
+  const result = editingId === null
+    ? await api('/sites', { method: 'POST', body })
+    : await api(`/sites/${editingId}`, { method: 'PUT', body });
+  if (result.status === 422) {
+    showFieldErrors('site', result.data.fields ?? {}, { interval_min: 'interval_min' });
+    return;
+  }
+  if (!result.ok) {
+    $('site-form-error').textContent = t('error.generic');
+    $('site-form-error').hidden = false;
+    return;
+  }
+  /** @type {HTMLDialogElement} */ ($('site-dialog')).close();
+  toast(t('toast.saved'));
+  await load();
+}
+
+/**
+ * @param {number} id
+ * @param {Record<string, unknown>} changes
+ */
+async function updateSite(id, changes) {
+  const result = await api(`/sites/${id}`, { method: 'PUT', body: changes });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await load();
+}
+
+/** @param {number} id @param {boolean} enabled */
+async function setMaintenance(id, enabled) {
+  const result = await api(`/sites/${id}/maintenance`, { method: 'PUT', body: { enabled } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await load();
+}
+
+/* ---------- confirmation dialog ---------- */
+
+/**
+ * Asks for confirmation; resolves true when the user chose the destructive action.
+ * @param {string} title
+ * @param {string} body
+ */
+function confirmAction(title, body) {
+  const dialog = /** @type {HTMLDialogElement} */ ($('confirm-dialog'));
+  $('confirm-title').textContent = title;
+  $('confirm-body').textContent = body;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener(
+      'close',
+      () => {
+        const confirmed = dialog.returnValue === 'confirm';
+        dialog.returnValue = '';
+        resolve(confirmed);
+      },
+      { once: true },
+    );
+  });
+}
+
+async function confirmDeleteSite(site) {
+  if (!(await confirmAction(t('delete.title', { name: site.name }), t('delete.body')))) return;
+  const result = await api(`/sites/${site.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
+}
+
+/* ---------- channels ---------- */
+
+async function submitChannel(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const body = {
+    type: String(data.get('type')),
+    name: String(data.get('name') ?? ''),
+    secret_name: String(data.get('secret_name') ?? '').trim().toUpperCase(),
+  };
+  const result = await api('/channels', { method: 'POST', body });
+  if (result.status === 422) {
+    showFieldErrors('channel', result.data.fields ?? {}, { secret_name: 'secret' });
+    return;
+  }
+  showFieldErrors('channel', {});
+  if (!result.ok) {
+    toast(t('error.generic'));
+    return;
+  }
+  form.reset();
+  toast(t('toast.saved'));
+  await load();
+}
+
+async function testChannel(channel) {
+  const result = await api(`/channels/${channel.id}/test`, { method: 'POST' });
+  if (result.ok && result.data.ok) toast(t('toast.testSent', { name: channel.name }));
+  else toast(t('toast.testFailed', { name: channel.name, error: result.data.error ?? result.status }));
+}
+
+async function confirmDeleteChannel(channel) {
+  if (!(await confirmAction(t('deleteChannel.title', { name: channel.name }), t('deleteChannel.body')))) return;
+  const result = await api(`/channels/${channel.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
+}
+
+/* ---------- start ---------- */
+
+$('theme-toggle').addEventListener('click', toggleTheme);
+$('lang-select').addEventListener('change', (event) => {
+  const next = /** @type {HTMLSelectElement} */ (event.target).value;
+  try {
+    localStorage.setItem('lang', next);
+  } catch {}
+  setLanguage(next);
+});
+$('add-site').addEventListener('click', () => openSiteDialog(null));
+$('site-form').addEventListener('submit', submitSite);
+$('site-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('site-dialog')).close());
+$('channel-form').addEventListener('submit', submitChannel);
+
+await setLanguage(pickLanguage());
+await load();
+setInterval(() => {
+  if (document.visibilityState === 'visible') load();
+}, REFRESH_MS);

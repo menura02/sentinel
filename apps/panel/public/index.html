@@ -3,9 +3,128 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("color-scheme")??"light dark"}catch(e){}</script>
     <title>Sentinel</title>
+    <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <main id="app"></main>
+    <a class="skip-link" href="#main" data-i18n="app.skip">İçeriğe geç</a>
+    <header class="topbar">
+      <h1 class="brand" data-i18n="app.title">Sentinel</h1>
+      <div class="topbar-controls">
+        <label class="lang">
+          <span class="visually-hidden" data-i18n="lang.label">Dil</span>
+          <select id="lang-select">
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button type="button" id="theme-toggle" class="button button-ghost">
+          <span class="when-light" data-i18n="theme.toDark">Koyu tema</span>
+          <span class="when-dark" data-i18n="theme.toLight">Açık tema</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section aria-labelledby="sites-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="sites-heading" data-i18n="sites.heading">Siteler</h2>
+          <button type="button" id="add-site" class="button button-primary" data-i18n="sites.add">Site ekle</button>
+        </div>
+        <p id="sites-message" class="muted" data-i18n="sites.loading">Yükleniyor…</p>
+        <ul id="site-list" class="site-list"></ul>
+      </section>
+
+      <section aria-labelledby="channels-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="channels-heading" data-i18n="channels.heading">Uyarı kanalları</h2>
+        </div>
+        <p id="channels-message" class="muted" hidden></p>
+        <ul id="channel-list" class="channel-list"></ul>
+
+        <form id="channel-form" class="channel-form" novalidate>
+          <h3 data-i18n="channels.add">Kanal ekle</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="channel-type" data-i18n="channels.type">Tür</label>
+              <select id="channel-type" name="type">
+                <option value="telegram" data-i18n="channels.telegram">Telegram</option>
+                <option value="email" data-i18n="channels.email">E-posta</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="channel-name" data-i18n="channels.name">Ad</label>
+              <input id="channel-name" name="name" required maxlength="100" autocomplete="off" aria-describedby="channel-name-error">
+              <p id="channel-name-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="channel-secret" data-i18n="channels.secret">Sır adı</label>
+              <input id="channel-secret" name="secret_name" class="mono" required maxlength="64" placeholder="ALERT_TELEGRAM_OPS"
+                     autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="channel-secret-hint channel-secret-error">
+              <p id="channel-secret-hint" class="hint" data-i18n="channels.secretHint"></p>
+              <p id="channel-secret-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <button type="submit" class="button button-primary" data-i18n="channels.add">Kanal ekle</button>
+        </form>
+      </section>
+    </main>
+
+    <p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+    <dialog id="site-dialog" aria-labelledby="site-dialog-title">
+      <form id="site-form" method="dialog" novalidate>
+        <h1 id="site-dialog-title" class="dialog-title"></h1>
+        <div class="field">
+          <label for="site-name" data-i18n="form.name">Ad</label>
+          <input id="site-name" name="name" required maxlength="200" autocomplete="off" autofocus aria-describedby="site-name-error">
+          <p id="site-name-error" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="site-url" data-i18n="form.url">Adres (URL)</label>
+          <input id="site-url" name="url" type="url" class="mono" required maxlength="2048" inputmode="url" autocomplete="off"
+                 spellcheck="false" placeholder="https://example.com" aria-describedby="site-url-hint site-url-error">
+          <p id="site-url-hint" class="hint" data-i18n="form.urlHint"></p>
+          <p id="site-url-error" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="site-interval" data-i18n="form.interval">Kontrol sıklığı</label>
+          <select id="site-interval" name="interval_min" aria-describedby="site-interval_min-error"></select>
+          <p id="site-interval_min-error" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="site-keyword" data-i18n="form.keyword">Beklenen kelime</label>
+          <input id="site-keyword" name="keyword" maxlength="200" autocomplete="off" aria-describedby="site-keyword-hint site-keyword-error">
+          <p id="site-keyword-hint" class="hint" data-i18n="form.keywordHint"></p>
+          <p id="site-keyword-error" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="site-error-keyword" data-i18n="form.errorKeyword">Hata kelimesi</label>
+          <input id="site-error-keyword" name="error_keyword" maxlength="200" autocomplete="off" aria-describedby="site-error-keyword-hint site-error_keyword-error">
+          <p id="site-error-keyword-hint" class="hint" data-i18n="form.errorKeywordHint"></p>
+          <p id="site-error_keyword-error" class="field-error" hidden></p>
+        </div>
+        <p id="site-form-error" class="field-error" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="button button-ghost" data-close data-i18n="action.cancel">Vazgeç</button>
+          <button type="submit" class="button button-primary" data-i18n="action.save">Kaydet</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <form method="dialog">
+        <h1 id="confirm-title" class="dialog-title"></h1>
+        <p id="confirm-body"></p>
+        <div class="dialog-actions">
+          <button value="cancel" class="button button-ghost" autofocus data-i18n="action.cancel">Vazgeç</button>
+          <button value="confirm" class="button button-danger" data-i18n="action.delete">Sil</button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

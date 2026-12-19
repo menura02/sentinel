@@ -1,0 +1,10 @@
+# Security headers for the dashboard, so Sentinel passes its own header check.
+# The script hash is for the one-line theme script in index.html; update it if that script changes.
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-gvJAalNElArwIMEq+hiCdNY4pw0lSyuZApkmsxFB/84='; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
