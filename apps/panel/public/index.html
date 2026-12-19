@@ -130,11 +130,24 @@
               <select id="int-type" name="type">
                 <option value="email_dns" data-i18n="int.type.email_dns">E-posta DNS (SPF, DKIM, DMARC)</option>
                 <option value="domain_expiry" data-i18n="int.type.domain_expiry">Alan adı bitiş tarihi</option>
+                <option value="brevo" data-i18n="int.type.brevo">Brevo</option>
               </select>
+            </div>
+            <div class="field" id="int-secret-field" hidden>
+              <label for="int-secret" data-i18n="int.secret">API anahtarının sır adı</label>
+              <input id="int-secret" name="secret_name" class="mono" maxlength="64" autocomplete="off" placeholder="BREVO_API_KEY" aria-describedby="int-secret-hint int-secret_name-error">
+              <p id="int-secret-hint" class="hint" data-i18n="int.secretHint"></p>
+              <p id="int-secret_name-error" class="field-error" hidden></p>
+            </div>
+            <div class="field" id="int-credits-field" hidden>
+              <label for="int-credits" data-i18n="int.minCredits">Kredi uyarı eşiği</label>
+              <input id="int-credits" name="min_credits" class="mono" type="number" min="0" step="1" value="1000" aria-describedby="int-min_credits-error">
+              <p id="int-min_credits-error" class="field-error" hidden></p>
             </div>
             <div class="field">
               <label for="int-domain" data-i18n="int.domain">Alan adı</label>
-              <input id="int-domain" name="domain" class="mono" required maxlength="253" autocomplete="off" placeholder="example.com" aria-describedby="int-domain-error">
+              <input id="int-domain" name="domain" class="mono" required maxlength="253" autocomplete="off" placeholder="example.com" aria-describedby="int-domain-hint int-domain-error">
+              <p id="int-domain-hint" class="hint" data-i18n="int.domainHintBrevo" hidden></p>
               <p id="int-domain-error" class="field-error" hidden></p>
             </div>
             <div class="field" id="int-selectors-field">

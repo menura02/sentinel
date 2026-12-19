@@ -603,6 +603,12 @@ function integrationSummary(item) {
       dkim.length ? `DKIM ${dkim.map(([sel, ok]) => `${sel} ${ok ? '✓' : '✗'}`).join(', ')}` : null,
     ].filter(Boolean).join(' · ');
   }
+  if (item.type === 'brevo') {
+    return [
+      m.credits == null ? null : t('int.credits', { n: Math.floor(m.credits) }),
+      ...(m.domains ?? []).map((d) => `${d.domain} ${d.verified && d.authenticated ? '✓' : '✗'}`),
+    ].filter(Boolean).join(' · ');
+  }
   return '';
 }
 
@@ -617,7 +623,7 @@ function renderIntegrations() {
       h('li', { class: 'channel' }, [
         h('div', { class: 'channel-info' }, [
           h('strong', { text: t(`int.type.${item.type}`) }),
-          h('code', { class: 'mono', text: item.config.domain ?? '' }),
+          (item.config.domain || item.config.secret_name) && h('code', { class: 'mono', text: item.config.domain ?? item.config.secret_name }),
           h('span', { class: `badge ${INT_BADGE[item.status] ?? ''}`, text: t(`int.status.${item.status ?? 'pending'}`) }),
           item.site_name && h('span', { class: 'muted', text: item.site_name }),
           h('span', { class: 'hint', text: integrationSummary(item) }),
@@ -636,7 +642,12 @@ function renderIntegrations() {
 }
 
 function toggleSelectors() {
-  $('int-selectors-field').hidden = /** @type {HTMLSelectElement} */ ($('int-type')).value !== 'email_dns';
+  const type = /** @type {HTMLSelectElement} */ ($('int-type')).value;
+  $('int-selectors-field').hidden = type !== 'email_dns';
+  $('int-secret-field').hidden = type !== 'brevo';
+  $('int-credits-field').hidden = type !== 'brevo';
+  $('int-domain-hint').hidden = type !== 'brevo';
+  /** @type {HTMLInputElement} */ ($('int-domain')).required = type !== 'brevo';
 }
 
 /** @param {SubmitEvent} event */
@@ -649,6 +660,10 @@ async function submitIntegration(event) {
   /** @type {Record<string, unknown>} */
   const config = { domain: String(data.get('domain') ?? '').trim() };
   if (type === 'email_dns' && String(data.get('dkim_selectors') ?? '').trim()) config.dkim_selectors = String(data.get('dkim_selectors'));
+  if (type === 'brevo') {
+    config.secret_name = String(data.get('secret_name') ?? '').trim().toUpperCase();
+    config.min_credits = String(data.get('min_credits') ?? '');
+  }
   const result = await api('/integrations', { method: 'POST', body: { type, site_id: siteId ? Number(siteId) : null, config } });
   if (result.status === 422) {
     showFieldErrors('int', result.data.fields ?? {});
@@ -660,6 +675,7 @@ async function submitIntegration(event) {
     return;
   }
   form.reset();
+  toggleSelectors();
   toast(t('toast.saved'));
   await load();
 }

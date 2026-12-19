@@ -156,3 +156,56 @@ describe('integration runner', () => {
     expect(renderAlert('integration', { integration: 'email_dns', label: 'a.example', code: 'dkim_missing', params: { selector: 's1' } }, 'en').text).toBe('🟠 EMAIL DNS: a.example\nNo DKIM key found (selector: s1).');
   });
 });
+
+describe('brevo', () => {
+  const env = { BREVO_API_KEY: 'xkeysib-secret' };
+  const brevoApi = (account, domains, status = 200) => vi.fn(async (url, init) => {
+    expect(init.headers['api-key']).toBe('xkeysib-secret');
+    if (status !== 200) return new Response('{}', { status });
+    if (url === 'https://api.brevo.com/v3/account') return Response.json(account);
+    if (url === 'https://api.brevo.com/v3/senders/domains') return Response.json(domains);
+    throw new Error(url);
+  });
+  const account = (credits) => ({ email: 'x', plan: [{ type: 'free', credits, creditsType: 'sendLimit' }, { type: 'sms', credits: 5, creditsType: 'sendLimit' }] });
+  const domains = { domains: [
+    { domain_name: 'Shop.example', verified: true, authenticated: true },
+    { domain_name: 'news.example', verified: true, authenticated: false },
+    { domain_name: 'new.example', verified: false, authenticated: false },
+  ], count: 3 };
+
+  it('reports credits and sender domains', async () => {
+    const { check } = await import('./brevo.js');
+    vi.stubGlobal('fetch', brevoApi(account(5000), domains));
+    const r = await check({ secret_name: 'BREVO_API_KEY' }, env);
+    expect(r.status).toBe('warn');
+    expect(r.metrics.credits).toBe(5000);
+    expect(r.alerts.map((a) => a.key)).toEqual(['unauthenticated:news.example', 'unverified:new.example']);
+    expect(r.requests).toBe(2);
+  });
+
+  it('watches one domain and low credits', async () => {
+    const { check } = await import('./brevo.js');
+    vi.stubGlobal('fetch', brevoApi(account(120), domains));
+    expect((await check({ secret_name: 'BREVO_API_KEY', domain: 'shop.example', min_credits: 500 }, env)).alerts).toEqual([
+      { key: 'credits_low', code: 'credits_low', params: { credits: '120' } },
+    ]);
+    expect((await check({ secret_name: 'BREVO_API_KEY', domain: 'other.example' }, env)).alerts.map((a) => a.key)).toEqual(['credits_low', 'domain_missing']);
+  });
+
+  it('reports a missing secret or a rejected key as an error, never leaking the key', async () => {
+    const { check } = await import('./brevo.js');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await check({ secret_name: 'BREVO_OTHER' }, env)).toEqual({ status: 'error', metrics: { error: 'missing_secret' }, alerts: [], requests: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.stubGlobal('fetch', brevoApi(null, null, 401));
+    const r = await check({ secret_name: 'BREVO_API_KEY' }, env);
+    expect(r.metrics.error).toBe('brevo_unauthorized');
+    expect(JSON.stringify(r)).not.toContain('xkeysib');
+  });
+
+  it('validates the secret name prefix', () => {
+    expect(validateIntegrationInput({ type: 'brevo', config: { secret_name: 'brevo_api_key', min_credits: '500' } })).toEqual({ ok: true, value: { type: 'brevo', site_id: null, config: { secret_name: 'BREVO_API_KEY', min_credits: 500 } } });
+    expect(validateIntegrationInput({ type: 'brevo', config: { secret_name: 'TELEGRAM_BOT_TOKEN' } })).toEqual({ ok: false, errors: { secret_name: 'invalid_integration_secret' } });
+  });
+});

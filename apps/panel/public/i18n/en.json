@@ -189,5 +189,12 @@
   "int.expires": "{n} days left ({date})",
   "deleteInt.title": "Delete the {name} integration?",
   "deleteInt.body": "This integration will stop running.",
-  "error.invalid_domain": "Enter the domain only, for example example.com."
+  "error.invalid_domain": "Enter the domain only, for example example.com.",
+  "int.type.brevo": "Brevo",
+  "int.secret": "API key secret name",
+  "int.secretHint": "Add the key to the worker as a secret: npx wrangler secret put BREVO_API_KEY. The name must start with BREVO_.",
+  "int.minCredits": "Credit alert threshold",
+  "int.domainHintBrevo": "Leave empty to watch every sender domain.",
+  "int.credits": "Credits: {n}",
+  "error.invalid_integration_secret": "The name must start with the integration prefix (BREVO_ for Brevo, GSC_ for Search Console) and use only capital letters, digits or underscores."
 }

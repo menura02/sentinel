@@ -189,5 +189,12 @@
   "int.expires": "{n} gün kaldı ({date})",
   "deleteInt.title": "{name} entegrasyonu silinsin mi?",
   "deleteInt.body": "Bu entegrasyon artık çalışmaz.",
-  "error.invalid_domain": "Yalnızca alan adını yaz, örneğin example.com."
+  "error.invalid_domain": "Yalnızca alan adını yaz, örneğin example.com.",
+  "int.type.brevo": "Brevo",
+  "int.secret": "API anahtarının sır adı",
+  "int.secretHint": "Anahtarı Worker'a sır olarak ekle: npx wrangler secret put BREVO_API_KEY. Ad BREVO_ ile başlamalı.",
+  "int.minCredits": "Kredi uyarı eşiği",
+  "int.domainHintBrevo": "Boş bırakırsan tüm gönderici alan adları izlenir.",
+  "int.credits": "Kredi: {n}",
+  "error.invalid_integration_secret": "Ad, entegrasyonun ön ekiyle başlamalı (Brevo için BREVO_, Search Console için GSC_) ve yalnızca büyük harf, rakam ya da alt çizgi içermeli."
 }
