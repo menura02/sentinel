@@ -316,7 +316,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 **v0.1: core monitoring and reliable alerts**
 - [x] Uptime and response time with a per-site interval (1, 5, 15, 30 or 60 minutes)
 - [x] Keyword check and security header check
-- [ ] Immediate retry, failure confirmation and recovery confirmation
+- [x] Immediate retry, failure confirmation and recovery confirmation
 - [ ] "Still down" reminders
 - [ ] Telegram + email alerts with deduplication, and a test button for each channel
 - [ ] Site states: `UP`, `DOWN`, `MAINTENANCE`, `PAUSED`, `UNKNOWN`
