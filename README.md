@@ -202,6 +202,8 @@ Sentinel looks at your sites from the outside, the way an attacker would. The ch
 ### DNS change monitoring
 Sentinel resolves the A, AAAA, NS and MX records of each domain through Cloudflare's DNS-over-HTTPS service and compares them with an **approved set**. A change to name servers or to the IP address is often the first sign that a domain has been hijacked. As with script domains, you can approve an intended change in the dashboard.
 
+Each site is checked once a day (one site per tick, six lookups; NS and MX fall back to the parent domain when the host has none of its own). The first scan is approved automatically. After that, any new NS or MX record waits for approval and alerts. Large hosts and CDNs rotate addresses within a pool, so a new A or AAAA address is approved on its own while at least one current address of that type is already approved; when every address changes at once, the new ones wait for approval and alert.
+
 ### Exposed file scan
 Sentinel requests a short list of paths that should never be public:
 
@@ -373,7 +375,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Google Search Console, Brevo, email DNS records and domain expiry
 
 **v0.4: security monitoring**
-- [ ] DNS change monitoring
+- [x] DNS change monitoring
 - [ ] Exposed file scan
 - [ ] Certificate and subdomain watch
 - [ ] Security score (A–F) and `security.txt` check

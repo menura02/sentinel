@@ -10,6 +10,7 @@ import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
 import * as scriptsRoute from './sites/[id]/scripts.js';
 import * as detailRoute from './sites/[id]/detail.js';
+import * as dnsRoute from './sites/[id]/dns.js';
 import * as integrationsRoute from './integrations/index.js';
 import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
@@ -240,6 +241,18 @@ describe('sites and channels API', () => {
     expect((await call(scriptsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { domain: 'x', action: 'nuke' } })).status).toBe(400);
     expect((await call(scriptsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { domain: 'x.example', action: 'remove' } })).status).toBe(404);
     expect((await call(scriptsRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
+  });
+
+  it('lists and reviews DNS records', async () => {
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    db.raw.prepare("INSERT INTO dns_baseline VALUES (1, 'NS', 'ns.evil.example', 'pending', 0, 0, NULL)").run();
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].dns_pending).toBe(1);
+    expect((await (await call(dnsRoute.onRequestGet, { params: { id: '1' } })).json()).records).toHaveLength(1);
+    expect((await call(dnsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { type: 'NS', value: 'ns.evil.example', action: 'approve' } })).status).toBe(200);
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].dns_pending).toBe(0);
+    expect((await call(dnsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { type: 'TXT', value: 'x', action: 'approve' } })).status).toBe(400);
+    expect((await call(dnsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { type: 'A', value: '192.0.2.1', action: 'remove' } })).status).toBe(404);
+    expect((await call(dnsRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
   });
 
   it('adds, lists and removes channels without exposing secret values', async () => {

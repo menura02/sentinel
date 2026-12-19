@@ -209,5 +209,11 @@
   "int.gscIndexed": "Indexed {n}/{total} pages",
   "int.gscSitemapErrors": "Sitemap errors: {n}",
   "error.invalid_property": "Enter sc-domain:example.com or an https:// address ending in /.",
-  "error.invalid_pages": "Enter up to 5 full addresses, one per line."
+  "error.invalid_pages": "Enter up to 5 full addresses, one per line.",
+  "dns.review": "DNS changed ({n})",
+  "dns.title": "DNS records: {name}",
+  "dns.intro": "A, AAAA, NS and MX records of this site, checked once a day. The first scan is approved automatically; a new name server or mail server, or a completely new set of addresses, waits for your review.",
+  "dns.empty": "No DNS records yet. They appear after the first daily check.",
+  "dns.lastSeen": "Last seen",
+  "action.dns": "DNS"
 }
