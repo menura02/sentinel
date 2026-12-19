@@ -263,6 +263,10 @@ const INTEGRATION = {
       brevo_unverified: (p) => `Brevo gönderici alan adı doğrulanmamış: ${p.domain}`,
       brevo_unauthenticated: (p) => `Brevo gönderici alan adının kimlik doğrulaması (DKIM/DMARC) tamamlanmamış: ${p.domain}`,
       brevo_domain_missing: (p) => `Brevo hesabında bu gönderici alan adı yok: ${p.domain}`,
+      sitemap_errors: (p) => `Site haritasında ${p.n} hata var: ${p.path}`,
+      clicks_drop: (p) => `Google'dan gelen tıklamalar geçen haftaya göre %${p.percent} düştü.`,
+      impressions_drop: (p) => `Google'daki gösterimler geçen haftaya göre %${p.percent} düştü.`,
+      page_not_indexed: (p) => `Sayfa Google dizininde değil: ${p.url} (${p.coverage})`,
     },
   },
   en: {
@@ -279,6 +283,10 @@ const INTEGRATION = {
       brevo_unverified: (p) => `Brevo sender domain is not verified: ${p.domain}`,
       brevo_unauthenticated: (p) => `Brevo sender domain is not authenticated (DKIM/DMARC): ${p.domain}`,
       brevo_domain_missing: (p) => `This sender domain is not in the Brevo account: ${p.domain}`,
+      sitemap_errors: (p) => `The sitemap has ${p.n} errors: ${p.path}`,
+      clicks_drop: (p) => `Clicks from Google fell ${p.percent}% against the previous week.`,
+      impressions_drop: (p) => `Impressions on Google fell ${p.percent}% against the previous week.`,
+      page_not_indexed: (p) => `Page is not indexed by Google: ${p.url} (${p.coverage})`,
     },
   },
 };

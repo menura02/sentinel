@@ -9,6 +9,7 @@
 import * as brevo from './brevo.js';
 import * as domainExpiry from './domain-expiry.js';
 import * as emailDns from './email-dns.js';
+import * as gsc from './gsc.js';
 import { normalizeDomain } from './doh.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -18,6 +19,7 @@ export const MODULES = {
   email_dns: emailDns,
   domain_expiry: domainExpiry,
   brevo,
+  gsc,
 };
 
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -64,6 +66,26 @@ export function validateIntegrationInput(body) {
       else config.min_credits = n;
     }
   }
+  if (type === 'gsc') {
+    const property = typeof raw.property === 'string' ? raw.property.trim() : '';
+    const domainProperty = property.startsWith('sc-domain:') ? normalizeDomain(property.slice(10)) : null;
+    const urlProperty = /^https?:\/\//.test(property) ? safeUrl(property) : null;
+    if (domainProperty) config.property = `sc-domain:${domainProperty}`;
+    else if (urlProperty && urlProperty.endsWith('/')) config.property = urlProperty;
+    else errors.property = 'invalid_property';
+    if (raw.pages !== undefined && raw.pages !== '') {
+      const list = Array.isArray(raw.pages) ? raw.pages : typeof raw.pages === 'string' ? raw.pages.split(/\s+/) : null;
+      const given = list ? list.map((p) => String(p).trim()).filter(Boolean) : [];
+      const pages = given.map(safeUrl);
+      if (!list || given.length === 0 || given.length > gsc.MAX_PAGES || pages.some((p) => p === null)) errors.pages = 'invalid_pages';
+      else config.pages = [...new Set(/** @type {string[]} */ (pages))];
+    }
+    if (raw.drop_percent !== undefined && raw.drop_percent !== null && raw.drop_percent !== '') {
+      const n = Number(raw.drop_percent);
+      if (!Number.isInteger(n) || n < 5 || n > 95) errors.drop_percent = 'invalid';
+      else config.drop_percent = n;
+    }
+  }
   if (type === 'email_dns' && raw.dkim_selectors !== undefined) {
     const list = Array.isArray(raw.dkim_selectors) ? raw.dkim_selectors : typeof raw.dkim_selectors === 'string' ? raw.dkim_selectors.split(/[\s,]+/) : null;
     const selectors = list ? [...new Set(list.map((s) => String(s).trim().toLowerCase()).filter(Boolean))] : null;
@@ -72,6 +94,20 @@ export function validateIntegrationInput(body) {
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: { type: /** @type {string} */ (type), site_id: siteId, config } };
+}
+
+/**
+ * @param {string} value
+ * @returns {string | null}  the normalized http(s) URL, or null
+ */
+function safeUrl(value) {
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password || value.length > 2048) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
 }
 
 /** @param {Record<string, any>} row */

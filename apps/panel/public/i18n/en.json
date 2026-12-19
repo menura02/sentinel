@@ -196,5 +196,18 @@
   "int.minCredits": "Credit alert threshold",
   "int.domainHintBrevo": "Leave empty to watch every sender domain.",
   "int.credits": "Credits: {n}",
-  "error.invalid_integration_secret": "The name must start with the integration prefix (BREVO_ for Brevo, GSC_ for Search Console) and use only capital letters, digits or underscores."
+  "error.invalid_integration_secret": "The name must start with the integration prefix (BREVO_ for Brevo, GSC_ for Search Console) and use only capital letters, digits or underscores.",
+  "int.type.gsc": "Google Search Console",
+  "int.property": "Search Console property",
+  "int.propertyHint": "Use sc-domain:example.com for a domain property, or https://www.example.com/ for a URL-prefix property. Add the service account's email to the property as a (restricted) user in Search Console.",
+  "int.pages": "Pages to watch (optional)",
+  "int.pagesHint": "Up to 5 URLs whose index status is checked, one per line.",
+  "int.drop": "Drop alert threshold (%)",
+  "int.secretHintGsc": "Add the service account's JSON key to the worker as a secret: npx wrangler secret put GSC_SERVICE_ACCOUNT. The name must start with GSC_.",
+  "int.gscClicks": "Clicks {n} (week before {before})",
+  "int.gscImpressions": "Impressions {n} (week before {before})",
+  "int.gscIndexed": "Indexed {n}/{total} pages",
+  "int.gscSitemapErrors": "Sitemap errors: {n}",
+  "error.invalid_property": "Enter sc-domain:example.com or an https:// address ending in /.",
+  "error.invalid_pages": "Enter up to 5 full addresses, one per line."
 }
