@@ -6,11 +6,12 @@
 import { sendEmail } from './email.js';
 import { sendTelegram } from './telegram.js';
 import { sendWebhook } from './webhook.js';
+import { sendNtfy, sendPushover } from './push.js';
 
 /**
  * @typedef {object} Channel
  * @property {number} id
- * @property {'telegram' | 'email' | 'slack' | 'discord' | 'webhook'} type
+ * @property {'telegram' | 'email' | 'slack' | 'discord' | 'webhook' | 'ntfy' | 'pushover'} type
  * @property {string} name
  * @property {string} secret_name
  */
@@ -18,7 +19,7 @@ import { sendWebhook } from './webhook.js';
 /**
  * @param {Channel} channel
  * @param {{ subject: string, text: string, alert?: import('./webhook.js').AlertInfo }} message
- *   alert: structured details, sent only to generic webhooks
+ *   alert: structured details, sent to generic webhooks; its type sets the priority of push notifications
  * @param {Record<string, any>} env
  * @returns {Promise<{ ok: true } | { ok: false, error: string, retry: boolean }>}
  */
@@ -40,6 +41,15 @@ export async function sendToChannel(channel, message, env) {
     // A generic webhook is signed when <secret name>_SIGNING_KEY is set.
     const key = env[`${channel.secret_name}_SIGNING_KEY`];
     return sendWebhook({ type: channel.type, target, message, signingKey: typeof key === 'string' && key ? key : undefined });
+  }
+  if (channel.type === 'ntfy') {
+    const token = env[`${channel.secret_name}_TOKEN`];
+    return sendNtfy({ target, token: typeof token === 'string' && token.trim() ? token.trim() : undefined, message });
+  }
+  if (channel.type === 'pushover') {
+    const appToken = typeof env.PUSHOVER_APP_TOKEN === 'string' ? env.PUSHOVER_APP_TOKEN.trim() : '';
+    if (!appToken) return { ok: false, error: 'missing_secret', retry: false };
+    return sendPushover({ appToken, userKey: target, emergency: String(env[`${channel.secret_name}_EMERGENCY`] ?? '').trim() === '1', message });
   }
   return { ok: false, error: 'unknown_channel', retry: false };
 }
