@@ -325,7 +325,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 
 **v0.2: security checks and history**
 - [x] Script change detection with an approved-domain list
-- [ ] Cookie flags, version leak headers and HTTPS redirect checks
+- [x] Cookie flags, version leak headers and HTTPS redirect checks
 - [ ] Heartbeat monitoring
 - [ ] SSL expiry via Certificate Transparency logs
 - [ ] Broken-link scanning

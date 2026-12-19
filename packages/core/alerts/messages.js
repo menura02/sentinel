@@ -17,6 +17,8 @@
  * @property {'missing' | 'error_word'} [reason]
  * @property {string} [header]
  * @property {string} [domain]
+ * @property {string} [cookie]
+ * @property {string[]} [missing]
  */
 
 const CAUSES = {
@@ -35,6 +37,8 @@ const TEXT = {
       p.reason === 'error_word' ? 'Sayfada hata kelimesi görüldü.' : 'Beklenen kelime sayfada yok.',
     ],
     header_lost: (p) => [`🟠 GÜVENLİK BAŞLIĞI KAYBOLDU: ${p.site_name}`, p.site_url, `Başlık: ${p.header}`],
+    weak_cookie: (p) => [`🟠 ZAYIF ÇEREZ: ${p.site_name}`, p.site_url, `Çerez: ${p.cookie}`, `Eksik: ${(p.missing ?? []).join(', ')}`],
+    no_https_redirect: (p) => [`🟠 HTTPS YÖNLENDİRMESİ YOK: ${p.site_name}`, p.site_url, 'http:// adresi https:// adresine yönlendirmiyor.'],
     new_script: (p) => [
       `🔴 YENİ SCRIPT ALAN ADI: ${p.site_name}`,
       p.site_url,
@@ -53,6 +57,8 @@ const TEXT = {
       p.reason === 'error_word' ? 'An error word appeared on the page.' : 'The expected word is missing from the page.',
     ],
     header_lost: (p) => [`🟠 SECURITY HEADER LOST: ${p.site_name}`, p.site_url, `Header: ${p.header}`],
+    weak_cookie: (p) => [`🟠 WEAK COOKIE: ${p.site_name}`, p.site_url, `Cookie: ${p.cookie}`, `Missing: ${(p.missing ?? []).join(', ')}`],
+    no_https_redirect: (p) => [`🟠 NO HTTPS REDIRECT: ${p.site_name}`, p.site_url, 'The http:// address does not redirect to https://.'],
     new_script: (p) => [
       `🔴 NEW SCRIPT DOMAIN: ${p.site_name}`,
       p.site_url,
@@ -66,11 +72,13 @@ const TEXT = {
 const SUBJECTS = {
   tr: {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
-    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', test: 'Test bildirimi',
+    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
+    no_https_redirect: 'HTTPS yönlendirmesi yok', test: 'Test bildirimi',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
-    header_lost: 'Security header lost', new_script: 'New script domain', test: 'Test notification',
+    header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
+    no_https_redirect: 'No HTTPS redirect', test: 'Test notification',
   },
 };
 

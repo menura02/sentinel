@@ -7,7 +7,10 @@ import { applyIncidentChanges } from '../../../packages/core/alerts/incidents.js
 import { drainOutbox, enqueueAlerts } from '../../../packages/core/alerts/outbox.js';
 import { claimDueReminders } from '../../../packages/core/alerts/reminders.js';
 import { check as headersCheck, parseStoredHeaders } from '../../../packages/core/checks/headers.js';
+import { check as cookiesCheck } from '../../../packages/core/checks/cookies.js';
 import { check as keywordCheck } from '../../../packages/core/checks/keyword.js';
+import { check as versionsCheck } from '../../../packages/core/checks/versions.js';
+import { runHttpsRedirectJob } from '../../../packages/core/daily.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
@@ -19,6 +22,8 @@ import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } 
 export const SUBREQUEST_LIMIT = 50;
 /** Fetches kept in reserve, never used by checks or notifications. */
 const SUBREQUEST_RESERVE = 2;
+/** Fetches daily jobs leave for notifications. */
+const NOTIFICATION_RESERVE = 5;
 
 /**
  * Most sites checked in one tick. Each site needs one request and at most one
@@ -42,7 +47,8 @@ export const RETRY_DELAY_MS = 3_000;
 /**
  * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} tickTime  the cron's scheduled time, epoch ms
- * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void> }} [options]
+ * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void>, dailyJobs?: boolean }} [options]
+ *   dailyJobs: false skips the daily jobs (for tests of the per-check flow)
  */
 export async function runTick(env, tickTime, options = {}) {
   const now = options.now ?? (() => Date.now());
@@ -64,8 +70,16 @@ export async function runTick(env, tickTime, options = {}) {
     });
   }
 
+  // Daily jobs use what the checks left, keeping room for at least a few notifications.
+  let used = requests;
+  const redirect = options.dailyJobs === false
+    ? { requests: 0, alerts: [] }
+    : await runHttpsRedirectJob(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
+  used += redirect.requests;
+  alerts.push(...redirect.alerts);
+
   await enqueueAlerts(env.DB, alerts, now());
-  const notifications = await drainOutbox(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - requests);
+  const notifications = await drainOutbox(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - used);
   const pruned = await maybePrune(env, tickTime, now);
   return { checked: results.length, pruned, results, reminders, notifications };
 }
@@ -136,6 +150,14 @@ async function checkDueSites(env, tickTime, now, sleep) {
       if (f.type === 'header_lost') {
         alerts.push({ dedupKey: `header_lost:${siteId}:${f.header}:${tickTime}`, type: 'header_lost', siteId, payload: { header: String(f.header) } });
       }
+      if (f.type === 'weak_cookie') {
+        alerts.push({
+          dedupKey: `weak_cookie:${siteId}:${f.cookie}:${tickTime}`,
+          type: 'weak_cookie',
+          siteId,
+          payload: { cookie: String(f.cookie), missing: /** @type {string[]} */ (f.missing) },
+        });
+      }
       if (f.type === 'new_script') {
         alerts.push({ dedupKey: `new_script:${siteId}:${f.domain}:${tickTime}`, type: 'new_script', siteId, payload: { domain: String(f.domain) } });
       }
@@ -170,6 +192,8 @@ async function checkSite(site, env, thresholds, sleep, baseline) {
   const keyword = await keywordCheck(site, env, { page });
   const headers = await headersCheck(site, env, { page, previous: parseStoredHeaders(site.headers) });
   const scripts = await scriptsCheck(site, env, { page, baseline });
+  const cookies = await cookiesCheck(site, env, { page, previous: parseJsonList(site.cookies) });
+  const versions = await versionsCheck(site, env, { page });
   const confirmation = confirm(
     { failures: site.consecutive_failures, successes: site.consecutive_successes, incidentOpen: site.down_open === 1 },
     uptime.ok,
@@ -204,14 +228,30 @@ async function checkSite(site, env, thresholds, sleep, baseline) {
         successes: confirmation.successes,
         previous: site.status,
       }),
+      cookies: cookies.metrics.cookies,
+      versionLeaks: versions.metrics.leaks,
     },
-    findings: [...keyword.findings, ...headers.findings, ...scripts.findings],
+    findings: [...keyword.findings, ...headers.findings, ...scripts.findings, ...cookies.findings],
     scripts: scripts.metrics,
     transition: confirmation.transition,
     keywordChange,
     keywordReason: keyword.findings[0]?.reason ?? null,
     requests,
   };
+}
+
+/**
+ * @param {string | null | undefined} json
+ * @returns {any[] | null}
+ */
+function parseJsonList(json) {
+  if (!json) return null;
+  try {
+    const value = JSON.parse(json);
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

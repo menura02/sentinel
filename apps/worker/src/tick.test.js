@@ -19,7 +19,7 @@ function addSite(url, interval = 5, active = 1) {
 }
 
 /** Runs a tick without waiting for the retry delay. */
-const tick = (t, opts = {}) => runTick({ DB: db }, t, { sleep: async () => {}, ...opts });
+const tick = (t, opts = {}) => runTick({ DB: db }, t, { sleep: async () => {}, dailyJobs: false, ...opts });
 
 beforeEach(() => {
   db = createTestD1();
@@ -285,7 +285,7 @@ describe('alerts', () => {
     db.raw.prepare("UPDATE settings SET value = 'en' WHERE key = 'language'").run();
 
     for (let m = 0; m < 5; m++) {
-      await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {}, now: () => t0 + m * MINUTE });
+      await runTick(envWith(email), t0 + m * MINUTE, { dailyJobs: false, sleep: async () => {}, now: () => t0 + m * MINUTE });
     }
     expect(subjects(email)).toEqual([
       '[Sentinel] Down: s',
@@ -310,7 +310,7 @@ describe('alerts', () => {
     ];
     vi.stubGlobal('fetch', vi.fn(async () => pages.shift()));
 
-    for (let m = 0; m < 5; m++) await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {} });
+    for (let m = 0; m < 5; m++) await runTick(envWith(email), t0 + m * MINUTE, { dailyJobs: false, sleep: async () => {} });
 
     expect(subjects(email)).toEqual([
       '[Sentinel] Anahtar kelime: s',
@@ -328,12 +328,12 @@ describe('alerts', () => {
     const email = EMAIL();
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
 
-    for (let m = 0; m < 3; m++) await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {}, now: () => t0 + m * MINUTE });
+    for (let m = 0; m < 3; m++) await runTick(envWith(email), t0 + m * MINUTE, { dailyJobs: false, sleep: async () => {}, now: () => t0 + m * MINUTE });
     expect(email.send).not.toHaveBeenCalled();
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM incidents WHERE kind = 'down' AND closed_at IS NULL").get().n).toBe(1);
 
     db.raw.prepare('UPDATE sites SET maintenance = 0 WHERE id = ?').run(id);
-    for (let m = 3; m <= 31; m++) await runTick(envWith(email), t0 + m * MINUTE, { sleep: async () => {}, now: () => t0 + m * MINUTE });
+    for (let m = 3; m <= 31; m++) await runTick(envWith(email), t0 + m * MINUTE, { dailyJobs: false, sleep: async () => {}, now: () => t0 + m * MINUTE });
     expect(subjects(email)).toEqual(['[Sentinel] Hâlâ çökük: s']);
   });
 
@@ -344,7 +344,7 @@ describe('alerts', () => {
     const fetchMock = vi.fn(async (url) => new Response('{}', { status: String(url).includes('telegram') ? 200 : 503 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const r = await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0, { sleep: async () => {} });
+    const r = await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0, { dailyJobs: false, sleep: async () => {} });
 
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
     expect(r.notifications).toEqual({ sent: 8, failed: 0, deferred: 12, suppressed: 0 });
@@ -397,11 +397,11 @@ describe('script change detection', () => {
     const pages = [clean, hacked, hacked];
     vi.stubGlobal('fetch', vi.fn(async () => new Response(pages.shift(), { headers: { 'content-type': 'text/html' } })));
 
-    const first = await runTick(env, t0, { sleep: async () => {} });
+    const first = await runTick(env, t0, { dailyJobs: false, sleep: async () => {} });
     expect(first.results[0].findings).toEqual([]);
-    const second = await runTick(env, t0 + MINUTE, { sleep: async () => {} });
+    const second = await runTick(env, t0 + MINUTE, { dailyJobs: false, sleep: async () => {} });
     expect(second.results[0].findings).toEqual([{ type: 'new_script', domain: 'evil.example' }]);
-    const third = await runTick(env, t0 + 2 * MINUTE, { sleep: async () => {} });
+    const third = await runTick(env, t0 + 2 * MINUTE, { dailyJobs: false, sleep: async () => {} });
     expect(third.results[0].findings).toEqual([]);
 
     expect(email.send).toHaveBeenCalledTimes(1);
@@ -412,6 +412,66 @@ describe('script change detection', () => {
       { domain: 'evil.example', status: 'pending' },
       { domain: 'shop.example', status: 'approved' },
     ]);
+  });
+});
+
+describe('cookies, version leaks and the HTTPS redirect', () => {
+  it('stores cookie flags and version leaks, and alerts about a weak cookie once', async () => {
+    addSite('https://shop.example', 1);
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+    const email = { send: vi.fn(async () => ({})) };
+    const env = { DB: db, EMAIL: email, ALERT_EMAIL_FROM: 'a@x.example', ALERT_EMAIL_OPS: 'b@x.example' };
+    const response = () => {
+      const headers = new Headers({ Server: 'Apache/2.4.41' });
+      headers.append('Set-Cookie', 'sid=abc; Secure; HttpOnly; SameSite=Lax');
+      headers.append('Set-Cookie', 'cart=42; Path=/');
+      return new Response('ok', { headers });
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => response()));
+
+    await runTick(env, t0, { dailyJobs: false, sleep: async () => {} });
+    await runTick(env, t0 + MINUTE, { dailyJobs: false, sleep: async () => {} });
+
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(email.send.mock.calls[0][0].text).toContain('cart');
+    const st = db.raw.prepare('SELECT cookies, version_leaks FROM site_state').get();
+    expect(JSON.parse(st.cookies).map((c) => c.name)).toEqual(['cart', 'sid']);
+    expect(st.cookies).not.toContain('abc');
+    expect(JSON.parse(st.version_leaks)).toEqual([{ header: 'Server', value: 'Apache/2.4.41' }]);
+  });
+
+  it('runs the daily HTTPS redirect check within the subrequest budget', async () => {
+    addSite('https://shop.example', 1);
+    const fetchMock = vi.fn(async (url) =>
+      String(url).startsWith('http://') ? new Response(null, { status: 301, headers: { location: 'https://shop.example/' } }) : new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await runTick({ DB: db }, t0, { sleep: async () => {} });
+    await runTick({ DB: db }, t0 + MINUTE, { sleep: async () => {} });
+
+    expect(db.raw.prepare('SELECT https_redirect_ok, https_checked_at FROM site_state').get()).toEqual({ https_redirect_ok: 1, https_checked_at: expect.any(Number) });
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith('http://'))).toHaveLength(1);
+  });
+
+  it('stays within the subrequest limit with checks, retries, the daily job and alerts', async () => {
+    for (let i = 0; i < MAX_SITES_PER_TICK; i++) addSite(`https://s${i}.example`, 1);
+    db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'fail_confirm_count'").run();
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('telegram', 'Ops', 'ALERT_TELEGRAM_OPS', 0)").run();
+    // the first tick creates the state rows the daily job needs
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
+    await runTick({ DB: db }, t0, { sleep: async () => {}, dailyJobs: false });
+
+    const fetchMock = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('telegram')) return new Response('{}');
+      if (u.startsWith('http://')) return new Response(null, { status: 301, headers: { location: '/again' } });
+      return new Response('', { status: 503 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0 + MINUTE, { sleep: async () => {} });
+
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith('http://'))).toHaveLength(3);
   });
 });
 

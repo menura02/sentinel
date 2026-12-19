@@ -28,6 +28,7 @@ const DAY = 24 * 60 * MINUTE;
  * @property {number} keyword_open  1 when a keyword incident is open for the site
  * @property {string | null} status  status stored by the previous check
  * @property {number | null} scripts_scanned_at  when the first script scan ran, or null
+ * @property {string | null} cookies  JSON cookie flags from the last check
  */
 
 /**
@@ -42,7 +43,7 @@ const DAY = 24 * 60 * MINUTE;
 export async function listDueSites(db, now, limit) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers, st.status, st.scripts_scanned_at,
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers, st.status, st.scripts_scanned_at, st.cookies,
               COALESCE(st.consecutive_failures, 0)  AS consecutive_failures,
               COALESCE(st.consecutive_successes, 0) AS consecutive_successes,
               EXISTS (SELECT 1 FROM incidents i
@@ -85,6 +86,8 @@ export function nextCheckAt(intervalMin, tickTime) {
  * @property {number} [failures]   consecutive failed checks including this one
  * @property {number} [successes]  consecutive successful checks including this one
  * @property {string} [status]     site status after this check (see status.js)
+ * @property {object[] | null} [cookies]       cookie names and flags, or null to keep the previous list
+ * @property {object[] | null} [versionLeaks]  version-revealing headers, or null to keep the previous list
  */
 
 /**
@@ -102,8 +105,9 @@ export async function saveCheckResults(db, rows, tickTime, now) {
   );
   const upsertState = db.prepare(
     `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error,
-                             keyword_ok, headers, consecutive_failures, consecutive_successes, status, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?2)
+                             keyword_ok, headers, consecutive_failures, consecutive_successes, status,
+                             cookies, version_leaks, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?2)
      ON CONFLICT (site_id) DO UPDATE SET
        last_check_at    = excluded.last_check_at,
        next_check_at    = excluded.next_check_at,
@@ -115,6 +119,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
        consecutive_failures  = excluded.consecutive_failures,
        consecutive_successes = excluded.consecutive_successes,
        status           = excluded.status,
+       cookies          = COALESCE(excluded.cookies, site_state.cookies),
+       version_leaks    = COALESCE(excluded.version_leaks, site_state.version_leaks),
        updated_at       = excluded.updated_at`,
   );
   const statements = rows.flatMap((r) => [
@@ -131,6 +137,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
       r.failures ?? (r.ok ? 0 : 1),
       r.successes ?? (r.ok ? 1 : 0),
       r.status ?? 'UNKNOWN',
+      r.cookies ? JSON.stringify(r.cookies) : null,
+      r.versionLeaks ? JSON.stringify(r.versionLeaks) : null,
     ),
   ]);
   await db.batch(statements);

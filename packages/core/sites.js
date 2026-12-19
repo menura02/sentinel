@@ -99,7 +99,7 @@ export async function listSites(db) {
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
-              st.keyword_ok, st.headers,
+              st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -119,7 +119,7 @@ export async function getSite(db, id) {
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
-              st.keyword_ok, st.headers,
+              st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -199,12 +199,14 @@ export async function deleteSite(db, id) {
  * @param {Record<string, any>} row
  */
 function toApiSite(row) {
-  let headers = null;
-  try {
-    headers = row.headers ? JSON.parse(row.headers) : null;
-  } catch {
-    headers = null;
-  }
+  const parse = (json) => {
+    try {
+      return json ? JSON.parse(json) : null;
+    } catch {
+      return null;
+    }
+  };
+  const headers = parse(row.headers);
   return {
     id: row.id,
     name: row.name,
@@ -222,6 +224,9 @@ function toApiSite(row) {
     keyword_ok: row.keyword_ok == null ? null : row.keyword_ok === 1,
     headers,
     scripts_pending: Number(row.scripts_pending ?? 0),
+    cookies: parse(row.cookies),
+    version_leaks: parse(row.version_leaks),
+    https_redirect_ok: row.https_redirect_ok == null ? null : row.https_redirect_ok === 1,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

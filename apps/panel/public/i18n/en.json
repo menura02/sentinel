@@ -81,5 +81,12 @@
   "action.scripts": "Scripts",
   "action.approve": "Approve",
   "action.remove": "Remove",
-  "action.close": "Close"
+  "action.close": "Close",
+  "site.cookies": "Cookies",
+  "site.cookiesOk": "{n} OK",
+  "site.cookiesWeak": "{weak} of {n} weak",
+  "site.versionLeaks": "Version leak",
+  "site.httpsRedirect": "HTTPS redirect",
+  "site.yes": "Yes",
+  "site.no": "No"
 }
