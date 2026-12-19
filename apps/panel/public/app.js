@@ -15,6 +15,8 @@ let lang = 'tr';
 let sites = [];
 /** @type {any[]} */
 let channels = [];
+/** @type {any[]} */
+let heartbeats = [];
 /** @type {number | null} id of the site being edited, null when adding */
 let editingId = null;
 
@@ -98,14 +100,15 @@ async function api(path, options = {}) {
 }
 
 async function load() {
-  const [s, c] = await Promise.all([api('/sites'), api('/channels')]);
-  if (!s.ok || !c.ok) {
+  const [s, c, b] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats')]);
+  if (!s.ok || !c.ok || !b.ok) {
     $('sites-message').textContent = t('sites.loadError');
     $('sites-message').hidden = false;
     return;
   }
   sites = s.data.sites;
   channels = c.data.channels;
+  heartbeats = b.data.heartbeats;
   render();
 }
 
@@ -136,6 +139,7 @@ function h(tag, props = {}, children = []) {
 function render() {
   if (!strings['app.title']) return;
   renderSites();
+  renderHeartbeats();
   renderChannels();
 }
 
@@ -204,6 +208,73 @@ function renderSites() {
       ]),
     );
   }
+}
+
+const HB_BADGE = { UP: 'badge-UP', LATE: 'badge-DOWN', FAILED: 'badge-DOWN', NEW: '', PAUSED: '' };
+
+function renderHeartbeats() {
+  const list = $('hb-list');
+  list.replaceChildren();
+  const message = $('hb-message');
+  message.hidden = heartbeats.length > 0;
+  message.textContent = t('hb.empty');
+  for (const hb of heartbeats) {
+    list.append(
+      h('li', { class: 'channel' }, [
+        h('div', { class: 'channel-info' }, [
+          h('strong', { text: hb.name }),
+          h('span', { class: `badge ${HB_BADGE[hb.state] ?? ''}`, text: t(`hb.state.${hb.state}`) }),
+          h('span', { class: 'muted', text: t('hb.every', { interval: hb.interval_min, grace: hb.grace_min }) }),
+          h('span', { class: 'hint', text: `${t('hb.lastPing')}: ${hb.last_ping_at ? formatTime(hb.last_ping_at) : t('hb.never')}` }),
+        ]),
+        h('div', { class: 'site-actions' }, [
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteHeartbeat(hb) }),
+        ]),
+      ]),
+    );
+  }
+}
+
+async function submitHeartbeat(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const body = {
+    name: String(data.get('name') ?? ''),
+    interval_min: Number(data.get('interval_min')),
+    grace_min: Number(data.get('grace_min')),
+  };
+  const result = await api('/heartbeats', { method: 'POST', body });
+  if (result.status === 422) {
+    showFieldErrors('hb', result.data.fields ?? {});
+    return;
+  }
+  showFieldErrors('hb', {});
+  if (!result.ok) {
+    toast(t('error.generic'));
+    return;
+  }
+  form.reset();
+  const base = `${location.origin}/hb/${result.data.token}`;
+  $('hb-created-title').textContent = t('hb.createdTitle', { name: result.data.heartbeat.name });
+  /** @type {HTMLInputElement} */ ($('hb-ping-url')).value = base;
+  /** @type {HTMLInputElement} */ ($('hb-fail-url')).value = `${base}/fail`;
+  const dialog = /** @type {HTMLDialogElement} */ ($('hb-created-dialog'));
+  dialog.addEventListener('close', () => {
+    // Forget the token once the dialog is closed.
+    /** @type {HTMLInputElement} */ ($('hb-ping-url')).value = '';
+    /** @type {HTMLInputElement} */ ($('hb-fail-url')).value = '';
+  }, { once: true });
+  dialog.showModal();
+  /** @type {HTMLInputElement} */ ($('hb-ping-url')).select();
+  await load();
+}
+
+async function confirmDeleteHeartbeat(hb) {
+  if (!(await confirmAction(t('deleteHb.title', { name: hb.name }), t('deleteHb.body')))) return;
+  const result = await api(`/heartbeats/${hb.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
 }
 
 function renderChannels() {
@@ -474,6 +545,7 @@ $('add-site').addEventListener('click', () => openSiteDialog(null));
 $('site-form').addEventListener('submit', submitSite);
 $('site-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('site-dialog')).close());
 $('channel-form').addEventListener('submit', submitChannel);
+$('hb-form').addEventListener('submit', submitHeartbeat);
 
 await setLanguage(pickLanguage());
 await load();

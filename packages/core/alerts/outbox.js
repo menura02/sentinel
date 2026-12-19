@@ -19,8 +19,8 @@ export const MAX_ATTEMPTS = 5;
 /**
  * @typedef {object} Alert
  * @property {string} dedupKey
- * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect'} type
- * @property {number} siteId
+ * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect' | 'heartbeat_late' | 'heartbeat_failed' | 'heartbeat_back'} type
+ * @property {number | null} siteId  null for alerts that are not about a site (heartbeats)
  * @property {number | null} [incidentId]
  * @property {Omit<import('./messages.js').AlertPayload, 'site_name' | 'site_url'>} payload
  *   message parameters; the site's name and URL are added when the alert is sent
@@ -106,7 +106,7 @@ export async function drainOutbox(env, now, budget) {
       continue;
     }
 
-    const payload = { ...JSON.parse(item.payload), site_name: item.site_name ?? '?', site_url: item.site_url ?? '' };
+    const payload = { site_name: item.site_name ?? '', site_url: item.site_url ?? '', ...JSON.parse(item.payload) };
     const message = renderAlert(item.type, payload, language);
     let pending = 0;
     let needsRetry = false;
