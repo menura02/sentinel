@@ -458,6 +458,11 @@ dialog::backdrop {
 }
 .banner p { margin: 0; }
 .banner p + p { margin-top: 0.5rem; }
+/* Read-only team members: hide every control that changes data. */
+.read-only .channel-form,
+.read-only [id="add-site"],
+.read-only .site-actions { display: none; }
+
 .banner-danger { border-color: var(--down); background: var(--down-bg); color: var(--down); }
 
 /* API check options in the site form */

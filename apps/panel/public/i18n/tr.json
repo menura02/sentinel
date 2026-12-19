@@ -406,5 +406,7 @@
   "statusPage.finding.dnsbl": "Kara listede",
   "channels.ntfy": "ntfy (telefon bildirimi)",
   "channels.pushover": "Pushover (telefon bildirimi)",
-  "channels.pushHint": "ntfy için sır, konu adresini tutar (https://ntfy.sh/konu-adı); korumalı konularda erişim anahtarını <sır adı>_TOKEN sırrına koy. Pushover için sır, kullanıcı ya da grup anahtarını tutar; uygulama anahtarı PUSHOVER_APP_TOKEN sırrındadır. Kesinti uyarıları en yüksek öncelikle gider ve rahatsız etmeyin modunu aşar. <sır adı>_EMERGENCY = 1 ise Pushover kesinti bildirimini telefonda onaylanana kadar 5 dakikada bir, en fazla 1 saat tekrarlar."
+  "channels.pushHint": "ntfy için sır, konu adresini tutar (https://ntfy.sh/konu-adı); korumalı konularda erişim anahtarını <sır adı>_TOKEN sırrına koy. Pushover için sır, kullanıcı ya da grup anahtarını tutar; uygulama anahtarı PUSHOVER_APP_TOKEN sırrındadır. Kesinti uyarıları en yüksek öncelikle gider ve rahatsız etmeyin modunu aşar. <sır adı>_EMERGENCY = 1 ise Pushover kesinti bildirimini telefonda onaylanana kadar 5 dakikada bir, en fazla 1 saat tekrarlar.",
+  "team.readOnly": "Salt okunur erişimin var: her şeyi görebilirsin ama değişiklik yapamazsın. Yönetici olmak için e-posta adresinin PANEL_ADMINS sırrına eklenmesi gerekir.",
+  "team.readOnlyRefused": "Salt okunur erişimle değişiklik yapılamaz."
 }

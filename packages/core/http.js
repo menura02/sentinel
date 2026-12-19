@@ -3,6 +3,7 @@
  */
 import { verifyAccess } from './access.js';
 import { findCustomer } from './customers.js';
+import { allowed, roleFor } from './roles.js';
 
 /**
  * @param {unknown} body
@@ -17,18 +18,21 @@ export function json(body, status = 200) {
 
 /**
  * Wraps an API handler so it verifies the Cloudflare Access JWT itself, even
- * though the /api middleware and Access already do, and turns
- * unexpected errors into a plain 500 without details.
+ * though the /api middleware and Access already do, refuses changes from
+ * read-only team members (403 read_only), and turns unexpected errors into a
+ * plain 500 without details. The handler gets the caller's role as context.access.
  * @template {{ request: Request, env: any }} C
- * @param {(context: C) => Promise<Response>} handler
+ * @param {(context: C & { access: { role: import('./roles.js').Role, kind: 'user' | 'service' } }) => Promise<Response>} handler
  * @returns {(context: C) => Promise<Response>}
  */
 export function withAccess(handler) {
   return async (context) => {
     const auth = await verifyAccess(context.request, context.env);
     if (!auth.ok) return json({ error: 'unauthorized' }, 401);
+    const access = roleFor(auth, context.env);
+    if (!allowed(access.role, context.request.method)) return json({ error: 'read_only' }, 403);
     try {
-      return await handler(context);
+      return await handler({ ...context, access });
     } catch {
       return json({ error: 'internal_error' }, 500);
     }

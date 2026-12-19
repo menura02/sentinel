@@ -114,13 +114,18 @@ async function api(path, options = {}) {
     credentials: 'same-origin',
   });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 403 && data.error === 'read_only') toast(t('team.readOnlyRefused'));
   return { ok: response.ok, status: response.status, data };
 }
 
 async function load() {
-  const [s, c, b, i, u, w, p, m] = await Promise.all([
-    api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker'), api('/ports'), api('/maintenance-windows'),
+  const [s, c, b, i, u, w, p, m, me] = await Promise.all([
+    api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker'), api('/ports'), api('/maintenance-windows'), api('/me'),
   ]);
+  // Viewers see everything but no controls that change data; the API refuses their changes anyway.
+  const readOnly = me.ok && me.data.role === 'viewer';
+  document.body.classList.toggle('read-only', readOnly);
+  $('readonly-banner').hidden = !readOnly;
   // The worker banner is a hint: a failed request only hides it.
   worker = w.ok ? w.data : null;
   if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok || !p.ok || !m.ok) {
