@@ -104,7 +104,7 @@ function wrangler(args, options = {}) {
 }
 
 /** wrangler may print warnings before the JSON. */
-function parseJsonOutput(text) {
+export function parseJsonOutput(text) {
   const start = text.search(/^[[{]/m);
   return JSON.parse(start >= 0 ? text.slice(start) : text);
 }
@@ -113,7 +113,7 @@ function step(text) {
   console.log(`\n▶ ${text}`);
 }
 
-async function main() {
+export async function main() {
   const workerSecrets = parseSecrets(process.env.SENTINEL_WORKER_SECRETS, 'SENTINEL_WORKER_SECRETS');
   const panelSecrets = parseSecrets(process.env.SENTINEL_PANEL_SECRETS, 'SENTINEL_PANEL_SECRETS');
 
