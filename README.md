@@ -521,7 +521,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 **v0.6: quieter alerts and blocklists**
 - [x] Scheduled maintenance windows: one-off, daily or weekly, for one site or all
 - [x] DNS blocklist (DNSBL) monitoring for a site's IP addresses and domain
-- [ ] Tests for the certificate, DNS change and `security.txt` checks
+- [x] Tests for the certificate, DNS change and `security.txt` checks
 
 ## License
 
