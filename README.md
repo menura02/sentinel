@@ -45,6 +45,7 @@ See [Security monitoring](#security-monitoring) for how each check works.
 
 ### Reporting and integrations
 - **Site detail page:** 24-hour response chart, 30-day uptime bars, p95 response time and an incident timeline
+- **Screenshot on failure** *(optional)*: when a site goes down, a JPEG of its first screen is taken through Cloudflare Browser Run (Browser Rendering) and linked from the incident on the detail page. The free plan allows 10 browser minutes a day and one request every 10 seconds, so Sentinel takes at most one screenshot per minute and 40 a day, only for outages opened in the last 15 minutes, and keeps them for 30 days. Turn it on with two worker secrets: `CF_ACCOUNT_ID` and `CF_BROWSER_TOKEN` (an API token with the Browser Run edit permission).
 - **CSV export:** hourly uptime and response time (checks, failures, average and maximum) and the incident list of the last 30 days, downloaded from the detail page
 - **Monthly client report:** uptime, incidents and security status per site, by email
 - **Integrations:** Google Search Console, Brevo, email DNS records (SPF, DKIM, DMARC) and domain expiry
@@ -404,7 +405,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **Later**
 - [ ] Public status page and README status badge
-- [ ] Screenshot on failure via Cloudflare Browser Rendering (pending a check of its free-plan limits)
+- [x] Screenshot on failure via Cloudflare Browser Rendering (pending a check of its free-plan limits)
 - [x] Google Safe Browsing / Web Risk (optional)
 - [x] CSV export
 

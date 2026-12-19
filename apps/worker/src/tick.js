@@ -20,6 +20,7 @@ import { runScoreJob } from '../../../packages/core/score.js';
 import { runTakeoverJob } from '../../../packages/core/takeover.js';
 import { runCmsJob } from '../../../packages/core/cms.js';
 import { runLookalikeJob } from '../../../packages/core/lookalike.js';
+import { runScreenshotJob } from '../../../packages/core/screenshots.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
@@ -84,7 +85,7 @@ export async function runTick(env, tickTime, options = {}) {
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
   let used = requests;
   if (options.dailyJobs !== false) {
-    for (const job of [runHttpsRedirectJob, runSslJob, runCertWatchJob, runTakeoverJob, runDnsJob, runExposedFilesJob, runSeoSpamJob, runCmsJob, runBrokenLinksJob, runIntegrationsJob, runLookalikeJob, runScoreJob, runMonthlyReportJob]) {
+    for (const job of [runScreenshotJob, runHttpsRedirectJob, runSslJob, runCertWatchJob, runTakeoverJob, runDnsJob, runExposedFilesJob, runSeoSpamJob, runCmsJob, runBrokenLinksJob, runIntegrationsJob, runLookalikeJob, runScoreJob, runMonthlyReportJob]) {
       const result = await job(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
       used += result.requests;
       alerts.push(...result.alerts);

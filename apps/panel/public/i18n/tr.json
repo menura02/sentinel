@@ -278,5 +278,6 @@
   "int.apiHint": "Safe Browsing yalnızca ticari olmayan kullanım için ücretsizdir. Müşteri sitelerini ücretli izliyorsan Web Risk'i seç. Web Risk, entegrasyon başına günde en fazla 10 siteyi kontrol eder.",
   "int.secretHintGoogle": "Google API anahtarını worker'a sır olarak ekle: npx wrangler secret put GOOGLE_SAFE_BROWSING_KEY. Ad GOOGLE_ ile başlamalı. Tüm etkin siteleri kontrol etmek için siteyi boş bırak.",
   "int.unsafeSites": "Güvenli değil olarak işaretli: {names}",
-  "int.safeChecked": "{n} site kontrol edildi, işaretli yok"
+  "int.safeChecked": "{n} site kontrol edildi, işaretli yok",
+  "detail.screenshot": "Site çöktüğünde alınan ekran görüntüsü"
 }

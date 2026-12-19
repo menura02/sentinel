@@ -22,7 +22,8 @@ class Statement {
 
   /** @param {...unknown} params */
   bind(...params) {
-    return new Statement(this.db, this.sql, params);
+    // D1 binds an ArrayBuffer as a BLOB; node:sqlite needs a typed array.
+    return new Statement(this.db, this.sql, params.map((p) => (p instanceof ArrayBuffer ? new Uint8Array(p) : p)));
   }
 
   /** @param {string} [column] */

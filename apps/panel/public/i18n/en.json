@@ -278,5 +278,6 @@
   "int.apiHint": "Safe Browsing is free for non-commercial use only. If you monitor client sites for a fee, use Web Risk. Web Risk checks up to 10 sites a day per integration.",
   "int.secretHintGoogle": "Add the Google API key to the worker as a secret: npx wrangler secret put GOOGLE_SAFE_BROWSING_KEY. The name must start with GOOGLE_. Leave the site empty to check every active site.",
   "int.unsafeSites": "Flagged as unsafe: {names}",
-  "int.safeChecked": "{n} sites checked, none flagged"
+  "int.safeChecked": "{n} sites checked, none flagged",
+  "detail.screenshot": "Screenshot taken when the site went down"
 }
