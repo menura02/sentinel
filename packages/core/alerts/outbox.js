@@ -19,7 +19,7 @@ export const MAX_ATTEMPTS = 5;
 /**
  * @typedef {object} Alert
  * @property {string} dedupKey
- * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect' | 'ssl_expiring' | 'monthly_report' | 'integration' | 'dns_changed' | 'exposed_file' | 'unexpected_cert' | 'heartbeat_late' | 'heartbeat_failed' | 'heartbeat_back'} type
+ * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect' | 'ssl_expiring' | 'monthly_report' | 'integration' | 'dns_changed' | 'exposed_file' | 'unexpected_cert' | 'score_dropped' | 'heartbeat_late' | 'heartbeat_failed' | 'heartbeat_back'} type
  * @property {number | null} siteId  null for alerts that are not about a site (heartbeats)
  * @property {number | null} [incidentId]
  * @property {Omit<import('./messages.js').AlertPayload, 'site_name' | 'site_url'>} payload

@@ -256,6 +256,8 @@ Each site gets an **A–F grade** that sums up its security checks:
 
 Any critical finding caps the grade at **F**. The grade appears on site cards, in the detail page and in monthly reports, and a drop of one letter or more triggers an alert.
 
+The grade is computed once a day per site (after the first page check), right after the `security.txt` check: `/.well-known/security.txt`, then `/security.txt`, which counts when it is plain text with a `Contact:` line and an `Expires:` date that has not passed. Each site starts at 100 points and loses 15 per high, 5 per medium and 3 per low issue: 90 and above is A, 80 B, 70 C, 60 D, below that F. DMARC counts only for sites that have an email DNS integration. Each day's grade and its issues are kept in `scores`.
+
 ### What Sentinel cannot see
 Sentinel works from the outside. It cannot inspect files on your server, so it does not replace server-side file integrity monitoring or malware cleanup. Script change detection and SEO spam detection cover part of that gap from the outside.
 
@@ -382,7 +384,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] DNS change monitoring
 - [x] Exposed file scan
 - [x] Certificate and subdomain watch
-- [ ] Security score (A–F) and `security.txt` check
+- [x] Security score (A–F) and `security.txt` check
 - [ ] SEO spam and cloaking detection
 - [ ] Subdomain takeover check
 - [ ] CMS version check

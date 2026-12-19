@@ -251,6 +251,8 @@ describe('sites and channels API', () => {
     db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen) VALUES (1, 'exposed_file', '/.env', 'critical', 0, 0)").run();
     db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen, resolved_at) VALUES (1, 'exposed_file', '/.git/HEAD', 'critical', 0, 0, 1)").run();
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].exposed_files).toEqual(['/.env']);
+    db.raw.prepare(`INSERT INTO scores (site_id, day, grade, points, issues) VALUES (1, '2026-01-01', 'B', 85, '[]'), (1, '2026-01-02', 'F', 100, '[{"weight":"critical","code":"exposed_file","detail":"/.env"}]')`).run();
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].score).toEqual({ grade: 'F', points: 100, day: '2026-01-02', issues: [{ weight: 'critical', code: 'exposed_file', detail: '/.env' }] });
     expect((await (await call(dnsRoute.onRequestGet, { params: { id: '1' } })).json()).records).toHaveLength(1);
     expect((await call(dnsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { type: 'NS', value: 'ns.evil.example', action: 'approve' } })).status).toBe(200);
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].dns_pending).toBe(0);
