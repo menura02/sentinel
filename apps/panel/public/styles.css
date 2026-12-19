@@ -446,3 +446,16 @@ dialog::backdrop {
 .check { display: flex; align-items: center; gap: .5rem; margin-bottom: .25rem; }
 .check input { width: 1rem; height: 1rem; accent-color: var(--accent); }
 .checks .check { margin: 0; font-weight: 400; }
+
+/* worker watchdog banner */
+.banner {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.banner p { margin: 0; }
+.banner p + p { margin-top: 0.5rem; }
+.banner-danger { border-color: var(--down); background: var(--down-bg); color: var(--down); }

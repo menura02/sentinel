@@ -522,6 +522,26 @@ describe('daily job failures', () => {
   });
 });
 
+describe('worker watchdog', () => {
+  it('records each tick and pings the outside watchdog', async () => {
+    const fetchMock = vi.fn(async () => new Response('OK'));
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick({ DB: db, WATCHDOG_URL: 'https://hc.example/abc' }, t0, { now: () => t0 + 1000, dailyJobs: false });
+    expect(db.raw.prepare("SELECT value FROM settings WHERE key = 'worker_last_tick_at'").get().value).toBe(String(t0 + 1000));
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(['https://hc.example/abc']);
+  });
+
+  it('records a job error and pings /fail', async () => {
+    const fetchMock = vi.fn(async () => new Response('OK'));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = async function brokenJob() { throw new Error('boom'); };
+    await runTick({ DB: db, WATCHDOG_URL: 'https://hc.example/abc' }, t0, { now: () => t0, jobs: [broken] });
+    expect(JSON.parse(db.raw.prepare("SELECT value FROM settings WHERE key = 'worker_last_error'").get().value)).toEqual({ at: t0, message: 'brokenJob: Error: boom' });
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(['https://hc.example/abc/fail']);
+  });
+});
+
 describe('heartbeats', () => {
   it('sends a late alert on the tick after the deadline', async () => {
     db.raw.prepare("INSERT INTO heartbeats (name, token_hash, interval_min, grace_min, created_at) VALUES ('Backup', ?, 5, 0, ?)").run('a'.repeat(64), t0);
