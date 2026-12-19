@@ -259,6 +259,10 @@ const INTEGRATION = {
       dmarc_none: () => 'DMARC politikası "none": sahte e-postalar engellenmiyor.',
       dkim_missing: (p) => `DKIM anahtarı bulunamadı (seçici: ${p.selector}).`,
       domain_expiring: (p) => (Number(p.days) < 0 ? 'Alan adının kaydı sona erdi.' : `Alan adının kaydı ${p.days} gün içinde sona eriyor.`),
+      credits_low: (p) => `Brevo e-posta kredisi azaldı: ${p.credits} kaldı.`,
+      brevo_unverified: (p) => `Brevo gönderici alan adı doğrulanmamış: ${p.domain}`,
+      brevo_unauthenticated: (p) => `Brevo gönderici alan adının kimlik doğrulaması (DKIM/DMARC) tamamlanmamış: ${p.domain}`,
+      brevo_domain_missing: (p) => `Brevo hesabında bu gönderici alan adı yok: ${p.domain}`,
     },
   },
   en: {
@@ -271,6 +275,10 @@ const INTEGRATION = {
       dmarc_none: () => 'DMARC policy is "none": spoofed email is not blocked.',
       dkim_missing: (p) => `No DKIM key found (selector: ${p.selector}).`,
       domain_expiring: (p) => (Number(p.days) < 0 ? 'The domain registration has expired.' : `The domain registration expires in ${p.days} days.`),
+      credits_low: (p) => `Brevo email credits are running low: ${p.credits} left.`,
+      brevo_unverified: (p) => `Brevo sender domain is not verified: ${p.domain}`,
+      brevo_unauthenticated: (p) => `Brevo sender domain is not authenticated (DKIM/DMARC): ${p.domain}`,
+      brevo_domain_missing: (p) => `This sender domain is not in the Brevo account: ${p.domain}`,
     },
   },
 };

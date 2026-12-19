@@ -37,3 +37,5 @@ enabled = true
 # Telegram chat id or the email address, e.g.:
 #   ALERT_TELEGRAM_OPS
 #   ALERT_EMAIL_OPS
+# Integration credentials, named in the integration's settings:
+#   BREVO_API_KEY        a dedicated Brevo API key (any BREVO_* name)

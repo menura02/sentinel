@@ -6,6 +6,7 @@
  * is sent when it first appears and again only after it has cleared, so a
  * standing problem does not repeat every day.
  */
+import * as brevo from './brevo.js';
 import * as domainExpiry from './domain-expiry.js';
 import * as emailDns from './email-dns.js';
 import { normalizeDomain } from './doh.js';
@@ -16,9 +17,12 @@ const DAY = 24 * 60 * 60 * 1000;
 export const MODULES = {
   email_dns: emailDns,
   domain_expiry: domainExpiry,
+  brevo,
 };
 
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** Credential secrets must carry the integration's prefix, so a config can never point at another secret. */
+const SECRET_PREFIX = { brevo: 'BREVO_', gsc: 'GSC_' };
 
 /**
  * @param {Record<string, unknown>} body
@@ -41,6 +45,24 @@ export function validateIntegrationInput(body) {
     const domain = normalizeDomain(raw.domain);
     if (!domain) errors.domain = 'invalid_domain';
     else config.domain = domain;
+  }
+  if (type && Object.hasOwn(SECRET_PREFIX, type)) {
+    const prefix = SECRET_PREFIX[type];
+    const name = typeof raw.secret_name === 'string' ? raw.secret_name.trim().toUpperCase() : '';
+    if (!new RegExp(`^${prefix}[A-Z0-9_]{1,58}$`).test(name)) errors.secret_name = 'invalid_integration_secret';
+    else config.secret_name = name;
+  }
+  if (type === 'brevo') {
+    if (raw.domain !== undefined && raw.domain !== null && raw.domain !== '') {
+      const domain = normalizeDomain(raw.domain);
+      if (!domain) errors.domain = 'invalid_domain';
+      else config.domain = domain;
+    }
+    if (raw.min_credits !== undefined && raw.min_credits !== null && raw.min_credits !== '') {
+      const n = Number(raw.min_credits);
+      if (!Number.isInteger(n) || n < 0 || n > 10_000_000) errors.min_credits = 'invalid';
+      else config.min_credits = n;
+    }
   }
   if (type === 'email_dns' && raw.dkim_selectors !== undefined) {
     const list = Array.isArray(raw.dkim_selectors) ? raw.dkim_selectors : typeof raw.dkim_selectors === 'string' ? raw.dkim_selectors.split(/[\s,]+/) : null;
@@ -153,7 +175,7 @@ export async function runIntegrationsJob(env, now, budget) {
       dedupKey: `integration:${row.id}:${a.key}:${now}`,
       type: /** @type {const} */ ('integration'),
       siteId: row.site_id ?? null,
-      payload: { integration: row.type, label: integration.config.domain ?? integration.config.property ?? '', code: a.code, params: a.params ?? {} },
+      payload: { integration: row.type, label: integration.config.domain ?? integration.config.property ?? (row.type === 'brevo' ? 'Brevo' : ''), code: a.code, params: a.params ?? {} },
     })),
   };
 }
