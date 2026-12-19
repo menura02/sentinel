@@ -65,7 +65,7 @@
   "channels.email": "Email",
   "channels.name": "Name",
   "channels.secret": "Secret name",
-  "channels.secretHint": "The chat id or email address is stored as a Wrangler secret on the worker: npx wrangler secret put ALERT_…",
+  "channels.secretHint": "The chat id, email address or webhook URL is stored as a Wrangler secret on the worker: npx wrangler secret put ALERT_…",
   "channels.disabled": "Disabled",
   "toast.saved": "Saved.",
   "toast.deleted": "Deleted.",
@@ -328,5 +328,8 @@
   "statusPage.avgResponse": "Average response time",
   "worker.stale": "The monitoring worker has not run for {minutes} minutes. Checks and alerts are paused until it runs again. Check the worker's logs in Cloudflare.",
   "worker.never": "The monitoring worker has not run yet. It starts within a minute of deployment; if this stays, check the worker's cron trigger in Cloudflare.",
-  "worker.error": "A background job failed at {time}. Checks and alerts still run; the job is retried on the next tick. Error: {message}"
+  "worker.error": "A background job failed at {time}. Checks and alerts still run; the job is retried on the next tick. Error: {message}",
+  "channels.slack": "Slack",
+  "channels.discord": "Discord",
+  "channels.webhook": "Webhook"
 }

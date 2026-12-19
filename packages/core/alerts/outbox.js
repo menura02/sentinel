@@ -118,7 +118,15 @@ export async function drainOutbox(env, now, budget) {
     }
 
     const payload = { site_name: item.site_name ?? '', site_url: item.site_url ?? '', ...JSON.parse(item.payload) };
-    const message = renderAlert(item.type, payload, language);
+    const message = {
+      ...renderAlert(item.type, payload, language),
+      alert: {
+        type: item.type,
+        site: item.site_id == null ? null : { name: item.site_name ?? '', url: item.site_url ?? '' },
+        incident_id: item.incident_id ?? null,
+        data: JSON.parse(item.payload),
+      },
+    };
     let pending = 0;
     let needsRetry = false;
     for (const channel of targets) {

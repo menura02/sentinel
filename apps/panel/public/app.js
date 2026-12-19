@@ -1234,6 +1234,13 @@ $('add-site').addEventListener('click', () => openSiteDialog(null));
 $('site-form').addEventListener('submit', submitSite);
 $('site-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('site-dialog')).close());
 $('channel-form').addEventListener('submit', submitChannel);
+$('channel-type').addEventListener('change', updateChannelPlaceholder);
+
+/** Suggests a secret name for the chosen channel type. */
+function updateChannelPlaceholder() {
+  const type = /** @type {HTMLSelectElement} */ ($('channel-type')).value;
+  /** @type {HTMLInputElement} */ ($('channel-secret')).placeholder = `ALERT_${type.toUpperCase()}_OPS`;
+}
 $('customer-form').addEventListener('submit', submitCustomer);
 $('customer-sites-form').addEventListener('submit', submitCustomerSites);
 $('customer-sites-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('customer-sites-dialog')).close());

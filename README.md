@@ -36,7 +36,7 @@ Sentinel does more than check whether your sites are up. It looks at them from t
 See [Security monitoring](#security-monitoring) for how each check works.
 
 ### Alerts
-- **Telegram and email**, with deduplication
+- **Telegram, email, Slack, Discord and webhooks**, with deduplication
 - **Few false alarms:** immediate retry, consecutive-failure confirmation and recovery confirmation (see [Alert reliability](#alert-reliability))
 - **Reminders:** "still down after 30 minutes" follow-ups, so a missed alert at night is caught by the next one
 - **Per-site channels:** send a client's alerts straight to that client's Telegram group or email address
@@ -206,7 +206,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `scores` | Daily security grade per site, for trends and reports |
 | `incidents` | Opened and closed incidents with duration, used for timelines and reports |
 | `heartbeats` | Name, hashed token, interval, grace period, last ping |
-| `channels` | Telegram chats and email addresses that alerts can be routed to |
+| `channels` | Alert channels (Telegram, email, Slack, Discord, webhook) by the name of the secret that holds the chat id, address or URL |
 | `customers` | Status page customers: name, SHA-256 hash and masked form of their email |
 | `site_customers` | Which sites each customer can see |
 | `site_share` | What customers can see for each site |
@@ -401,6 +401,20 @@ Until this is done, every `/api` request is refused, so the dashboard shows noth
 - **Telegram:** set `TELEGRAM_BOT_TOKEN`, send any message to your bot, and put your chat id in a secret such as `ALERT_TELEGRAM_OPS`. In the dashboard, add a Telegram channel with that secret name and press **Send test**.
 - **Email:** set `ALERT_EMAIL_FROM` to an address on your Email Routing domain. On the free plan, each recipient must be a verified destination address in Email Routing. Put the recipient in a secret such as `ALERT_EMAIL_OPS` and add an email channel for it.
 
+- **Slack:** create an [incoming webhook](https://api.slack.com/messaging/webhooks) for a channel, put its URL (`https://hooks.slack.com/services/…`) in a secret such as `ALERT_SLACK_OPS` and add a Slack channel for it.
+- **Discord:** in the Discord channel's settings, open **Integrations → Webhooks**, create one, put its URL (`https://discord.com/api/webhooks/…`) in a secret such as `ALERT_DISCORD_OPS` and add a Discord channel. Mentions such as `@everyone` in a site name never ping anyone.
+- **Webhook:** any https endpoint, for example an automation tool or your own service. Put the URL in a secret such as `ALERT_WEBHOOK_OPS`. Sentinel posts JSON:
+
+  ```json
+  { "source": "sentinel", "type": "down", "subject": "[Sentinel] Down: Shop", "text": "…",
+    "site": { "name": "Shop", "url": "https://shop.example" }, "incident_id": 7,
+    "data": { "cause": "http_503" }, "sent_at": "2026-01-01T12:00:00.000Z" }
+  ```
+
+  To verify that a request came from Sentinel, also set `ALERT_WEBHOOK_OPS_SIGNING_KEY`. Each request then carries `X-Sentinel-Timestamp` (Unix seconds) and `X-Sentinel-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<raw body>` with that key. Reject requests whose timestamp is more than a few minutes old.
+
+Slack, Discord and webhook URLs are credentials: anyone who has one can post to your channel, so they live only in Wrangler secrets and are never shown in the dashboard. Redirects are not followed; 429 and 5xx answers are retried with backoff.
+
 Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of defence.
 
 ## Roadmap
@@ -449,7 +463,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 **v0.5: reliability and reach**
 - [x] Daily jobs isolated from the checks: a failing job never loses a down alert
 - [x] Worker watchdog: a dashboard warning when ticks stop, plus an optional external ping
-- [ ] Webhook, Slack and Discord channels
+- [x] Webhook, Slack and Discord channels
 - [ ] TCP port monitors
 - [ ] API checks: method, headers, body, expected status and JSON assertions
 - [ ] Second-location confirmation before a down alert
@@ -464,7 +478,7 @@ Sentinel is licensed under the **GNU Affero General Public License v3.0** (AGPL-
 
 **Sentinel**, tamamen Cloudflare'in ücretsiz katmanında çalışan, kendi hesabına kurduğun bir site sağlık ve güvenlik izleme aracıdır.
 
-Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretleri de izler: yeni eklenen yabancı script'ler, kaybolan güvenlik başlıkları, zayıflayan çerezler. Telegram ve e-posta ile haber verir. Her site için kontrol sıklığını ayrı seçebilirsin (1, 5, 15, 30 ya da 60 dakika). Panel Türkçe ve İngilizce, açık ve koyu temalıdır.
+Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretleri de izler: yeni eklenen yabancı script'ler, kaybolan güvenlik başlıkları, zayıflayan çerezler. Telegram, e-posta, Slack, Discord ya da webhook ile haber verir. Her site için kontrol sıklığını ayrı seçebilirsin (1, 5, 15, 30 ya da 60 dakika). Panel Türkçe ve İngilizce, açık ve koyu temalıdır.
 
 ### Özellikler
 
@@ -485,7 +499,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 > **Sorumlu kullanım:** Bu kontrolleri yalnızca sahibi olduğun ya da yazılı izin aldığın sitelerde çalıştır. Başkalarının sitelerinde açık dosya ve alt alan adı taraması yasa dışı olabilir.
 
-**Uyarılar:** Telegram ve e-posta; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; test bildirimi butonu.
+**Uyarılar:** Telegram, e-posta, Slack, Discord ve webhook; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; test bildirimi butonu.
 
 **Raporlama ve entegrasyonlar:** Site detay sayfası (24 saatlik yanıt grafiği, 30 günlük çalışma çubukları, olay zaman çizelgesi), aylık müşteri raporu, müşteri durum sayfası, Google Search Console, Brevo, e-posta DNS kayıtları ve alan adı bitiş tarihi.
 

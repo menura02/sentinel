@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHECK_INTERVALS, SITE_STATUSES } from './db.js';
@@ -130,5 +130,34 @@ describe('0005_heartbeats.sql', () => {
     insert.run('a'.repeat(64));
     expect(() => insert.run('a'.repeat(64))).toThrow(/UNIQUE/);
     expect(() => insert.run('plain-token')).toThrow(/CHECK/);
+  });
+});
+
+describe('0024_webhook_channels.sql', () => {
+  it('allows the new channel types and keeps site links and event history', () => {
+    const dir = new URL('../../migrations/', import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    const d = new DatabaseSync(':memory:');
+    d.exec('PRAGMA foreign_keys = ON');
+    for (const f of files.filter((f) => f < '0024')) d.exec(readFileSync(new URL(f, dir), 'utf8'));
+    const site = d.prepare("INSERT INTO sites (name, url, interval_min, created_at, updated_at) VALUES ('a', 'https://a.example', 5, 0, 0)").run().lastInsertRowid;
+    const ch = d.prepare("INSERT INTO channels (type, name, secret_name, is_default, created_at) VALUES ('telegram', 'Ops', 'ALERT_TELEGRAM_OPS', 0, 0)").run().lastInsertRowid;
+    d.prepare('INSERT INTO site_channels (site_id, channel_id) VALUES (?, ?)').run(site, ch);
+    d.prepare("INSERT INTO events (ts, site_id, channel_id, type, dedup_key, status) VALUES (0, ?, ?, 'down', 'down:1:1', 'sent')").run(site, ch);
+    expect(() => d.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('slack', 'S', 'ALERT_SLACK_X', 0)").run()).toThrow();
+
+    d.exec(readFileSync(new URL(files.find((f) => f.startsWith('0024')), dir), 'utf8'));
+
+    expect(d.prepare('SELECT id, type, is_default FROM channels').all()).toEqual([{ id: Number(ch), type: 'telegram', is_default: 0 }]);
+    expect(d.prepare('SELECT site_id, channel_id FROM site_channels').all()).toEqual([{ site_id: Number(site), channel_id: Number(ch) }]);
+    expect(d.prepare('SELECT channel_id FROM events').get().channel_id).toBe(Number(ch));
+    for (const type of ['slack', 'discord', 'webhook']) {
+      d.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES (?, 'x', ?, 0)").run(type, `ALERT_${type.toUpperCase()}_X`);
+    }
+    expect(() => d.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('sms', 'x', 'ALERT_SMS', 0)").run()).toThrow();
+    // foreign keys still point at the rebuilt table
+    d.prepare('DELETE FROM channels WHERE id = ?').run(ch);
+    expect(d.prepare('SELECT COUNT(*) AS n FROM site_channels').get().n).toBe(0);
+    expect(d.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   });
 });

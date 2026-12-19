@@ -65,7 +65,7 @@
   "channels.email": "E-posta",
   "channels.name": "Ad",
   "channels.secret": "Sır adı",
-  "channels.secretHint": "Sohbet kimliği ya da e-posta adresi worker'da Wrangler sırrı olarak saklanır: npx wrangler secret put ALERT_…",
+  "channels.secretHint": "Sohbet kimliği, e-posta adresi ya da webhook adresi worker'da Wrangler sırrı olarak saklanır: npx wrangler secret put ALERT_…",
   "channels.disabled": "Kapalı",
   "toast.saved": "Kaydedildi.",
   "toast.deleted": "Silindi.",
@@ -328,5 +328,8 @@
   "statusPage.avgResponse": "Ortalama yanıt süresi",
   "worker.stale": "İzleme worker'ı {minutes} dakikadır çalışmadı. Tekrar çalışana kadar kontroller ve uyarılar durdu. Cloudflare'de worker'ın kayıtlarına bak.",
   "worker.never": "İzleme worker'ı henüz hiç çalışmadı. Kurulumdan sonra bir dakika içinde başlar; bu uyarı kalırsa Cloudflare'de worker'ın cron tetikleyicisini kontrol et.",
-  "worker.error": "Bir arka plan görevi {time} zamanında hata verdi. Kontroller ve uyarılar çalışmaya devam ediyor; görev bir sonraki tick'te yeniden denenir. Hata: {message}"
+  "worker.error": "Bir arka plan görevi {time} zamanında hata verdi. Kontroller ve uyarılar çalışmaya devam ediyor; görev bir sonraki tick'te yeniden denenir. Hata: {message}",
+  "channels.slack": "Slack",
+  "channels.discord": "Discord",
+  "channels.webhook": "Webhook"
 }
