@@ -9,6 +9,7 @@ import * as siteRoute from './sites/[id]/index.js';
 import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
 import * as scriptsRoute from './sites/[id]/scripts.js';
+import * as detailRoute from './sites/[id]/detail.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
 import * as heartbeatRoute from './heartbeats/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
@@ -150,6 +151,18 @@ describe('sites and channels API', () => {
 
     expect((await call(siteRoute.onRequestDelete, { method: 'DELETE', params: { id: String(site.id) } })).status).toBe(200);
     expect((await call(siteRoute.onRequestDelete, { method: 'DELETE', params: { id: String(site.id) } })).status).toBe(404);
+  });
+
+  it('serves the site detail page data', async () => {
+    expect((await call(detailRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
+    expect((await call(detailRoute.onRequestGet, { params: { id: '1' } })).status).toBe(404);
+    const created = await (await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'Shop', url: 'https://shop.example' } })).json();
+    const response = await call(detailRoute.onRequestGet, { params: { id: String(created.site.id) } });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.site).toMatchObject({ name: 'Shop' });
+    expect(body.uptime).toHaveLength(30);
+    expect(body).toMatchObject({ response: [], incidents: [], p95_ms: null });
   });
 
   it('rejects invalid sites with field errors', async () => {

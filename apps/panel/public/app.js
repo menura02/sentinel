@@ -4,6 +4,8 @@
  * textContent, never as HTML.
  */
 
+import { responseChart, uptimeBars } from './charts.js';
+
 const INTERVALS = [1, 5, 15, 30, 60];
 const REFRESH_MS = 60_000;
 const LANGS = ['tr', 'en'];
@@ -141,6 +143,7 @@ function render() {
   renderSites();
   renderHeartbeats();
   renderChannels();
+  if (detail) renderDetail();
 }
 
 /** @param {number | null} ts */
@@ -194,7 +197,7 @@ function renderSites() {
     list.append(
       h('li', { class: 'site', 'aria-labelledby': titleId }, [
         h('div', { class: 'site-head' }, [
-          h('h3', { class: 'site-name', id: titleId, text: site.name }),
+          h('h3', { class: 'site-name', id: titleId }, [h('a', { href: `#/site/${site.id}`, text: site.name })]),
           h('span', { class: `badge badge-${site.status}`, text: t(`status.${site.status}`) }),
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
           site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
@@ -550,6 +553,169 @@ async function confirmDeleteChannel(channel) {
   await load();
 }
 
+
+/* ---------- site detail page (#/site/<id>) ---------- */
+
+/** @type {any} */
+let detail = null;
+let lastWidth = 0;
+
+function detailId() {
+  const m = location.hash.match(/^#\/site\/(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
+async function route() {
+  const id = detailId();
+  $('overview').hidden = id !== null;
+  $('detail-view').hidden = id === null;
+  if (id === null) {
+    detail = null;
+    document.title = t('app.title');
+    return;
+  }
+  detail = null;
+  $('detail-heading').textContent = '';
+  $('detail-message').hidden = false;
+  $('detail-message').textContent = t('sites.loading');
+  await loadDetail();
+  $('detail-heading').focus?.();
+}
+
+async function loadDetail() {
+  const id = detailId();
+  if (id === null) return;
+  const { ok, status, data } = await api(`/sites/${id}/detail?tz=${new Date().getTimezoneOffset()}`);
+  if (detailId() !== id) return;
+  if (!ok) {
+    detail = null;
+    $('detail-message').hidden = false;
+    $('detail-message').textContent = t(status === 404 ? 'detail.notFound' : 'sites.loadError');
+    return;
+  }
+  $('detail-message').hidden = true;
+  detail = data;
+  renderDetail();
+}
+
+/** @param {number | null} n */
+function pct(n) {
+  if (n == null) return '—';
+  const value = n.toLocaleString(lang, { maximumFractionDigits: 2 });
+  return lang === 'tr' ? `%${value}` : `${value}%`;
+}
+
+/** @param {number} ms */
+function formatDuration(ms) {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  if (min < 60) return t('duration.min', { n: min });
+  const hours = Math.floor(min / 60);
+  if (hours < 48) return t('duration.hm', { h: hours, m: min % 60 });
+  return t('duration.dh', { d: Math.floor(hours / 24), h: hours % 24 });
+}
+
+/** @param {string} day  YYYY-MM-DD */
+function formatDay(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(new Date(y, m - 1, d));
+}
+
+/** @param {number} ms */
+const formatHour = (ms) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+
+function renderDetail() {
+  const { site } = detail;
+  document.title = `${site.name} · ${t('app.title')}`;
+  $('detail-heading').textContent = site.name;
+  $('detail-heading').setAttribute('tabindex', '-1');
+  const badge = $('detail-status');
+  badge.className = `badge badge-${site.status}`;
+  badge.textContent = t(`status.${site.status}`);
+  const url = /** @type {HTMLAnchorElement} */ ($('detail-url'));
+  url.href = site.url;
+  url.textContent = site.url;
+
+  const answered = detail.response.filter((p) => p.avg_ms != null);
+  const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);
+  const count = answered.reduce((a, p) => a + (p.checks - p.failed), 0);
+  const avg = count ? Math.round(weighted / count) : null;
+  const stat = (label, value) => h('div', { class: 'stat' }, [h('dt', { text: label }), h('dd', { class: 'num', text: value })]);
+  $('detail-stats').replaceChildren(
+    stat(t('detail.uptime24h'), pct(detail.uptime_24h)),
+    stat(t('detail.uptime30d'), pct(detail.uptime_30d)),
+    stat(t('detail.avg24h'), avg == null ? '—' : `${avg} ms`),
+    stat(t('detail.p95'), detail.p95_ms == null ? '—' : `${detail.p95_ms} ms`),
+  );
+
+  // Text descriptions double as the charts' accessible summaries.
+  const slowest = answered.reduce((a, p) => (!a || p.avg_ms > a.avg_ms ? p : a), null);
+  const failedBuckets = detail.response.filter((p) => p.failed > 0).length;
+  $('response-summary').textContent = answered.length
+    ? t('detail.responseSummary', { avg, p95: detail.p95_ms, max: slowest.avg_ms, at: formatHour(slowest.ts) }) + (failedBuckets ? ` ${t('detail.failedSummary', { n: failedBuckets })}` : '')
+    : t('detail.noData');
+  const badDays = detail.uptime.filter((d) => d.uptime != null && d.uptime < 100).length;
+  $('uptime-summary').textContent = detail.uptime_30d == null
+    ? t('detail.noData')
+    : t('detail.uptimeSummary', { uptime: pct(detail.uptime_30d), n: badDays });
+  $('uptime-first').textContent = formatDay(detail.uptime[0].day);
+
+  $('uptime-legend').replaceChildren(
+    ...['ok', 'partial', 'bad', 'none'].map((level) => h('li', {}, [h('span', { class: `swatch bar-${level}`, 'aria-hidden': 'true' }), t(`detail.legend.${level}`)])),
+  );
+
+  const table = (id, head, rows) => {
+    $(id).replaceChildren(
+      h('thead', {}, [h('tr', {}, head.map((c) => h('th', { scope: 'col', text: c })))]),
+      h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h(i === 0 ? 'th' : 'td', i === 0 ? { scope: 'row', text: c } : { class: 'num', text: c }))))),
+    );
+  };
+  table('response-table', [t('detail.time'), t('detail.avgMs'), t('detail.checks'), t('detail.failed')],
+    detail.response.map((p) => [formatHour(p.ts), p.avg_ms == null ? '—' : String(p.avg_ms), String(p.checks), String(p.failed)]));
+  table('uptime-table', [t('detail.day'), t('detail.uptime'), t('detail.checks'), t('detail.failed')],
+    [...detail.uptime].reverse().map((d) => [formatDay(d.day), pct(d.uptime), String(d.checks), String(d.failed)]));
+
+  const list = $('incident-list');
+  list.replaceChildren(
+    ...detail.incidents.map((incident) =>
+      h('li', { class: incident.closed_at ? 'incident' : 'incident incident-open' }, [
+        h('div', { class: 'incident-head' }, [
+          h('span', { class: `badge ${incident.closed_at ? 'badge-UP' : 'badge-DOWN'}`, text: t(incident.closed_at ? 'detail.resolved' : 'detail.ongoing') }),
+          h('strong', { text: t(`incident.${incident.kind}`) }),
+          incident.cause && h('span', { class: 'num muted', text: incident.cause }),
+        ]),
+        h('p', { class: 'muted', text: t('detail.incidentTime', { from: formatTime(incident.opened_at), duration: formatDuration(incident.duration_ms) }) }),
+      ]),
+    ),
+  );
+  $('incidents-empty').hidden = detail.incidents.length > 0;
+  lastWidth = 0;
+  drawCharts();
+}
+
+function drawCharts() {
+  const width = $('response-chart').clientWidth;
+  if (!detail || width === lastWidth) return;
+  lastWidth = width;
+  responseChart($('response-chart'), detail.response, {
+    since: detail.since,
+    bucketMs: detail.bucket_ms,
+    label: $('response-summary').textContent,
+    formatTime,
+    formatHour,
+    describe: (p) => [
+      p.avg_ms == null ? t('detail.noAnswer') : `${p.avg_ms} ms`,
+      `${formatHour(p.ts)}${p.failed ? ` · ${t('detail.failedChecks', { n: p.failed })}` : ''}`,
+    ],
+  });
+  uptimeBars($('uptime-chart'), detail.uptime, {
+    label: $('uptime-summary').textContent,
+    describe: (d) => [
+      d.uptime == null ? t('detail.noChecks') : pct(d.uptime),
+      `${formatDay(d.day)}${d.failed ? ` · ${t('detail.failedChecks', { n: d.failed })}` : ''}`,
+    ],
+  });
+}
+
 /* ---------- start ---------- */
 
 $('theme-toggle').addEventListener('click', toggleTheme);
@@ -566,8 +732,16 @@ $('site-dialog').querySelector('[data-close]').addEventListener('click', () => /
 $('channel-form').addEventListener('submit', submitChannel);
 $('hb-form').addEventListener('submit', submitHeartbeat);
 
+window.addEventListener('hashchange', route);
+new ResizeObserver(() => {
+  if (detail) drawCharts();
+}).observe($('detail-view'));
+
 await setLanguage(pickLanguage());
 await load();
+await route();
 setInterval(() => {
-  if (document.visibilityState === 'visible') load();
+  if (document.visibilityState !== 'visible') return;
+  if (detailId()) loadDetail();
+  else load();
 }, REFRESH_MS);
