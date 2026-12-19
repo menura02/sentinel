@@ -250,6 +250,8 @@ The check runs once a day per site (the homepage, plus at most one WordPress.org
 ### Lookalike domain watch
 Sentinel generates typo and lookalike variants of your domain (swapped and missing letters, homoglyphs such as `l` → `1`, other TLDs) and checks which are registered. Because a domain can have hundreds of variants, Sentinel checks a slice each day and covers the full list over a week. Newly registered variants trigger an alert.
 
+Variants are built from the site's registered domain: missing, doubled and swapped letters, homoglyphs (`l`/`1`, `o`/`0`, `rn`/`m`, `vv`/`w`, `cl`/`d`) and the same name under common TLDs including `com.tr`. A variant counts as registered when a DNS-over-HTTPS lookup does not answer NXDOMAIN. Up to ten variants are looked up per tick, each about once a week. Variants that were already registered at their first lookup are only recorded; one that becomes registered later alerts and is listed on the site card.
+
 ### Security score
 Each site gets an **A–F grade** that sums up its security checks:
 
@@ -395,7 +397,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Subdomain takeover check
 - [x] CMS version check
 - [x] Have I Been Pwned integration
-- [ ] Lookalike domain watch
+- [x] Lookalike domain watch
 
 **Later**
 - [ ] Public status page and README status badge

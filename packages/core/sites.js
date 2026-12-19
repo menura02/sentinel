@@ -121,7 +121,9 @@ export async function listSites(db) {
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam,
               (SELECT json_group_array(f.subject) FROM findings f
-                WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover
+                WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
+              (SELECT json_group_array(l.domain) FROM lookalikes l
+                WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         ORDER BY s.name COLLATE NOCASE, s.id`,
@@ -154,7 +156,9 @@ export async function getSite(db, id) {
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam,
               (SELECT json_group_array(f.subject) FROM findings f
-                WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover
+                WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
+              (SELECT json_group_array(l.domain) FROM lookalikes l
+                WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.id = ?1`,
@@ -284,6 +288,7 @@ function toApiSite(row) {
     exposed_files: (parse(row.exposed_files) ?? []).sort(),
     seo_spam: (parse(row.seo_spam) ?? []).sort(),
     takeover: (parse(row.takeover) ?? []).sort(),
+    lookalikes: (parse(row.lookalikes) ?? []).sort(),
     cms: row.cms_name
       ? {
           name: row.cms_name,

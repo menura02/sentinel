@@ -265,5 +265,7 @@
   "int.type.hibp": "Have I Been Pwned",
   "int.secretHintHibp": "HIBP API anahtarını worker'a sır olarak ekle: npx wrangler secret put HIBP_API_KEY. Ad HIBP_ ile başlamalı. Alan adının HIBP panelinde doğrulanmış olması gerekir.",
   "int.hibpBreaches": "{n} sızıntı, {addresses} adres: {names}",
-  "int.hibpClean": "Bilinen sızıntılarda adres yok"
+  "int.hibpClean": "Bilinen sızıntılarda adres yok",
+  "lookalike.list": "Yeni kaydedilen benzer alan adları",
+  "lookalike.tag": "Benzer ad"
 }

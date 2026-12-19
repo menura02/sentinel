@@ -101,6 +101,11 @@ const TEXT = {
       `${p.cms} ${p.version} kullanılıyor, son sürüm ${p.latest}.`,
       'Eski sürümlerdeki bilinen açıklar sık istismar edilir. Yedek alıp güncelle.',
     ],
+    lookalike: (p) => [
+      `🟠 BENZER ALAN ADI KAYDEDİLDİ: ${p.site_name}`,
+      ...(p.domains ?? []).map((d) => `- ${d}`),
+      'Bu adlar oltalama (phishing) için kullanılabilir. Kimin aldığını incele; gerekirse kayıt firmasına kötüye kullanım bildirimi yap.',
+    ],
     monthly_report: (p) => monthlyReport('tr', p),
     integration: (p) => integrationAlert('tr', p),
   },
@@ -174,6 +179,11 @@ const TEXT = {
       `${p.cms} ${p.version} is in use; the latest release is ${p.latest}.`,
       'Known flaws in old releases are widely exploited. Take a backup and update.',
     ],
+    lookalike: (p) => [
+      `🟠 LOOKALIKE DOMAIN REGISTERED: ${p.site_name}`,
+      ...(p.domains ?? []).map((d) => `- ${d}`),
+      'Names like these are used for phishing. Find out who registered them and report abuse to the registrar if needed.',
+    ],
     monthly_report: (p) => monthlyReport('en', p),
     integration: (p) => integrationAlert('en', p),
   },
@@ -184,13 +194,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', outdated_cms: 'Güncel olmayan CMS', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', outdated_cms: 'Outdated CMS', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
   },
 };
 
