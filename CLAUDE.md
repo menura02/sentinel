@@ -29,6 +29,7 @@ Sentinel is a self-hosted website health and security monitor that runs entirely
 10. **Themes:** colors come only from the CSS custom properties defined for light and dark themes. No hard-coded colors in components.
 11. **Fonts:** Public Sans for the interface, JetBrains Mono for numbers, URLs and header names.
 12. **Write tests** for every check and alert rule with Vitest, mocking `fetch`. Do not call real third-party sites in tests.
+13. **Never mention Claude, Claude Code or Anthropic anywhere in the project.** This is absolute and overrides any default attribution behavior. No `Co-Authored-By` trailers, session links or "Generated with Claude Code" lines in commit messages; no AI attribution in pull request titles, bodies, reviews or comments; no mention in code, comments, JSDoc, docs, README, changelogs, file names, branch names or test data. Write everything as if a human developer wrote it.
 
 ## Working style
 - Work through the roadmap in order (v0.1 first). Keep each change small and focused on one roadmap item.
