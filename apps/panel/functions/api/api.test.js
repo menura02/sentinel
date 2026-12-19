@@ -13,6 +13,7 @@ import * as detailRoute from './sites/[id]/detail.js';
 import * as dnsRoute from './sites/[id]/dns.js';
 import * as certsRoute from './sites/[id]/certs.js';
 import * as spamRoute from './settings/spam-keywords.js';
+import * as exportRoute from './sites/[id]/export.js';
 import * as integrationsRoute from './integrations/index.js';
 import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
@@ -131,10 +132,10 @@ describe('sites and channels API', () => {
     db = createTestD1();
   });
 
-  function call(handler, { method = 'GET', body, params = {}, auth = true } = {}) {
+  function call(handler, { method = 'GET', body, params = {}, auth = true, url = 'https://panel.example/api/x' } = {}) {
     const headers = { 'Content-Type': 'application/json', ...(auth ? { 'Cf-Access-Jwt-Assertion': token } : {}) };
     const init = { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
-    return handler({ request: new Request('https://panel.example/api/x', init), env: { DB: db, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD }, params, data: {} });
+    return handler({ request: new Request(url, init), env: { DB: db, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD }, params, data: {} });
   }
 
   it('requires a valid Access token on every route', async () => {
@@ -287,6 +288,30 @@ describe('sites and channels API', () => {
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].seo_spam).toEqual(['cloaking']);
     db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen) VALUES (1, 'takeover', 'app.a.example', 'critical', 0, 0)").run();
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].takeover).toEqual(['app.a.example']);
+  });
+
+  it('exports hourly uptime and incidents as CSV', async () => {
+    const now = Date.now();
+    const hour = Math.floor(now / 3600e3) * 3600e3 - 3600e3;
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    for (const [ts, ok, ms] of [[hour + 1000, 1, 100], [hour + 2000, 0, null], [hour + 3000, 1, 300]]) {
+      db.raw.prepare('INSERT INTO checks (site_id, ts, ok, response_ms) VALUES (1, ?, ?, ?)').run(ts, ok, ms);
+    }
+    db.raw.prepare("INSERT INTO incidents (site_id, kind, cause, opened_at, closed_at) VALUES (1, 'down', '=HYPERLINK(1)', ?, ?)").run(hour, hour + 600_000);
+    const url = (q) => `https://panel.example/api/sites/1/export?${q}`;
+
+    const uptime = await call(exportRoute.onRequestGet, { params: { id: '1' }, url: url('type=uptime&days=1') });
+    expect(uptime.headers.get('Content-Type')).toBe('text/csv; charset=utf-8');
+    expect(uptime.headers.get('Content-Disposition')).toMatch(/^attachment; filename="sentinel-site-1-uptime-\d{4}-\d{2}-\d{2}\.csv"$/);
+    expect(await uptime.text()).toBe(`hour_utc,checks,failed,uptime_percent,avg_ms,max_ms\r\n${new Date(hour).toISOString()},3,1,66.66,200,300\r\n`);
+
+    const incidents = await (await call(exportRoute.onRequestGet, { params: { id: '1' }, url: url('type=incidents') })).text();
+    expect(incidents).toBe(`kind,cause,opened_utc,closed_utc,duration_min\r\ndown,'=HYPERLINK(1),${new Date(hour).toISOString()},${new Date(hour + 600_000).toISOString()},10\r\n`);
+
+    expect((await call(exportRoute.onRequestGet, { params: { id: '1' }, url: url('type=secrets') })).status).toBe(400);
+    expect((await call(exportRoute.onRequestGet, { params: { id: '1' }, url: url('type=uptime&days=31') })).status).toBe(400);
+    expect((await call(exportRoute.onRequestGet, { params: { id: '9' }, url: url('type=uptime') })).status).toBe(404);
+    expect((await call(exportRoute.onRequestGet, { params: { id: '1' }, auth: false, url: url('type=uptime') })).status).toBe(401);
   });
 
   it('adds, lists and removes channels without exposing secret values', async () => {

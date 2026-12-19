@@ -319,6 +319,7 @@ dialog::backdrop {
 .grade-C, .grade-D { background: var(--warn-bg); color: var(--warn); }
 .grade-F { background: var(--down-bg); color: var(--down); }
 .score-section { margin-block: 1.5rem; }
+.export-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; font-size: .875rem; color: var(--text-muted); }
 .score-issues {
   list-style: none;
   margin: .5rem 0 0;

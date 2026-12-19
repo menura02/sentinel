@@ -940,6 +940,8 @@ function renderDetail() {
   const badge = $('detail-status');
   badge.className = `badge badge-${site.status}`;
   badge.textContent = t(`status.${site.status}`);
+  /** @type {HTMLAnchorElement} */ ($('export-uptime')).href = `/api/sites/${site.id}/export?type=uptime&days=30`;
+  /** @type {HTMLAnchorElement} */ ($('export-incidents')).href = `/api/sites/${site.id}/export?type=incidents&days=30`;
   const url = /** @type {HTMLAnchorElement} */ ($('detail-url'));
   url.href = site.url;
   url.textContent = site.url;
