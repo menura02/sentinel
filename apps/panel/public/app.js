@@ -172,6 +172,7 @@ function renderSites() {
           h('h3', { class: 'site-name', id: titleId, text: site.name }),
           h('span', { class: `badge badge-${site.status}`, text: t(`status.${site.status}`) }),
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
+          site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
         h('dl', { class: 'site-meta' }, details),
@@ -189,6 +190,7 @@ function renderSites() {
             text: t(site.maintenance ? 'action.maintenanceOff' : 'action.maintenanceOn'),
             onclick: () => setMaintenance(site.id, !site.maintenance),
           }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.scripts'), onclick: () => openScriptsDialog(site) }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteSite(site) }),
         ]),
       ]),
@@ -325,6 +327,56 @@ async function updateSite(id, changes) {
 async function setMaintenance(id, enabled) {
   const result = await api(`/sites/${id}/maintenance`, { method: 'PUT', body: { enabled } });
   toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await load();
+}
+
+/* ---------- script domains ---------- */
+
+/** @param {any} site */
+async function openScriptsDialog(site) {
+  const dialog = /** @type {HTMLDialogElement} */ ($('scripts-dialog'));
+  $('scripts-title').textContent = t('scripts.title', { name: site.name });
+  await renderScripts(site);
+  if (!dialog.open) dialog.showModal();
+}
+
+/** @param {any} site */
+async function renderScripts(site) {
+  const list = $('scripts-list');
+  const result = await api(`/sites/${site.id}/scripts`);
+  const domains = result.ok ? result.data.domains : [];
+  list.replaceChildren();
+  $('scripts-empty').hidden = domains.length > 0;
+  for (const d of domains) {
+    const pending = d.status === 'pending';
+    list.append(
+      h('li', {}, [
+        h('span', {}, [
+          h('span', { class: 'script-domain', text: d.domain }),
+          ' ',
+          h('span', { class: `badge ${pending ? 'badge-review' : 'badge-UP'}`, text: t(pending ? 'scripts.pending' : 'scripts.approved') }),
+          ' ',
+          h('span', { class: 'hint', text: `${t('scripts.firstSeen')}: ${formatTime(d.first_seen)}` }),
+        ]),
+        h('span', { class: 'site-actions' }, [
+          pending && h('button', { type: 'button', class: 'button button-primary button-small', text: t('action.approve'), onclick: () => reviewScript(site, d.domain, 'approve') }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.remove'), onclick: () => reviewScript(site, d.domain, 'remove') }),
+        ]),
+      ]),
+    );
+  }
+}
+
+/**
+ * @param {any} site
+ * @param {string} domain
+ * @param {'approve' | 'remove'} action
+ */
+async function reviewScript(site, domain, action) {
+  const result = await api(`/sites/${site.id}/scripts`, { method: 'POST', body: { domain, action } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await renderScripts(site);
+  $('scripts-title').focus();
   await load();
 }
 

@@ -27,6 +27,7 @@ const DAY = 24 * 60 * MINUTE;
  * @property {number} down_open     1 when a down incident is open for the site
  * @property {number} keyword_open  1 when a keyword incident is open for the site
  * @property {string | null} status  status stored by the previous check
+ * @property {number | null} scripts_scanned_at  when the first script scan ran, or null
  */
 
 /**
@@ -41,7 +42,7 @@ const DAY = 24 * 60 * MINUTE;
 export async function listDueSites(db, now, limit) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers, st.status,
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers, st.status, st.scripts_scanned_at,
               COALESCE(st.consecutive_failures, 0)  AS consecutive_failures,
               COALESCE(st.consecutive_successes, 0) AS consecutive_successes,
               EXISTS (SELECT 1 FROM incidents i

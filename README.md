@@ -324,7 +324,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 - [x] Dashboard: add, edit, pause and remove sites; English and Turkish; light and dark themes
 
 **v0.2: security checks and history**
-- [ ] Script change detection with an approved-domain list
+- [x] Script change detection with an approved-domain list
 - [ ] Cookie flags, version leak headers and HTTPS redirect checks
 - [ ] Heartbeat monitoring
 - [ ] SSL expiry via Certificate Transparency logs

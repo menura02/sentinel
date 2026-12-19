@@ -288,3 +288,23 @@ dialog::backdrop {
   color: var(--bg);
   &:empty { display: none; }
 }
+
+.badge-review { background: var(--down-bg); color: var(--down); }
+.scripts-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    flex-wrap: wrap;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: .5rem .75rem;
+  }
+}
+.script-domain { font-family: var(--font-mono); overflow-wrap: anywhere; }

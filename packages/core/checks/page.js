@@ -6,8 +6,11 @@
 /** How long a request may take before it counts as a failure. */
 export const TIMEOUT_MS = 10_000;
 
-/** Most bytes of the body read for the keyword check; the rest is ignored. */
-export const MAX_BODY_BYTES = 2 * 1024 * 1024;
+/**
+ * Most bytes of the body read for the keyword and script checks; the rest is
+ * ignored. Kept small because parsing counts against the 10 ms CPU limit.
+ */
+export const MAX_BODY_BYTES = 1024 * 1024;
 
 export const USER_AGENT = 'Mozilla/5.0 (compatible; Sentinel/0.1; +https://github.com/menura02/sentinel)';
 
@@ -18,6 +21,7 @@ export const USER_AGENT = 'Mozilla/5.0 (compatible; Sentinel/0.1; +https://githu
  * @property {string | null} fetchError  'timeout' or 'network' when no response arrived, otherwise null
  * @property {Headers | null} headers    response headers, or null if no response arrived
  * @property {string | null} body        page text (at most MAX_BODY_BYTES), or null when not read
+ * @property {string | null} [finalUrl]  URL of the final response after redirects, when known
  */
 
 /**
@@ -56,6 +60,7 @@ export async function fetchPage(url, options = {}) {
     fetchError,
     headers: response ? response.headers : null,
     body,
+    finalUrl: response?.url || null,
   };
 }
 

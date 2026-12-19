@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../../test/d1.js';
+import { FakeHTMLRewriter } from '../../../test/htmlrewriter.js';
 import worker from './index.js';
 import { MAX_SITES_PER_TICK, RETRY_DELAY_MS, runTick, SUBREQUEST_LIMIT } from './tick.js';
 
@@ -381,6 +382,36 @@ describe('site status', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
     await tick(t0);
     expect(status()).toBe('UP');
+  });
+});
+
+describe('script change detection', () => {
+  it('approves the first scan, then alerts once about a new script domain', async () => {
+    vi.stubGlobal('HTMLRewriter', FakeHTMLRewriter);
+    const id = addSite('https://shop.example', 1);
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+    const email = { send: vi.fn(async () => ({})) };
+    const env = { DB: db, EMAIL: email, ALERT_EMAIL_FROM: 'a@x.example', ALERT_EMAIL_OPS: 'b@x.example' };
+    const clean = '<script src="/app.js"></script><script src="https://cdn.example/lib.js"></script>';
+    const hacked = `${clean}<script src="https://evil.example/x.js"></script>`;
+    const pages = [clean, hacked, hacked];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(pages.shift(), { headers: { 'content-type': 'text/html' } })));
+
+    const first = await runTick(env, t0, { sleep: async () => {} });
+    expect(first.results[0].findings).toEqual([]);
+    const second = await runTick(env, t0 + MINUTE, { sleep: async () => {} });
+    expect(second.results[0].findings).toEqual([{ type: 'new_script', domain: 'evil.example' }]);
+    const third = await runTick(env, t0 + 2 * MINUTE, { sleep: async () => {} });
+    expect(third.results[0].findings).toEqual([]);
+
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(email.send.mock.calls[0][0].text).toContain('evil.example');
+    const rows = db.raw.prepare('SELECT domain, status FROM script_baseline WHERE site_id = ? ORDER BY domain').all(id);
+    expect(rows).toEqual([
+      { domain: 'cdn.example', status: 'approved' },
+      { domain: 'evil.example', status: 'pending' },
+      { domain: 'shop.example', status: 'approved' },
+    ]);
   });
 });
 

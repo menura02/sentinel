@@ -7,10 +7,12 @@ import { applyIncidentChanges } from '../../../packages/core/alerts/incidents.js
 import { drainOutbox, enqueueAlerts } from '../../../packages/core/alerts/outbox.js';
 import { claimDueReminders } from '../../../packages/core/alerts/reminders.js';
 import { check as headersCheck, parseStoredHeaders } from '../../../packages/core/checks/headers.js';
-import { check as keywordCheck, needsBody } from '../../../packages/core/checks/keyword.js';
+import { check as keywordCheck } from '../../../packages/core/checks/keyword.js';
+import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { healthStatus } from '../../../packages/core/status.js';
+import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
 
 /** Outbound fetches one invocation may make on the free plan. */
@@ -85,9 +87,16 @@ async function checkDueSites(env, tickTime, now, sleep) {
     recoverConfirm: intSetting(settings, 'recover_confirm_count', 2),
   };
 
-  const outcomes = await Promise.all(sites.map((site) => checkSite(site, env, thresholds, sleep)));
+  const baselines = await loadBaselines(env.DB, sites.filter((s) => s.scripts_scanned_at != null).map((s) => s.id));
+  const outcomes = await Promise.all(
+    sites.map((site) => checkSite(site, env, thresholds, sleep, site.scripts_scanned_at == null ? null : (baselines.get(site.id) ?? []))),
+  );
   const finishedAt = now();
   await saveCheckResults(env.DB, outcomes.map((o) => o.row), tickTime, finishedAt);
+  const scans = outcomes.flatMap((o) =>
+    o.scripts.domains ? scanStatements(env.DB, o.row.siteId, o.scripts.domains, o.scripts.first_scan, finishedAt) : [],
+  );
+  if (scans.length > 0) await env.DB.batch(scans);
 
   /** @type {import('../../../packages/core/alerts/incidents.js').IncidentChange[]} */
   const changes = [];
@@ -124,8 +133,12 @@ async function checkDueSites(env, tickTime, now, sleep) {
       alerts.push({ dedupKey: `keyword:${keyword.incidentId}`, type: 'keyword', siteId, incidentId: keyword.incidentId, payload: { reason: o.keywordReason } });
     }
     for (const f of o.findings) {
-      if (f.type !== 'header_lost') continue;
-      alerts.push({ dedupKey: `header_lost:${siteId}:${f.header}:${tickTime}`, type: 'header_lost', siteId, payload: { header: String(f.header) } });
+      if (f.type === 'header_lost') {
+        alerts.push({ dedupKey: `header_lost:${siteId}:${f.header}:${tickTime}`, type: 'header_lost', siteId, payload: { header: String(f.header) } });
+      }
+      if (f.type === 'new_script') {
+        alerts.push({ dedupKey: `new_script:${siteId}:${f.domain}:${tickTime}`, type: 'new_script', siteId, payload: { domain: String(f.domain) } });
+      }
     }
     return { siteId, findings: o.findings, transition: o.transition, incidentId: down?.incidentId ?? null };
   });
@@ -140,9 +153,11 @@ async function checkDueSites(env, tickTime, now, sleep) {
  * @param {object} env
  * @param {{ failConfirm: number, recoverConfirm: number }} thresholds
  * @param {(ms: number) => Promise<void>} sleep
+ * @param {string[] | null} baseline  known script domains, or null before the first scan
  */
-async function checkSite(site, env, thresholds, sleep) {
-  const readBody = needsBody(site);
+async function checkSite(site, env, thresholds, sleep, baseline) {
+  // The body is always read: the script check needs it on every page.
+  const readBody = true;
   let page = await fetchPage(site.url, { readBody });
   let uptime = await uptimeCheck(site, env, { page });
   let requests = 1;
@@ -154,6 +169,7 @@ async function checkSite(site, env, thresholds, sleep) {
   }
   const keyword = await keywordCheck(site, env, { page });
   const headers = await headersCheck(site, env, { page, previous: parseStoredHeaders(site.headers) });
+  const scripts = await scriptsCheck(site, env, { page, baseline });
   const confirmation = confirm(
     { failures: site.consecutive_failures, successes: site.consecutive_successes, incidentOpen: site.down_open === 1 },
     uptime.ok,
@@ -166,7 +182,7 @@ async function checkSite(site, env, thresholds, sleep) {
   let keywordChange = null;
   if (keyword.metrics.keyword_ok === false && site.keyword_open !== 1) keywordChange = 'open';
   if (keyword.metrics.keyword_ok === true && site.keyword_open === 1) keywordChange = 'close';
-  if (keyword.metrics.keyword_ok === null && site.keyword_open === 1 && !needsBody(site)) keywordChange = 'close';
+  if (keyword.metrics.keyword_ok === null && site.keyword_open === 1 && !site.keyword?.trim() && !site.error_keyword?.trim()) keywordChange = 'close';
 
   return {
     row: {
@@ -189,7 +205,8 @@ async function checkSite(site, env, thresholds, sleep) {
         previous: site.status,
       }),
     },
-    findings: [...keyword.findings, ...headers.findings],
+    findings: [...keyword.findings, ...headers.findings, ...scripts.findings],
+    scripts: scripts.metrics,
     transition: confirmation.transition,
     keywordChange,
     keywordReason: keyword.findings[0]?.reason ?? null,

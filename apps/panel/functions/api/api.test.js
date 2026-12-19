@@ -8,6 +8,7 @@ import * as sitesRoute from './sites/index.js';
 import * as siteRoute from './sites/[id]/index.js';
 import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
+import * as scriptsRoute from './sites/[id]/scripts.js';
 import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
@@ -155,6 +156,20 @@ describe('sites and channels API', () => {
     expect(await response.json()).toEqual({ error: 'validation', fields: { url: 'invalid_url' } });
     expect((await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: '1' }, body: {} })).status).toBe(400);
     expect((await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: '0' }, body: { name: 'a' } })).status).toBe(400);
+  });
+
+  it('lists and reviews script domains', async () => {
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    db.raw.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (1, 'evil.example', 'pending', 0, 0)").run();
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].scripts_pending).toBe(1);
+    expect((await (await call(scriptsRoute.onRequestGet, { params: { id: '1' } })).json()).domains).toHaveLength(1);
+
+    const approve = await call(scriptsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { domain: 'EVIL.example', action: 'approve' } });
+    expect(approve.status).toBe(200);
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].scripts_pending).toBe(0);
+    expect((await call(scriptsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { domain: 'x', action: 'nuke' } })).status).toBe(400);
+    expect((await call(scriptsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { domain: 'x.example', action: 'remove' } })).status).toBe(404);
+    expect((await call(scriptsRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
   });
 
   it('adds, lists and removes channels without exposing secret values', async () => {
