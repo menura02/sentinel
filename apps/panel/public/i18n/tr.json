@@ -257,5 +257,7 @@
   "spam.reason.redirect": "Sayfa başka bir alan adına yönlendiriyor",
   "spam.reason.hidden_links": "Gizlenmiş dış linkler",
   "spam.reason.spam_keywords": "Sayfada spam kelimeleri var",
-  "error.invalid_keywords": "En fazla 200 satır, satır başına en fazla 100 karakter gir."
+  "error.invalid_keywords": "En fazla 200 satır, satır başına en fazla 100 karakter gir.",
+  "takeover.list": "Ele geçirilebilir alt alan adları",
+  "takeover.tag": "Ele geçirme riski"
 }

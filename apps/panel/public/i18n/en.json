@@ -257,5 +257,7 @@
   "spam.reason.redirect": "The page redirects to another domain",
   "spam.reason.hidden_links": "Hidden links to other sites",
   "spam.reason.spam_keywords": "Spam keywords in the page",
-  "error.invalid_keywords": "Enter at most 200 lines of up to 100 characters."
+  "error.invalid_keywords": "Enter at most 200 lines of up to 100 characters.",
+  "takeover.list": "Subdomains open to takeover",
+  "takeover.tag": "Takeover risk"
 }

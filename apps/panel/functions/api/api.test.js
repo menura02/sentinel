@@ -264,7 +264,7 @@ describe('sites and channels API', () => {
 
   it('lists and reviews certificate issuers and subdomains', async () => {
     db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
-    db.raw.prepare("INSERT INTO cert_baseline VALUES (1, 'issuer', 'Shady CA', 'pending', 0, 0, NULL), (1, 'subdomain', 'x.a.example', 'known', 0, 0, NULL)").run();
+    db.raw.prepare("INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen, approved_at) VALUES (1, 'issuer', 'Shady CA', 'pending', 0, 0, NULL), (1, 'subdomain', 'x.a.example', 'known', 0, 0, NULL)").run();
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].certs_pending).toBe(1);
     expect((await (await call(certsRoute.onRequestGet, { params: { id: '1' } })).json()).entries).toHaveLength(2);
     expect((await call(certsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { kind: 'subdomain', value: 'x.a.example', action: 'approve' } })).status).toBe(400);
@@ -285,6 +285,8 @@ describe('sites and channels API', () => {
     db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
     db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen) VALUES (1, 'seo_spam', 'cloaking', 'critical', 0, 0)").run();
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].seo_spam).toEqual(['cloaking']);
+    db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen) VALUES (1, 'takeover', 'app.a.example', 'critical', 0, 0)").run();
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].takeover).toEqual(['app.a.example']);
   });
 
   it('adds, lists and removes channels without exposing secret values', async () => {

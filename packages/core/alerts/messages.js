@@ -91,6 +91,11 @@ const TEXT = {
       ...(p.reasons ?? []).map((r) => `- ${SPAM_REASON.tr[r.code] ?? r.code}${r.detail?.length ? `: ${r.detail.join(', ')}` : ''}`),
       'Site ele geçirilmiş olabilir. Sunucudaki dosyaları ve eklentileri incele, parolaları değiştir.',
     ],
+    takeover: (p) => [
+      `🔴 ALT ALAN ADI ELE GEÇİRİLEBİLİR: ${p.site_name}`,
+      `${p.subdomain} → ${p.cname} (${p.service})`,
+      'Bu kayıt artık var olmayan bir hizmeti gösteriyor; başkası bu adı alıp alt alan adında kendi içeriğini yayınlayabilir. Kullanılmıyorsa DNS kaydını sil.',
+    ],
     monthly_report: (p) => monthlyReport('tr', p),
     integration: (p) => integrationAlert('tr', p),
   },
@@ -154,6 +159,11 @@ const TEXT = {
       ...(p.reasons ?? []).map((r) => `- ${SPAM_REASON.en[r.code] ?? r.code}${r.detail?.length ? `: ${r.detail.join(', ')}` : ''}`),
       'The site may have been hacked. Review the files and plugins on the server and change passwords.',
     ],
+    takeover: (p) => [
+      `🔴 SUBDOMAIN TAKEOVER RISK: ${p.site_name}`,
+      `${p.subdomain} → ${p.cname} (${p.service})`,
+      'This record points to a service that no longer exists; anyone can claim it and publish their own content on the subdomain. Delete the DNS record if it is not in use.',
+    ],
     monthly_report: (p) => monthlyReport('en', p),
     integration: (p) => integrationAlert('en', p),
   },
@@ -164,13 +174,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', integration: 'Integration alert',
   },
 };
 

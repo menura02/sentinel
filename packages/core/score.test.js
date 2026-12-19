@@ -135,7 +135,7 @@ describe('runScoreJob', () => {
 
   it('reads pending reviews, findings and the DMARC policy', async () => {
     db.raw.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (?, 'x.example', 'pending', 0, 0)").run(id);
-    db.raw.prepare("INSERT INTO cert_baseline VALUES (?, 'issuer', 'Shady', 'pending', 0, 0, NULL)").run(id);
+    db.raw.prepare("INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen, approved_at) VALUES (?, 'issuer', 'Shady', 'pending', 0, 0, NULL)").run(id);
     db.raw.prepare("INSERT INTO integrations (type, site_id, config, enabled, status, metrics, created_at) VALUES ('email_dns', ?, '{}', 1, 'warn', '{\"dmarc_policy\":\"none\"}', 0)").run(id);
     const input = await loadScoreInput(db, id);
     expect(input).toMatchObject({ scripts_pending: 1, certs_pending: 1, dmarc_policy: 'none', https_redirect_ok: 1 });
