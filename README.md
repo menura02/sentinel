@@ -102,7 +102,8 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 3. If the request fails, **retry once after a few seconds** in the same invocation.
 4. Write the result to `checks` and update `site_state`.
 5. Evaluate the alert rules (below) and open or close incidents.
-6. Send notifications to the site's channels and log them in `events`, so the same alert is never sent twice.
+6. Queue the alerts, then run the daily jobs that are due. Each job runs on its own: if one fails, its error is logged, the rest wait for the next tick, and the alerts already queued are still sent.
+7. Send notifications to the site's channels and log them in `events`, so the same alert is never sent twice.
 
 ### Alert rules
 
@@ -437,6 +438,14 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Screenshot on failure via Cloudflare Browser Rendering (pending a check of its free-plan limits)
 - [x] Google Safe Browsing / Web Risk (optional)
 - [x] CSV export
+
+**v0.5: reliability and reach**
+- [x] Daily jobs isolated from the checks: a failing job never loses a down alert
+- [ ] Worker watchdog: a dashboard warning when ticks stop, plus an optional external ping
+- [ ] Webhook, Slack and Discord channels
+- [ ] TCP port monitors
+- [ ] API checks: method, headers, body, expected status and JSON assertions
+- [ ] Second-location confirmation before a down alert
 
 ## License
 

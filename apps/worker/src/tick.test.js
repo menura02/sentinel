@@ -75,7 +75,7 @@ describe('runTick', () => {
   it('does nothing when no site is due', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [], reminders: [], notifications: { sent: 0, failed: 0, deferred: 0, suppressed: 0 } });
+    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, errors: [], results: [], reminders: [], notifications: { sent: 0, failed: 0, deferred: 0, suppressed: 0 } });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -472,6 +472,53 @@ describe('cookies, version leaks and the HTTPS redirect', () => {
 
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
     expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith('http://'))).toHaveLength(3);
+  });
+});
+
+describe('daily job failures', () => {
+  const env = (email) => ({ DB: db, EMAIL: email, ALERT_EMAIL_FROM: 'a@x.example', ALERT_EMAIL_OPS: 'b@x.example' });
+  beforeEach(() => {
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+    db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'fail_confirm_count'").run();
+  });
+
+  it('still sends the down alert when a daily job throws', async () => {
+    addSite('https://shop.example', 1);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const email = { send: vi.fn(async () => ({})) };
+    const broken = async function brokenJob() { throw new Error('D1_ERROR: boom'); };
+
+    const result = await runTick(env(email), t0, { sleep: async () => {}, jobs: [broken] });
+
+    expect(result.errors).toEqual(['brokenJob: Error: D1_ERROR: boom']);
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(email.send.mock.calls[0][0].subject).toContain('s');
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'sent' AND type = 'down'").get().n).toBe(1);
+  });
+
+  it('queues the alerts of the jobs that finished and skips the rest of the tick\'s jobs', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const email = { send: vi.fn(async () => ({})) };
+    const done = vi.fn(async () => ({
+      requests: 0,
+      alerts: [{ dedupKey: 'hb:x', type: 'heartbeat_late', siteId: null, payload: { heartbeat_name: 'Backup', last_ping_at: null } }],
+    }));
+    const broken = vi.fn(async () => { throw new TypeError('x is undefined'); });
+    const later = vi.fn(async () => ({ requests: 0, alerts: [] }));
+
+    const result = await runTick(env(email), t0, { sleep: async () => {}, jobs: [done, broken, later] });
+
+    expect(later).not.toHaveBeenCalled();
+    expect(result.errors).toHaveLength(1);
+    expect(email.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports no errors on a normal tick', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
+    const result = await runTick({ DB: db }, t0, { sleep: async () => {}, jobs: [async () => ({ requests: 0, alerts: [] })] });
+    expect(result.errors).toEqual([]);
   });
 });
 

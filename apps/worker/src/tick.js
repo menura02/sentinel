@@ -47,6 +47,10 @@ export const MAX_SITES_PER_TICK = 20;
 export const RETRY_DELAY_MS = 3_000;
 
 /**
+ * @typedef {(env: any, now: number, budget: number) => Promise<{ requests: number, alerts: import('../../../packages/core/alerts/outbox.js').Alert[] }>} DailyJob
+ */
+
+/**
  * @typedef {object} SiteResult
  * @property {number} siteId
  * @property {{ type: string, [key: string]: unknown }[]} findings  keyword and lost-header findings
@@ -57,12 +61,14 @@ export const RETRY_DELAY_MS = 3_000;
 /**
  * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} tickTime  the cron's scheduled time, epoch ms
- * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void>, dailyJobs?: boolean }} [options]
- *   dailyJobs: false skips the daily jobs (for tests of the per-check flow)
+ * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void>, dailyJobs?: boolean, jobs?: DailyJob[] }} [options]
+ *   dailyJobs: false skips the daily jobs (for tests of the per-check flow); jobs replaces DAILY_JOBS (for tests)
  */
 export async function runTick(env, tickTime, options = {}) {
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  /** @type {string[]} */
+  const errors = [];
 
   const { results, alerts, requests } = await checkDueSites(env, tickTime, now, sleep);
 
@@ -82,20 +88,71 @@ export async function runTick(env, tickTime, options = {}) {
 
   alerts.push(...(await evaluateHeartbeats(env.DB, now())));
 
+  // The incidents behind these alerts are already written, so the alerts are
+  // queued before any daily job runs: a job that fails must not lose them.
+  await enqueueAlerts(env.DB, alerts, now());
+
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
+  // Each job runs on its own: when one throws, its error is recorded and the
+  // alerts of the jobs before it are still queued. A failed job may have used
+  // any part of its budget, so no further job runs on that tick.
   let used = requests;
   if (options.dailyJobs !== false) {
-    for (const job of [runScreenshotJob, runHttpsRedirectJob, runSslJob, runCertWatchJob, runTakeoverJob, runDnsJob, runExposedFilesJob, runSeoSpamJob, runCmsJob, runBrokenLinksJob, runIntegrationsJob, runLookalikeJob, runScoreJob, runMonthlyReportJob]) {
-      const result = await job(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
-      used += result.requests;
-      alerts.push(...result.alerts);
+    for (const job of options.jobs ?? DAILY_JOBS) {
+      const budget = SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used;
+      try {
+        const result = await job(env, now(), budget);
+        used += result.requests;
+        await enqueueAlerts(env.DB, result.alerts, now());
+      } catch (err) {
+        errors.push(`${job.name || 'job'}: ${errorMessage(err)}`);
+        used += Math.max(0, budget);
+        break;
+      }
     }
   }
 
-  await enqueueAlerts(env.DB, alerts, now());
-  const notifications = await drainOutbox(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - used);
-  const pruned = await maybePrune(env, tickTime, now);
-  return { checked: results.length, pruned, results, reminders, notifications };
+  let notifications = { sent: 0, failed: 0, deferred: 0, suppressed: 0 };
+  try {
+    notifications = await drainOutbox(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - used);
+  } catch (err) {
+    errors.push(`outbox: ${errorMessage(err)}`);
+  }
+  let pruned = 0;
+  try {
+    pruned = await maybePrune(env, tickTime, now);
+  } catch (err) {
+    errors.push(`prune: ${errorMessage(err)}`);
+  }
+  for (const e of errors) console.error(`tick ${tickTime}: ${e}`);
+  return { checked: results.length, pruned, results, reminders, notifications, errors };
+}
+
+/** Daily jobs in the order they run on each tick. */
+export const DAILY_JOBS = [
+  runScreenshotJob,
+  runHttpsRedirectJob,
+  runSslJob,
+  runCertWatchJob,
+  runTakeoverJob,
+  runDnsJob,
+  runExposedFilesJob,
+  runSeoSpamJob,
+  runCmsJob,
+  runBrokenLinksJob,
+  runIntegrationsJob,
+  runLookalikeJob,
+  runScoreJob,
+  runMonthlyReportJob,
+];
+
+/**
+ * A short, single-line description of an error, without stack traces.
+ * @param {unknown} err
+ */
+export function errorMessage(err) {
+  const text = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  return text.replace(/\s+/g, ' ').slice(0, 200);
 }
 
 /**
