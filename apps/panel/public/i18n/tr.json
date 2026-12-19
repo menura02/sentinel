@@ -259,5 +259,7 @@
   "spam.reason.spam_keywords": "Sayfada spam kelimeleri var",
   "error.invalid_keywords": "En fazla 200 satır, satır başına en fazla 100 karakter gir.",
   "takeover.list": "Ele geçirilebilir alt alan adları",
-  "takeover.tag": "Ele geçirme riski"
+  "takeover.tag": "Ele geçirme riski",
+  "site.cms": "CMS",
+  "site.cmsBehind": "{name} {version} (son sürüm {latest})"
 }

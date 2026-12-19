@@ -1,6 +1,7 @@
 /**
  * Site management for the dashboard API: validation and D1 queries.
  */
+import { compareVersions } from './security/cms.js';
 import { CHECK_INTERVALS } from './db.js';
 import { displayStatus } from './status.js';
 
@@ -108,7 +109,7 @@ export async function listSites(db) {
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
-              st.links_checked, st.broken_links,
+              st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
@@ -141,7 +142,7 @@ export async function getSite(db, id) {
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
-              st.links_checked, st.broken_links,
+              st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
@@ -283,6 +284,14 @@ function toApiSite(row) {
     exposed_files: (parse(row.exposed_files) ?? []).sort(),
     seo_spam: (parse(row.seo_spam) ?? []).sort(),
     takeover: (parse(row.takeover) ?? []).sort(),
+    cms: row.cms_name
+      ? {
+          name: row.cms_name,
+          version: row.cms_version,
+          latest: row.cms_latest,
+          outdated: Boolean(row.cms_version && row.cms_latest && compareVersions(String(row.cms_version), String(row.cms_latest)) < 0),
+        }
+      : null,
     cookies: parse(row.cookies),
     version_leaks: parse(row.version_leaks),
     https_redirect_ok: row.https_redirect_ok == null ? null : row.https_redirect_ok === 1,
