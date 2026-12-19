@@ -238,6 +238,8 @@ Hacked sites often show spam only to search engines. Sentinel fetches the homepa
 - either version redirects to an unrelated domain
 - the page contains hidden links or spam keywords from a configurable list, including a Turkish list for illegal betting and gambling spam, a common injection on hacked Turkish sites
 
+The check runs once a day per site (up to four requests). "Differ markedly" means the visible text of the two versions shares less than half of its words (on pages with at least 40 distinct words), or the crawler version links to three or more other sites that the visitor version does not. A link counts as hidden when it sits inside an element hidden with inline CSS (`display:none`, `visibility:hidden`, zero font size or opacity, or pushed off screen). The keyword list is edited in the dashboard's "SEO spam keywords" panel; matching is case-insensitive on the visible text. Only the reason, a few domain names and the matched phrases are kept, never the page.
+
 ### CMS version check
 If a page announces a WordPress version (for example, in its `generator` meta tag), Sentinel compares it with the latest release from the WordPress.org API and alerts when the site is behind. A site that hides its version is not penalised.
 
@@ -385,7 +387,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Exposed file scan
 - [x] Certificate and subdomain watch
 - [x] Security score (A–F) and `security.txt` check
-- [ ] SEO spam and cloaking detection
+- [x] SEO spam and cloaking detection
 - [ ] Subdomain takeover check
 - [ ] CMS version check
 - [ ] Have I Been Pwned integration

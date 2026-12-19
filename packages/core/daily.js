@@ -8,6 +8,7 @@ import { check as tlsCheck, REQUESTS as TLS_REQUESTS } from './checks/tls.js';
 import { check as linksCheck, PAGE_REQUESTS } from './checks/links.js';
 import { check as exposedCheck, REQUESTS as EXPOSED_REQUESTS } from './security/exposed-files.js';
 import { recordFindings } from './findings.js';
+import { check as spamCheck, parseKeywords, REASONS as SPAM_REASONS, REQUESTS as SPAM_REQUESTS } from './security/seo-spam.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -159,6 +160,46 @@ export async function runExposedFilesJob(env, now, budget) {
   await env.DB.prepare('UPDATE site_state SET exposed_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
   const alerts = opened.length
     ? [{ dedupKey: `exposed_file:${site.id}:${now}`, type: /** @type {const} */ ('exposed_file'), siteId: site.id, payload: { paths: opened } }]
+    : [];
+  return { requests: metrics.requests, alerts };
+}
+
+/**
+ * Runs the SEO spam and cloaking check for the site that waited longest. Each
+ * reason is a finding; a new one alerts once, and a reason that is gone is
+ * resolved. When either fetch fails, the previous state is kept.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {number} now
+ * @param {number} budget
+ * @returns {Promise<{ requests: number, alerts: import('./alerts/outbox.js').Alert[] }>}
+ */
+export async function runSeoSpamJob(env, now, budget) {
+  if (budget < SPAM_REQUESTS) return { requests: 0, alerts: [] };
+  const site = await env.DB.prepare(
+    `SELECT s.id, s.url
+       FROM sites s JOIN site_state st ON st.site_id = s.id
+      WHERE s.active = 1 AND (st.spam_checked_at IS NULL OR st.spam_checked_at <= ?1)
+      ORDER BY COALESCE(st.spam_checked_at, 0), s.id
+      LIMIT 1`,
+  )
+    .bind(now - DAY)
+    .first();
+  if (!site) return { requests: 0, alerts: [] };
+
+  const setting = await env.DB.prepare("SELECT value FROM settings WHERE key = 'spam_keywords'").first();
+  const { metrics, findings } = await spamCheck(site, env, { keywords: parseKeywords(/** @type {any} */ (setting?.value)) });
+  await env.DB.prepare('UPDATE site_state SET spam_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
+  if (!metrics.checked) return { requests: metrics.requests, alerts: [] };
+
+  const found = new Set(findings.map((f) => f.subject));
+  const opened = await recordFindings(env.DB, site.id, 'seo_spam', findings, SPAM_REASONS.filter((r) => !found.has(r)), now);
+  const alerts = opened.length
+    ? [{
+        dedupKey: `seo_spam:${site.id}:${now}`,
+        type: /** @type {const} */ ('seo_spam'),
+        siteId: site.id,
+        payload: { reasons: findings.filter((f) => opened.includes(f.subject)).map((f) => ({ code: f.subject, detail: f.detail })) },
+      }]
     : [];
   return { requests: metrics.requests, alerts };
 }

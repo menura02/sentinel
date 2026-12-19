@@ -12,6 +12,7 @@ import * as scriptsRoute from './sites/[id]/scripts.js';
 import * as detailRoute from './sites/[id]/detail.js';
 import * as dnsRoute from './sites/[id]/dns.js';
 import * as certsRoute from './sites/[id]/certs.js';
+import * as spamRoute from './settings/spam-keywords.js';
 import * as integrationsRoute from './integrations/index.js';
 import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
@@ -272,6 +273,18 @@ describe('sites and channels API', () => {
     expect((await call(certsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { kind: 'subdomain', value: 'x.a.example', action: 'remove' } })).status).toBe(404);
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].certs_pending).toBe(0);
     expect((await call(certsRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
+  });
+
+  it('reads and saves the SEO spam keyword list', async () => {
+    expect((await (await call(spamRoute.onRequestGet)).json()).keywords).toContain('deneme bonusu');
+    const saved = await call(spamRoute.onRequestPut, { method: 'PUT', body: { keywords: 'Casino\n\nbonus' } });
+    expect(await saved.json()).toEqual({ keywords: ['casino', 'bonus'] });
+    expect((await (await call(spamRoute.onRequestGet)).json()).keywords).toEqual(['casino', 'bonus']);
+    expect((await call(spamRoute.onRequestPut, { method: 'PUT', body: { keywords: 5 } })).status).toBe(422);
+    expect((await call(spamRoute.onRequestGet, { auth: false })).status).toBe(401);
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen) VALUES (1, 'seo_spam', 'cloaking', 'critical', 0, 0)").run();
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].seo_spam).toEqual(['cloaking']);
   });
 
   it('adds, lists and removes channels without exposing secret values', async () => {

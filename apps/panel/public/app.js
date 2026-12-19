@@ -215,6 +215,9 @@ function renderSites() {
         Array.isArray(site.exposed_files) && site.exposed_files.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('exposed.list') }, site.exposed_files.map((path) =>
             h('li', {}, [h('span', { text: t('exposed.tag') }), h('code', { class: 'num', text: path })]))),
+        Array.isArray(site.seo_spam) && site.seo_spam.length > 0 &&
+          h('ul', { class: 'broken-links', 'aria-label': t('spam.list') }, site.seo_spam.map((code) =>
+            h('li', {}, [h('span', { text: t('spam.tag') }), t(`spam.reason.${code}`)]))),
         Array.isArray(site.broken_links) && site.broken_links.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('site.linksBrokenList') }, site.broken_links.map((link) =>
             h('li', {}, [
@@ -615,6 +618,33 @@ async function reviewCert(site, entry, action) {
   await load();
 }
 
+/* ---------- SEO spam keywords ---------- */
+
+async function loadSpamKeywords() {
+  const result = await api('/settings/spam-keywords');
+  if (result.ok) /** @type {HTMLTextAreaElement} */ ($('spam-keywords')).value = result.data.keywords.join('\n');
+}
+
+/** @param {SubmitEvent} event */
+async function submitSpamKeywords(event) {
+  event.preventDefault();
+  const field = /** @type {HTMLTextAreaElement} */ ($('spam-keywords'));
+  const error = $('spam-keywords-error');
+  const result = await api('/settings/spam-keywords', { method: 'PUT', body: { keywords: field.value } });
+  if (result.ok) {
+    error.hidden = true;
+    field.removeAttribute('aria-invalid');
+    field.value = result.data.keywords.join('\n');
+    toast(t('toast.saved'));
+    return;
+  }
+  const code = result.data?.fields?.keywords;
+  error.textContent = t(code ? `error.${code}` : 'error.generic');
+  error.hidden = false;
+  field.setAttribute('aria-invalid', 'true');
+  field.focus();
+}
+
 /* ---------- confirmation dialog ---------- */
 
 /**
@@ -906,7 +936,7 @@ function renderDetail() {
       h('li', {}, [
         h('span', { class: `badge weight-${issue.weight}`, text: t(`score.weight.${issue.weight}`) }),
         ' ',
-        t(`score.issue.${issue.code}`, { detail: issue.detail ?? '' }),
+        t(`score.issue.${issue.code}`, { detail: issue.code === 'seo_spam' ? t(`spam.reason.${issue.detail}`) : issue.detail ?? '' }),
       ])),
   );
 
@@ -1007,6 +1037,7 @@ $('site-dialog').querySelector('[data-close]').addEventListener('click', () => /
 $('channel-form').addEventListener('submit', submitChannel);
 $('hb-form').addEventListener('submit', submitHeartbeat);
 $('int-form').addEventListener('submit', submitIntegration);
+$('spam-form').addEventListener('submit', submitSpamKeywords);
 $('int-type').addEventListener('change', toggleSelectors);
 
 window.addEventListener('hashchange', route);
@@ -1016,6 +1047,7 @@ new ResizeObserver(() => {
 
 await setLanguage(pickLanguage());
 await load();
+await loadSpamKeywords();
 await route();
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;

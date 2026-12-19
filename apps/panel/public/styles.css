@@ -180,7 +180,7 @@ main {
 .button-danger { background: var(--danger); color: var(--danger-text); }
 .button-small { min-height: 2.25rem; padding: .25rem .65rem; font-size: .875rem; }
 
-select, input {
+select, input, textarea {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -191,8 +191,8 @@ select, input {
   width: 100%;
 }
 .lang select { width: auto; }
-input.mono { font-family: var(--font-mono); font-size: .9375rem; }
-input[aria-invalid="true"] { border-color: var(--down); }
+input.mono, textarea.mono { font-family: var(--font-mono); font-size: .9375rem; }
+input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--down); }
 
 .site-list, .channel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 

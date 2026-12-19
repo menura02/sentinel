@@ -10,7 +10,7 @@ import { check as headersCheck, parseStoredHeaders } from '../../../packages/cor
 import { check as cookiesCheck } from '../../../packages/core/checks/cookies.js';
 import { check as keywordCheck } from '../../../packages/core/checks/keyword.js';
 import { check as versionsCheck } from '../../../packages/core/checks/versions.js';
-import { runBrokenLinksJob, runHttpsRedirectJob, runSslJob, runExposedFilesJob } from '../../../packages/core/daily.js';
+import { runBrokenLinksJob, runHttpsRedirectJob, runSslJob, runExposedFilesJob, runSeoSpamJob } from '../../../packages/core/daily.js';
 import { evaluateHeartbeats } from '../../../packages/core/heartbeats.js';
 import { runMonthlyReportJob } from '../../../packages/core/reports/monthly.js';
 import { runIntegrationsJob } from '../../../packages/core/integrations/index.js';
@@ -81,7 +81,7 @@ export async function runTick(env, tickTime, options = {}) {
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
   let used = requests;
   if (options.dailyJobs !== false) {
-    for (const job of [runHttpsRedirectJob, runSslJob, runCertWatchJob, runDnsJob, runExposedFilesJob, runBrokenLinksJob, runIntegrationsJob, runScoreJob, runMonthlyReportJob]) {
+    for (const job of [runHttpsRedirectJob, runSslJob, runCertWatchJob, runDnsJob, runExposedFilesJob, runSeoSpamJob, runBrokenLinksJob, runIntegrationsJob, runScoreJob, runMonthlyReportJob]) {
       const result = await job(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
       used += result.requests;
       alerts.push(...result.alerts);
