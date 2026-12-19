@@ -164,6 +164,14 @@ function renderSites() {
     if (site.last_error) details.push(meta_(t('site.error'), site.last_error, true));
     if (site.keyword_ok != null) details.push(meta_(t('site.keyword'), t(site.keyword_ok ? 'site.keywordOk' : 'site.keywordFail')));
     if (site.headers) details.push(meta_(t('site.headers'), `${site.headers.length}/6`, true));
+    if (site.cookies && site.cookies.length > 0) {
+      const weak = site.cookies.filter((c) => !c.secure || !c.httponly || !c.samesite).length;
+      details.push(meta_(t('site.cookies'), weak ? t('site.cookiesWeak', { weak, n: site.cookies.length }) : t('site.cookiesOk', { n: site.cookies.length })));
+    }
+    if (site.version_leaks && site.version_leaks.length > 0) {
+      details.push(meta_(t('site.versionLeaks'), site.version_leaks.map((l) => `${l.header}: ${l.value}`).join(', '), true));
+    }
+    if (site.https_redirect_ok != null) details.push(meta_(t('site.httpsRedirect'), t(site.https_redirect_ok ? 'site.yes' : 'site.no')));
 
     const titleId = `site-${site.id}-name`;
     list.append(

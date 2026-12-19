@@ -81,5 +81,12 @@
   "action.scripts": "Scriptler",
   "action.approve": "Onayla",
   "action.remove": "Kaldır",
-  "action.close": "Kapat"
+  "action.close": "Kapat",
+  "site.cookies": "Çerezler",
+  "site.cookiesOk": "{n} sorunsuz",
+  "site.cookiesWeak": "{n} çerezden {weak} zayıf",
+  "site.versionLeaks": "Sürüm sızıntısı",
+  "site.httpsRedirect": "HTTPS yönlendirmesi",
+  "site.yes": "Var",
+  "site.no": "Yok"
 }

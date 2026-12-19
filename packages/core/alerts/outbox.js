@@ -19,7 +19,7 @@ export const MAX_ATTEMPTS = 5;
 /**
  * @typedef {object} Alert
  * @property {string} dedupKey
- * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script'} type
+ * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect'} type
  * @property {number} siteId
  * @property {number | null} [incidentId]
  * @property {Omit<import('./messages.js').AlertPayload, 'site_name' | 'site_url'>} payload

@@ -139,7 +139,7 @@ describe('sites and channels API', () => {
     const created = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'Shop', url: 'https://shop.example', interval_min: 15 } });
     expect(created.status).toBe(201);
     const { site } = await created.json();
-    expect(site).toMatchObject({ name: 'Shop', url: 'https://shop.example/', interval_min: 15, status: 'UNKNOWN' });
+    expect(site).toMatchObject({ name: 'Shop', url: 'https://shop.example/', interval_min: 15, status: 'UNKNOWN', cookies: null, version_leaks: null, https_redirect_ok: null });
 
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites).toHaveLength(1);
 

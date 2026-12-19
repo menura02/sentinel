@@ -110,3 +110,15 @@ describe('0003_script_baseline.sql', () => {
     expect(() => db.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (?, 'b.example', 'maybe', 0, 0)").run(id)).toThrow(/CHECK/);
   });
 });
+
+describe('0004_cookies_versions_redirect.sql', () => {
+  it('adds the cookie, version and redirect columns', () => {
+    for (const f of ['0002_outbox.sql', '0003_script_baseline.sql', '0004_cookies_versions_redirect.sql']) {
+      db.exec(readFileSync(new URL(`../../migrations/${f}`, import.meta.url), 'utf8'));
+    }
+    const cols = db.prepare('PRAGMA table_info(site_state)').all().map((c) => c.name);
+    expect(cols).toEqual(expect.arrayContaining(['cookies', 'version_leaks', 'https_redirect_ok', 'https_checked_at']));
+    const id = addSite();
+    expect(() => db.prepare('INSERT INTO site_state (site_id, https_redirect_ok, updated_at) VALUES (?, 2, 0)').run(id)).toThrow(/CHECK/);
+  });
+});
