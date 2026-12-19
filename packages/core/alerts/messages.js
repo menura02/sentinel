@@ -26,8 +26,8 @@
  */
 
 const CAUSES = {
-  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası', connect_failed: 'bağlantı kurulamadı', blocked: 'Cloudflare bu adrese bağlanmaya izin vermiyor' },
-  en: { timeout: 'timeout', network: 'connection error', connect_failed: 'connection failed', blocked: 'Cloudflare does not allow connections to this address' },
+  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası', connect_failed: 'bağlantı kurulamadı', blocked: 'Cloudflare bu adrese bağlanmaya izin vermiyor', missing_secret: 'kimlik bilgisi sırrı tanımlı değil', invalid_json: 'yanıt geçerli JSON değil', assertion: 'yanıt doğrulaması başarısız' },
+  en: { timeout: 'timeout', network: 'connection error', connect_failed: 'connection failed', blocked: 'Cloudflare does not allow connections to this address', missing_secret: 'the credential secret is not set', invalid_json: 'the response is not valid JSON', assertion: 'a response assertion failed' },
 };
 
 const TEXT = {
@@ -245,6 +245,7 @@ export function renderAlert(type, payload, language) {
 function cause(lang, code) {
   if (!code) return '?';
   if (code.startsWith('http_')) return `HTTP ${code.slice(5)}`;
+  if (code.startsWith('assertion:')) return `${CAUSES[lang].assertion} (${code.slice(10)})`;
   return CAUSES[lang][code] ?? code;
 }
 

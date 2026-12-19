@@ -26,7 +26,8 @@ export const USER_AGENT = 'Mozilla/5.0 (compatible; Sentinel/0.1; +https://githu
 
 /**
  * @param {string} url
- * @param {{ readBody?: boolean, now?: () => number, timeoutMs?: number }} [options]
+ * @param {{ readBody?: boolean, now?: () => number, timeoutMs?: number, method?: string, headers?: Record<string, string>, body?: string }} [options]
+ *   method, headers, body: for API checks; the default is a plain GET
  * @returns {Promise<Page>}
  */
 export async function fetchPage(url, options = {}) {
@@ -37,9 +38,10 @@ export async function fetchPage(url, options = {}) {
   let fetchError = null;
   try {
     response = await fetch(url, {
-      method: 'GET',
+      method: options.method ?? 'GET',
       redirect: 'follow',
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,*/*;q=0.8' },
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,*/*;q=0.8', ...options.headers },
+      body: options.body,
       signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
     });
   } catch (err) {

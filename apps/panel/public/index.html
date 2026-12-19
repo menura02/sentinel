@@ -376,6 +376,55 @@
           <p id="site-error-keyword-hint" class="hint" data-i18n="form.errorKeywordHint"></p>
           <p id="site-error_keyword-error" class="field-error" hidden></p>
         </div>
+        <details id="site-api" class="api-options">
+          <summary data-i18n="api.summary">API kontrolü (isteğe bağlı)</summary>
+          <p class="hint" data-i18n="api.intro"></p>
+          <div class="field-row">
+            <div class="field">
+              <label for="site-method" data-i18n="api.method">Yöntem</label>
+              <select id="site-method" name="http_method" class="mono" aria-describedby="site-http_method-error">
+                <option>GET</option><option>HEAD</option><option>POST</option><option>PUT</option>
+                <option>PATCH</option><option>DELETE</option><option>OPTIONS</option>
+              </select>
+              <p id="site-http_method-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="site-expected-status" data-i18n="api.expectedStatus">Beklenen durum kodu</label>
+              <input id="site-expected-status" name="expected_status" class="mono" maxlength="100" autocomplete="off" spellcheck="false"
+                     placeholder="200-299" aria-describedby="site-expected-status-hint site-expected_status-error">
+              <p id="site-expected-status-hint" class="hint" data-i18n="api.expectedStatusHint"></p>
+              <p id="site-expected_status-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <div class="field">
+            <label for="site-headers" data-i18n="api.headers">İstek başlıkları</label>
+            <textarea id="site-headers" name="request_headers" class="mono" rows="3" maxlength="5000" spellcheck="false"
+                      placeholder="Accept: application/json" aria-describedby="site-headers-hint site-request_headers-error"></textarea>
+            <p id="site-headers-hint" class="hint" data-i18n="api.headersHint"></p>
+            <p id="site-request_headers-error" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="site-auth-secret" data-i18n="api.authSecret">Authorization sırrı</label>
+            <input id="site-auth-secret" name="auth_secret" class="mono" maxlength="64" autocomplete="off" spellcheck="false"
+                   autocapitalize="characters" placeholder="CHECK_API_TOKEN" aria-describedby="site-auth-secret-hint site-auth_secret-error">
+            <p id="site-auth-secret-hint" class="hint" data-i18n="api.authSecretHint"></p>
+            <p id="site-auth_secret-error" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="site-body" data-i18n="api.body">İstek gövdesi</label>
+            <textarea id="site-body" name="request_body" class="mono" rows="3" maxlength="10000" spellcheck="false"
+                      placeholder='{"ping": true}' aria-describedby="site-body-hint site-request_body-error"></textarea>
+            <p id="site-body-hint" class="hint" data-i18n="api.bodyHint"></p>
+            <p id="site-request_body-error" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="site-assertions" data-i18n="api.assertions">JSON doğrulamaları</label>
+            <textarea id="site-assertions" name="json_assertions" class="mono" rows="3" maxlength="5000" spellcheck="false"
+                      placeholder="status == ok" aria-describedby="site-assertions-hint site-json_assertions-error"></textarea>
+            <p id="site-assertions-hint" class="hint" data-i18n="api.assertionsHint"></p>
+            <p id="site-json_assertions-error" class="field-error" hidden></p>
+          </div>
+        </details>
         <fieldset class="field checks" aria-describedby="site-channels-hint">
           <legend data-i18n="form.channels">Bildirim kanalları</legend>
           <p id="site-channels-hint" class="hint" data-i18n="form.channelsHint"></p>

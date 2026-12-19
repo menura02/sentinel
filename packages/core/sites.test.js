@@ -89,3 +89,45 @@ describe('site queries', () => {
     expect((await listSites(db)).map((s) => s.name)).toEqual(['Alpha', 'beta']);
   });
 });
+
+describe('API check fields', () => {
+  const base = { name: 'API', url: 'https://api.example/health' };
+  it('stores headers and assertions as JSON and normalizes the rest', () => {
+    const result = validateSiteInput({
+      ...base,
+      http_method: 'post',
+      request_headers: 'Accept: application/json',
+      request_body: '{"ping":true}',
+      auth_secret: 'CHECK_API',
+      expected_status: '2XX',
+      json_assertions: 'status == ok',
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        http_method: 'POST',
+        request_headers: '{"Accept":"application/json"}',
+        request_body: '{"ping":true}',
+        auth_secret: 'CHECK_API',
+        expected_status: '2xx',
+        json_assertions: '[{"path":"status","op":"==","value":"ok"}]',
+      }),
+    });
+  });
+
+  it('reports each invalid field', () => {
+    const result = validateSiteInput({
+      ...base,
+      http_method: 'TRACE',
+      request_headers: 'Authorization: Bearer x',
+      auth_secret: 'ALERT_X',
+      expected_status: '700',
+      json_assertions: 'nope',
+    });
+    expect(result).toEqual({
+      ok: false,
+      errors: { http_method: 'invalid', request_headers: 'forbidden_header', auth_secret: 'invalid_check_secret', expected_status: 'invalid_status', json_assertions: 'invalid_assertions' },
+    });
+    expect(validateSiteInput({ ...base, http_method: 'GET', request_body: 'x' })).toEqual({ ok: false, errors: { request_body: 'body_not_allowed' } });
+  });
+});
