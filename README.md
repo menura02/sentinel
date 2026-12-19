@@ -141,6 +141,13 @@ False alarms teach people to ignore alerts, so Sentinel uses three layers:
 2. **Failure confirmation:** an incident opens only after 2 consecutive failed checks.
 3. **Recovery confirmation:** an incident closes only after 2 consecutive successful checks, so a site that flaps up and down does not produce a stream of "down / recovered" messages.
 
+### Watching the worker
+
+A monitor that stops is worse than none, because silence looks like good news. Sentinel watches itself in two ways:
+
+- **Dashboard warning:** every tick records its time. If the last tick is more than 5 minutes old, the dashboard shows a red banner; if a background job failed in the last 24 hours, it shows a yellow one with the error. A failing job never stops the checks or their alerts: its error is logged and the job is retried on the next tick.
+- **Outside dead man's switch** *(optional)*: set the worker secret `WATCHDOG_URL` to the ping URL of an outside check, for example a free [healthchecks.io](https://healthchecks.io) check with a 1-minute period. Sentinel requests the URL at the end of every tick, and `<url>/fail` after a tick in which a job failed. If the pings stop, that service alerts you, even when Cloudflare, the worker or your alert channels are down. The ping uses one of the subrequests kept in reserve.
+
 **Known limitation, multi-location checks:** the most effective defence against false alarms is to confirm an outage from several regions. Cloudflare's free plan does not let us choose where a cron invocation runs, so Sentinel checks from a single location. For short intervals, the retry and confirmation layers absorb most network blips.
 
 ### Script change detection
@@ -366,7 +373,7 @@ You need a free Cloudflare account, Node.js 22 or later, a Telegram bot (create 
 2. In Cloudflare, create an API token with **Workers Scripts: Edit**, **D1: Edit** and **Cloudflare Pages: Edit**, and note your account ID.
 3. In your fork, open **Settings → Secrets and variables → Actions** and add:
    - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
-   - `SENTINEL_WORKER_SECRETS` (optional), a JSON object such as `{"TELEGRAM_BOT_TOKEN":"…","ALERT_EMAIL_FROM":"alerts@example.com","ALERT_TELEGRAM_OPS":"<chat id>"}`
+   - `SENTINEL_WORKER_SECRETS` (optional), a JSON object such as `{"TELEGRAM_BOT_TOKEN":"…","ALERT_EMAIL_FROM":"alerts@example.com","ALERT_TELEGRAM_OPS":"<chat id>","WATCHDOG_URL":"https://hc-ping.com/<uuid>"}`
    - `SENTINEL_PANEL_SECRETS` (optional, after step 5), `{"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"<audience tag>","STATUS_ACCESS_AUD":"<status page audience tag>"}`
 4. Open **Actions → Deploy → Run workflow**. It runs the tests, creates the D1 database, applies the migrations, deploys the cron worker and the dashboard, and uploads the secrets. Running it again is safe. To deploy on every push to `main`, add the repository variable `SENTINEL_AUTO_DEPLOY` = `true`.
 
@@ -441,7 +448,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **v0.5: reliability and reach**
 - [x] Daily jobs isolated from the checks: a failing job never loses a down alert
-- [ ] Worker watchdog: a dashboard warning when ticks stop, plus an optional external ping
+- [x] Worker watchdog: a dashboard warning when ticks stop, plus an optional external ping
 - [ ] Webhook, Slack and Discord channels
 - [ ] TCP port monitors
 - [ ] API checks: method, headers, body, expected status and JSON assertions

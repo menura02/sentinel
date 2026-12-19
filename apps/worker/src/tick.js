@@ -26,6 +26,7 @@ import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { healthStatus } from '../../../packages/core/status.js';
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
+import { pingWatchdog, recordTick } from '../../../packages/core/watchdog.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
 
 /** Outbound fetches one invocation may make on the free plan. */
@@ -125,6 +126,13 @@ export async function runTick(env, tickTime, options = {}) {
     errors.push(`prune: ${errorMessage(err)}`);
   }
   for (const e of errors) console.error(`tick ${tickTime}: ${e}`);
+  try {
+    await recordTick(env.DB, now(), errors);
+  } catch (err) {
+    console.error(`tick ${tickTime}: record: ${errorMessage(err)}`);
+  }
+  // The outside ping uses one of the reserved subrequests.
+  await pingWatchdog(env, errors.length > 0);
   return { checked: results.length, pruned, results, reminders, notifications, errors };
 }
 

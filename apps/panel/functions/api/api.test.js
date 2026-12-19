@@ -19,6 +19,7 @@ import * as integrationsRoute from './integrations/index.js';
 import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
 import * as heartbeatRoute from './heartbeats/[id]/index.js';
+import * as workerRoute from './worker.js';
 import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
@@ -341,5 +342,19 @@ describe('sites and channels API', () => {
     expect((await (await call(channelsRoute.onRequestGet)).json()).channels[0].is_default).toBe(false);
 
     expect((await call(channelRoute.onRequestDelete, { method: 'DELETE', params: { id: '1' } })).status).toBe(200);
+  });
+});
+
+describe('GET /api/worker', () => {
+  it('needs an Access token and returns the worker health', async () => {
+    const db = createTestD1();
+    db.raw.prepare("INSERT INTO settings (key, value) VALUES ('worker_last_tick_at', ?)").run(String(Date.now() - 60_000));
+    const ctx = context();
+    ctx.env.DB = db;
+    const response = await workerRoute.onRequestGet(ctx);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ stale: false, last_error: null });
+    const denied = await workerRoute.onRequestGet({ ...context({ auth: false }), env: { ...ctx.env } });
+    expect(denied.status).toBe(401);
   });
 });

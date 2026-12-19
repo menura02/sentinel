@@ -23,6 +23,8 @@ let heartbeats = [];
 let integrations = [];
 /** @type {any[]} */
 let customers = [];
+/** @type {{ last_tick_at: number | null, stale: boolean, last_error: { at: number, message: string } | null } | null} */
+let worker = null;
 /** What customers may see; a site's name and status are always shown. Defaults match the server's. */
 const SHARE_KEYS = ['uptime', 'response', 'incidents', 'ssl', 'domain', 'grade', 'findings', 'report'];
 const SHARE_DEFAULTS = { uptime: true, response: true, incidents: true, ssl: true, domain: true, grade: false, findings: false, report: false };
@@ -113,7 +115,9 @@ async function api(path, options = {}) {
 }
 
 async function load() {
-  const [s, c, b, i, u] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers')]);
+  const [s, c, b, i, u, w] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker')]);
+  // The worker banner is a hint: a failed request only hides it.
+  worker = w.ok ? w.data : null;
   if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok) {
     $('sites-message').textContent = t('sites.loadError');
     $('sites-message').hidden = false;
@@ -153,6 +157,7 @@ function h(tag, props = {}, children = []) {
 
 function render() {
   if (!strings['app.title']) return;
+  renderWorker();
   renderSites();
   renderHeartbeats();
   renderIntegrations();
@@ -161,7 +166,21 @@ function render() {
   if (detail) renderDetail();
 }
 
-/** @param {number | null} ts */
+/** Warns when the cron worker has stopped or a background job failed. */
+function renderWorker() {
+  const banner = $('worker-banner');
+  const messages = [];
+  if (worker?.stale) {
+    messages.push(worker.last_tick_at === null
+      ? t('worker.never')
+      : t('worker.stale', { minutes: Math.max(1, Math.round((Date.now() - worker.last_tick_at) / 60_000)) }));
+  }
+  if (worker?.last_error) messages.push(t('worker.error', { time: formatTime(worker.last_error.at), message: worker.last_error.message }));
+  banner.replaceChildren(...messages.map((m) => h('p', { text: m })));
+  banner.hidden = messages.length === 0;
+  banner.classList.toggle('banner-danger', Boolean(worker?.stale));
+}
+
 /** @param {number} ms */
 function formatDate(ms) {
   return new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(ms));

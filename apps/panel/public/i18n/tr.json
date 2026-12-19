@@ -325,5 +325,8 @@
   "statusPage.reportMonth": "{month}",
   "statusPage.downtime": "Toplam kesinti",
   "statusPage.outages": "Kesinti sayısı",
-  "statusPage.avgResponse": "Ortalama yanıt süresi"
+  "statusPage.avgResponse": "Ortalama yanıt süresi",
+  "worker.stale": "İzleme worker'ı {minutes} dakikadır çalışmadı. Tekrar çalışana kadar kontroller ve uyarılar durdu. Cloudflare'de worker'ın kayıtlarına bak.",
+  "worker.never": "İzleme worker'ı henüz hiç çalışmadı. Kurulumdan sonra bir dakika içinde başlar; bu uyarı kalırsa Cloudflare'de worker'ın cron tetikleyicisini kontrol et.",
+  "worker.error": "Bir arka plan görevi {time} zamanında hata verdi. Kontroller ve uyarılar çalışmaya devam ediyor; görev bir sonraki tick'te yeniden denenir. Hata: {message}"
 }
