@@ -11,6 +11,7 @@ import * as domainExpiry from './domain-expiry.js';
 import * as emailDns from './email-dns.js';
 import * as gsc from './gsc.js';
 import * as hibp from './hibp.js';
+import * as safeBrowsing from './safe-browsing.js';
 import { normalizeDomain } from './doh.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -22,11 +23,12 @@ export const MODULES = {
   brevo,
   gsc,
   hibp,
+  safe_browsing: safeBrowsing,
 };
 
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** Credential secrets must carry the integration's prefix, so a config can never point at another secret. */
-const SECRET_PREFIX = { brevo: 'BREVO_', gsc: 'GSC_', hibp: 'HIBP_' };
+const SECRET_PREFIX = { brevo: 'BREVO_', gsc: 'GSC_', hibp: 'HIBP_', safe_browsing: 'GOOGLE_' };
 
 /**
  * @param {Record<string, unknown>} body
@@ -67,6 +69,11 @@ export function validateIntegrationInput(body) {
       if (!Number.isInteger(n) || n < 0 || n > 10_000_000) errors.min_credits = 'invalid';
       else config.min_credits = n;
     }
+  }
+  if (type === 'safe_browsing') {
+    const api = raw.api === undefined || raw.api === '' ? 'safebrowsing' : raw.api;
+    if (api !== 'safebrowsing' && api !== 'webrisk') errors.api = 'invalid';
+    else config.api = api;
   }
   if (type === 'gsc') {
     const property = typeof raw.property === 'string' ? raw.property.trim() : '';
@@ -193,7 +200,7 @@ export async function runIntegrationsJob(env, now, budget) {
   const integration = toApi(row);
   let result;
   try {
-    result = await module.check(integration.config, env, { now, previous: integration.metrics });
+    result = await module.check(integration.config, env, { now, previous: integration.metrics, site_id: row.site_id ?? null });
   } catch {
     result = { status: 'error', metrics: { error: 'integration_failed' }, alerts: [], requests: module.REQUESTS };
   }
@@ -213,7 +220,7 @@ export async function runIntegrationsJob(env, now, budget) {
       dedupKey: `integration:${row.id}:${a.key}:${now}`,
       type: /** @type {const} */ ('integration'),
       siteId: row.site_id ?? null,
-      payload: { integration: row.type, label: integration.config.domain ?? integration.config.property ?? (row.type === 'brevo' ? 'Brevo' : ''), code: a.code, params: a.params ?? {} },
+      payload: { integration: row.type, label: integration.config.domain ?? integration.config.property ?? ({ brevo: 'Brevo', safe_browsing: 'Google' }[row.type] ?? ''), code: a.code, params: a.params ?? {} },
     })),
   };
 }

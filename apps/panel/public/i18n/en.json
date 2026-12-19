@@ -270,5 +270,13 @@
   "lookalike.tag": "Lookalike",
   "export.label": "Download CSV:",
   "export.uptime": "Hourly uptime and response time (30 days)",
-  "export.incidents": "Incidents (30 days)"
+  "export.incidents": "Incidents (30 days)",
+  "int.type.safe_browsing": "Google Safe Browsing / Web Risk",
+  "int.api": "Google API",
+  "int.api.safebrowsing": "Safe Browsing (non-commercial use)",
+  "int.api.webrisk": "Web Risk (commercial use)",
+  "int.apiHint": "Safe Browsing is free for non-commercial use only. If you monitor client sites for a fee, use Web Risk. Web Risk checks up to 10 sites a day per integration.",
+  "int.secretHintGoogle": "Add the Google API key to the worker as a secret: npx wrangler secret put GOOGLE_SAFE_BROWSING_KEY. The name must start with GOOGLE_. Leave the site empty to check every active site.",
+  "int.unsafeSites": "Flagged as unsafe: {names}",
+  "int.safeChecked": "{n} sites checked, none flagged"
 }
