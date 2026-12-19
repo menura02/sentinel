@@ -9,6 +9,7 @@
  * backoff; an item leaves the outbox once every channel has an event for it.
  */
 import { renderAlert } from './messages.js';
+import { windowOpenSql } from '../maintenance.js';
 import { sendToChannel, usesExternalRequest } from '../notify/index.js';
 
 /** Items handled per tick. */
@@ -54,7 +55,8 @@ export async function drainOutbox(env, now, budget) {
   const db = env.DB;
   const { results: items } = await db
     .prepare(
-      `SELECT o.*, s.name AS site_name, s.url AS site_url, s.maintenance AS site_maintenance
+      `SELECT o.*, s.name AS site_name, s.url AS site_url,
+              CASE WHEN s.id IS NULL THEN 0 WHEN s.maintenance = 1 OR ${windowOpenSql('s', '?1')} THEN 1 ELSE 0 END AS site_maintenance
          FROM outbox o LEFT JOIN sites s ON s.id = o.site_id
         WHERE o.next_attempt_at <= ?1
         ORDER BY o.id LIMIT ?2`,
@@ -102,7 +104,7 @@ export async function drainOutbox(env, now, budget) {
     const event = (channelId, key, status, detail) =>
       insertEvent.bind(now, item.site_id, item.incident_id, channelId, item.type, key, status, detail ? JSON.stringify(detail) : null);
 
-    // Maintenance mode: the site is still checked, but its alerts are not sent.
+    // Maintenance mode or an open maintenance window: the site is still checked, but its alerts are not sent.
     // The check happens at send time, so alerts queued before maintenance started are held back too.
     if (item.site_maintenance === 1 && !EMAIL_ONLY.has(item.type)) {
       writes.push(event(null, `${item.dedup_key}:maintenance`, 'suppressed', { reason: 'maintenance' }), deleteItem.bind(item.id));

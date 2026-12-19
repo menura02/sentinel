@@ -5,6 +5,7 @@ import { compareVersions } from './security/cms.js';
 import { CHECK_INTERVALS } from './db.js';
 import { AUTH_SECRET, BODY_METHODS, formatAssertionLines, formatHeaderLines, HTTP_METHODS, MAX_BODY, parseAssertionLines, parseHeaderLines, parseStatusSpec } from './checks/api.js';
 import { displayStatus } from './status.js';
+import { windowOpenSql } from './maintenance.js';
 
 const MAX_NAME = 200;
 const MAX_URL = 2048;
@@ -152,8 +153,9 @@ export function normalizeUrl(input) {
 /**
  * Lists all sites with their latest state, for the dashboard.
  * @param {D1Database} db
+ * @param {number} [now]  epoch ms, for scheduled maintenance windows
  */
-export async function listSites(db) {
+export async function listSites(db, now = Date.now()) {
   const { results } = await db
     .prepare(
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
@@ -176,11 +178,13 @@ export async function listSites(db) {
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
               (SELECT json_group_array(l.domain) FROM lookalikes l
-                WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes
+                WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes,
+              ${windowOpenSql('s', '?NOW')} AS window_open
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
-        ORDER BY s.name COLLATE NOCASE, s.id`,
+        ORDER BY s.name COLLATE NOCASE, s.id`.replaceAll('?NOW', '?1'),
     )
+    .bind(now)
     .all();
   return results.map(toApiSite);
 }
@@ -188,8 +192,9 @@ export async function listSites(db) {
 /**
  * @param {D1Database} db
  * @param {number} id
+ * @param {number} [now]  epoch ms, for scheduled maintenance windows
  */
-export async function getSite(db, id) {
+export async function getSite(db, id, now = Date.now()) {
   const row = await db
     .prepare(
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
@@ -212,12 +217,13 @@ export async function getSite(db, id) {
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
               (SELECT json_group_array(l.domain) FROM lookalikes l
-                WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes
+                WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes,
+              ${windowOpenSql('s', '?NOW')} AS window_open
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
-        WHERE s.id = ?1`,
+        WHERE s.id = ?1`.replaceAll('?NOW', '?2'),
     )
-    .bind(id)
+    .bind(id, now)
     .first();
   return row ? toApiSite(row) : null;
 }
@@ -345,8 +351,9 @@ function toApiSite(row) {
     expected_status: row.expected_status ?? null,
     json_assertions: formatAssertionLines(parse(row.json_assertions)),
     maintenance: row.maintenance === 1,
+    maintenance_window: row.window_open === 1,
     active: row.active === 1,
-    status: displayStatus(row, row.health),
+    status: displayStatus({ active: row.active, maintenance: row.maintenance === 1 || row.window_open === 1 }, row.health),
     last_check_at: row.last_check_at ?? null,
     last_status_code: row.last_status_code ?? null,
     last_response_ms: row.last_response_ms ?? null,

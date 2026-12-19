@@ -24,6 +24,8 @@ let integrations = [];
 /** @type {any[]} */
 let customers = [];
 let ports = [];
+/** @type {any[]} */
+let windows = [];
 /** @type {{ last_tick_at: number | null, stale: boolean, last_error: { at: number, message: string } | null } | null} */
 let worker = null;
 /** What customers may see; a site's name and status are always shown. Defaults match the server's. */
@@ -116,10 +118,12 @@ async function api(path, options = {}) {
 }
 
 async function load() {
-  const [s, c, b, i, u, w, p] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker'), api('/ports')]);
+  const [s, c, b, i, u, w, p, m] = await Promise.all([
+    api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker'), api('/ports'), api('/maintenance-windows'),
+  ]);
   // The worker banner is a hint: a failed request only hides it.
   worker = w.ok ? w.data : null;
-  if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok || !p.ok) {
+  if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok || !p.ok || !m.ok) {
     $('sites-message').textContent = t('sites.loadError');
     $('sites-message').hidden = false;
     return;
@@ -130,6 +134,7 @@ async function load() {
   integrations = i.data.integrations;
   customers = u.data.customers;
   ports = p.data.ports;
+  windows = m.data.windows;
   render();
 }
 
@@ -163,6 +168,7 @@ function render() {
   renderSites();
   renderHeartbeats();
   renderPorts();
+  renderWindows();
   renderIntegrations();
   renderChannels();
   renderCustomers();
@@ -243,6 +249,7 @@ function renderSites() {
           h('h3', { class: 'site-name', id: titleId }, [h('a', { href: `#/site/${site.id}`, text: site.name })]),
           h('span', { class: `badge badge-${site.status}`, text: t(`status.${site.status}`) }),
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
+          site.maintenance_window && !site.maintenance && h('span', { class: 'badge badge-MAINTENANCE', text: t('mw.siteBadge') }),
           site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
           site.dns_pending > 0 && h('span', { class: 'badge badge-review', text: t('dns.review', { n: site.dns_pending }) }),
           site.certs_pending > 0 && h('span', { class: 'badge badge-review', text: t('certs.review', { n: site.certs_pending }) }),
@@ -355,6 +362,83 @@ function renderPorts() {
       ]),
     );
   }
+}
+
+function renderWindows() {
+  const select = /** @type {HTMLSelectElement} */ ($('mw-site'));
+  const chosen = select.value;
+  select.replaceChildren(
+    h('option', { value: '', text: t('mw.allSites') }),
+    ...sites.map((site) => h('option', { value: site.id, text: site.name })),
+  );
+  if ([...select.options].some((o) => o.value === chosen)) select.value = chosen;
+
+  const list = $('mw-list');
+  list.replaceChildren();
+  const message = $('mw-message');
+  message.hidden = windows.length > 0;
+  message.textContent = t('mw.empty');
+  const range = (start, end) => {
+    const format = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
+    return `${format.format(new Date(start))} – ${format.format(new Date(end))}`;
+  };
+  for (const w of windows) {
+    const state = w.ended ? 'ended' : w.open ? 'open' : 'planned';
+    list.append(
+      h('li', { class: 'channel' }, [
+        h('div', { class: 'channel-info' }, [
+          h('strong', { text: w.site_name ?? t('mw.allSites') }),
+          h('span', { class: `badge ${state === 'open' ? 'badge-MAINTENANCE' : ''}`, text: t(`mw.state.${state}`) }),
+          h('span', { class: 'mono', text: w.ended ? range(w.starts_at, w.ends_at) : range(w.next_start, w.next_end) }),
+          h('span', { class: 'muted', text: t(`mw.repeat.${w.repeat}`) }),
+          w.note && h('span', { class: 'hint', text: w.note }),
+        ]),
+        h('div', { class: 'site-actions' }, [
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteWindow(w) }),
+        ]),
+      ]),
+    );
+  }
+}
+
+/** @param {FormDataEntryValue | null} value  a datetime-local value, read in the browser's time zone */
+function localTime(value) {
+  const ms = value ? new Date(String(value)).getTime() : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+async function submitWindow(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const body = {
+    site_id: data.get('site_id') ? Number(data.get('site_id')) : null,
+    starts_at: localTime(data.get('starts_at')),
+    ends_at: localTime(data.get('ends_at')),
+    repeat: String(data.get('repeat') ?? 'none'),
+    note: String(data.get('note') ?? '').trim() || null,
+  };
+  const result = await api('/maintenance-windows', { method: 'POST', body });
+  if (result.status === 422) {
+    showFieldErrors('mw', result.data.fields ?? {});
+    return;
+  }
+  showFieldErrors('mw', {});
+  if (!result.ok) {
+    toast(t('error.generic'));
+    return;
+  }
+  form.reset();
+  toast(t('toast.saved'));
+  await load();
+}
+
+/** @param {{ id: number, site_name: string | null }} w */
+async function confirmDeleteWindow(w) {
+  if (!(await confirmAction(t('deleteWindow.title', { name: w.site_name ?? t('mw.allSites') }), t('deleteWindow.body')))) return;
+  const result = await api(`/maintenance-windows/${w.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
 }
 
 async function submitPort(event) {
@@ -1364,6 +1448,7 @@ $('customer-sites-form').addEventListener('submit', submitCustomerSites);
 $('customer-sites-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('customer-sites-dialog')).close());
 $('hb-form').addEventListener('submit', submitHeartbeat);
 $('port-form').addEventListener('submit', submitPort);
+$('mw-form').addEventListener('submit', submitWindow);
 $('int-form').addEventListener('submit', submitIntegration);
 $('spam-form').addEventListener('submit', submitSpamKeywords);
 $('second-form').addEventListener('submit', submitSecondLocation);

@@ -43,6 +43,7 @@ See [Security monitoring](#security-monitoring) for how each check works.
 - **Reminders:** "still down after 30 minutes" follow-ups, so a missed alert at night is caught by the next one
 - **Per-site channels:** send a client's alerts straight to that client's Telegram group or email address
 - **Maintenance mode:** silences alerts for a site while you work on it
+- **Scheduled maintenance:** one-off, daily or weekly windows that silence alerts on their own, for one site or all of them
 - **Test button:** send a test notification to each channel
 
 ### Reporting and integrations
@@ -136,6 +137,12 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 | **Score dropped** | a site's security grade falls by one letter or more |
 
 Sites in maintenance mode are still checked, but no alerts are sent for them.
+
+### Scheduled maintenance
+
+A maintenance window silences a site's alerts between two times, without anyone having to switch maintenance mode on and off. A window covers one site or every site, and runs once (up to 30 days) or repeats every day or every week. While it is open the site is still checked and incidents are recorded; its alerts are held back when they are sent, exactly as in maintenance mode, and the site shows as `MAINTENANCE` in the dashboard and on the customer status page. Port monitor and heartbeat alerts are not affected.
+
+Times are entered in the browser's time zone. A repeating window advances by a fixed 24 hours or 7 days in UTC, so in a time zone with daylight saving time its local start shifts by an hour twice a year. One-off windows are deleted 30 days after they end.
 
 ### Alert reliability
 
@@ -238,6 +245,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `scores` | Daily security grade per site, for trends and reports |
 | `incidents` | Opened and closed incidents with duration, used for timelines and reports |
 | `heartbeats` | Name, hashed token, interval, grace period, last ping |
+| `maintenance_windows` | Scheduled maintenance: site (or every site), start, end, repeat period, note |
 | `port_monitors` | Host, port, TLS flag, interval and the latest result of each TCP port monitor |
 | `channels` | Alert channels (Telegram, email, Slack, Discord, webhook) by the name of the secret that holds the chat id, address or URL |
 | `customers` | Status page customers: name, SHA-256 hash and masked form of their email |
@@ -501,6 +509,11 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] API checks: method, headers, body, expected status and JSON assertions
 - [x] Second-location confirmation before a down alert
 
+**v0.6: quieter alerts and blocklists**
+- [x] Scheduled maintenance windows: one-off, daily or weekly, for one site or all
+- [ ] DNS blocklist (DNSBL) monitoring for a site's IP addresses and domain
+- [ ] Tests for the certificate, DNS change and `security.txt` checks
+
 ## License
 
 Sentinel is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). If you run a modified version as a network service, you must make your source code available to its users. See [LICENSE](LICENSE).
@@ -532,7 +545,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 > **Sorumlu kullanım:** Bu kontrolleri yalnızca sahibi olduğun ya da yazılı izin aldığın sitelerde çalıştır. Başkalarının sitelerinde açık dosya ve alt alan adı taraması yasa dışı olabilir.
 
-**Uyarılar:** Telegram, e-posta, Slack, Discord ve webhook; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; test bildirimi butonu.
+**Uyarılar:** Telegram, e-posta, Slack, Discord ve webhook; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; bir kez, her gün ya da her hafta tekrarlanan planlı bakım pencereleri; test bildirimi butonu.
 
 **Raporlama ve entegrasyonlar:** Site detay sayfası (24 saatlik yanıt grafiği, 30 günlük çalışma çubukları, olay zaman çizelgesi), aylık müşteri raporu, müşteri durum sayfası, Google Search Console, Brevo, e-posta DNS kayıtları ve alan adı bitiş tarihi.
 

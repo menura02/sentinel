@@ -23,6 +23,8 @@ import * as workerRoute from './worker.js';
 import * as secondRoute from './settings/second-location.js';
 import * as portsRoute from './ports/index.js';
 import * as portRoute from './ports/[id]/index.js';
+import * as windowsRoute from './maintenance-windows/index.js';
+import * as windowRoute from './maintenance-windows/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
@@ -388,6 +390,42 @@ describe('port monitors API', () => {
     expect((await portRoute.onRequestDelete(ctx('DELETE', undefined, port.id))).status).toBe(200);
     expect((await portRoute.onRequestDelete(ctx('DELETE', undefined, port.id))).status).toBe(404);
     const denied = await portsRoute.onRequestGet({ ...context({ auth: false }), env: { ...context().env, DB: db } });
+    expect(denied.status).toBe(401);
+  });
+});
+
+describe('maintenance windows API', () => {
+  it('creates, lists and deletes a window behind Access', async () => {
+    const db = createTestD1();
+    const site = Number(db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('Shop', 'https://shop.example', 0, 0)").run().lastInsertRowid);
+    const ctx = (method, body, id) => {
+      const c = context({ id: String(id ?? 1) });
+      c.env.DB = db;
+      c.request = new Request('https://panel.example/api/maintenance-windows', {
+        method,
+        headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return c;
+    };
+    const now = Date.now();
+    const hour = 60 * 60 * 1000;
+    const bad = await windowsRoute.onRequestPost(ctx('POST', { site_id: site, starts_at: now + hour, ends_at: now, repeat: 'hourly' }));
+    expect(bad.status).toBe(422);
+    expect((await bad.json()).fields).toEqual({ ends_at: 'before_start', repeat: 'invalid' });
+    const missing = await windowsRoute.onRequestPost(ctx('POST', { site_id: 999, starts_at: now, ends_at: now + hour }));
+    expect((await missing.json()).fields).toEqual({ site_id: 'not_found' });
+
+    const created = await windowsRoute.onRequestPost(ctx('POST', { site_id: site, starts_at: now - hour, ends_at: now + hour, repeat: 'weekly', note: 'Updates' }));
+    expect(created.status).toBe(201);
+    const { window } = await created.json();
+    expect(window).toMatchObject({ site_id: site, site_name: 'Shop', repeat: 'weekly', note: 'Updates', open: true });
+    expect((await (await windowsRoute.onRequestGet(ctx('GET'))).json()).windows).toHaveLength(1);
+    expect((await sitesRoute.onRequestGet(ctx('GET'))).status).toBe(200);
+    expect((await (await sitesRoute.onRequestGet(ctx('GET'))).json()).sites[0]).toMatchObject({ maintenance_window: true, status: 'MAINTENANCE' });
+    expect((await windowRoute.onRequestDelete(ctx('DELETE', undefined, window.id))).status).toBe(200);
+    expect((await windowRoute.onRequestDelete(ctx('DELETE', undefined, window.id))).status).toBe(404);
+    const denied = await windowsRoute.onRequestGet({ ...context({ auth: false }), env: { ...context().env, DB: db } });
     expect(denied.status).toBe(401);
   });
 });

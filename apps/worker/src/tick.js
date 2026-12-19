@@ -31,6 +31,7 @@ import { isEligible, MAX_PER_TICK as MAX_SECOND_OPINIONS, REQUESTS_PER_CONFIRMAT
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
 import { pingWatchdog, recordTick } from '../../../packages/core/watchdog.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
+import { pruneWindows } from '../../../packages/core/maintenance.js';
 
 /** Outbound fetches one invocation may make on the free plan. */
 export const SUBREQUEST_LIMIT = 50;
@@ -405,11 +406,13 @@ function parseJsonList(json) {
 }
 
 /**
- * Removes old check rows once an hour, on the tick at minute 0.
+ * Removes old check rows and long-ended one-off maintenance windows once an hour, on the tick at minute 0.
  * @param {{ DB: D1Database }} env
  * @param {number} tickTime
  * @param {() => number} now
  */
 async function maybePrune(env, tickTime, now) {
-  return new Date(tickTime).getUTCMinutes() === 0 ? pruneChecks(env.DB, now()) : 0;
+  if (new Date(tickTime).getUTCMinutes() !== 0) return 0;
+  const [checks] = await Promise.all([pruneChecks(env.DB, now()), pruneWindows(env.DB, now())]);
+  return checks;
 }

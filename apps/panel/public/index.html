@@ -169,6 +169,51 @@
         </form>
       </section>
 
+      <section aria-labelledby="mw-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="mw-heading" data-i18n="mw.heading">Planlı bakım</h2>
+        </div>
+        <p class="hint" data-i18n="mw.intro"></p>
+        <p id="mw-message" class="muted" hidden></p>
+        <ul id="mw-list" class="channel-list"></ul>
+
+        <form id="mw-form" class="channel-form" novalidate>
+          <h3 data-i18n="mw.add">Bakım penceresi ekle</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="mw-site" data-i18n="mw.site">Site</label>
+              <select id="mw-site" name="site_id" aria-describedby="mw-site_id-error"></select>
+              <p id="mw-site_id-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="mw-start" data-i18n="mw.start">Başlangıç</label>
+              <input id="mw-start" name="starts_at" class="mono" type="datetime-local" required aria-describedby="mw-starts_at-error">
+              <p id="mw-starts_at-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="mw-end" data-i18n="mw.end">Bitiş</label>
+              <input id="mw-end" name="ends_at" class="mono" type="datetime-local" required aria-describedby="mw-ends_at-error">
+              <p id="mw-ends_at-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="mw-repeat" data-i18n="mw.repeat">Tekrar</label>
+              <select id="mw-repeat" name="repeat" aria-describedby="mw-repeat-error">
+                <option value="none" data-i18n="mw.repeat.none">Bir kez</option>
+                <option value="daily" data-i18n="mw.repeat.daily">Her gün</option>
+                <option value="weekly" data-i18n="mw.repeat.weekly">Her hafta</option>
+              </select>
+              <p id="mw-repeat-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <div class="field">
+            <label for="mw-note" data-i18n="mw.note">Not (isteğe bağlı)</label>
+            <input id="mw-note" name="note" maxlength="200" autocomplete="off" aria-describedby="mw-note-error">
+            <p id="mw-note-error" class="field-error" hidden></p>
+          </div>
+          <button type="submit" class="button button-primary" data-i18n="mw.add">Bakım penceresi ekle</button>
+        </form>
+      </section>
+
       <section aria-labelledby="int-heading" class="panel">
         <div class="panel-head">
           <h2 id="int-heading" data-i18n="int.heading">Entegrasyonlar</h2>

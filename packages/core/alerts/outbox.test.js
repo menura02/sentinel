@@ -149,6 +149,31 @@ describe('drainOutbox', () => {
     expect(outbox()).toEqual([]);
   });
 
+  it('holds back alerts while a scheduled maintenance window is open, and sends them once it has closed', async () => {
+    addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const hour = 60 * 60 * 1000;
+    // Every day from t0 - 1 h to t0 + 1 h, starting a week earlier.
+    db.raw
+      .prepare('INSERT INTO maintenance_windows (site_id, starts_at, ends_at, repeat_ms, created_at) VALUES (?, ?, ?, ?, 0)')
+      .run(siteId, t0 - 7 * 24 * hour - hour, t0 - 7 * 24 * hour + hour, 24 * hour);
+    await enqueueAlerts(db, [alert('down:1'), alert('down:2')], t0);
+    db.raw.prepare("UPDATE outbox SET next_attempt_at = ? WHERE dedup_key = 'down:2'").run(t0 + 2 * hour);
+
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await drainOutbox(env, t0 + 2 * hour, 10)).toMatchObject({ sent: 1, suppressed: 0 });
+  });
+
+  it('applies a window without a site to every site, but not to alerts without a site', async () => {
+    addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    db.raw.prepare('INSERT INTO maintenance_windows (site_id, starts_at, ends_at, created_at) VALUES (NULL, ?, ?, 0)').run(t0 - 1, t0 + 1);
+    await enqueueAlerts(db, [alert('down:1'), { dedupKey: 'port_down:1', type: 'port_down', siteId: null, payload: { label: 'Mail', host: 'mail.example', port: 993, cause: 'timeout' } }], t0);
+    expect(await drainOutbox(env, t0, 10)).toMatchObject({ sent: 1, suppressed: 1 });
+  });
+
   it(`handles at most ${BATCH_SIZE} items per call`, async () => {
     addChannel('email', 'ALERT_EMAIL_OPS');
     await enqueueAlerts(db, Array.from({ length: BATCH_SIZE + 3 }, (_, i) => alert(`down:${i}`)), t0);
