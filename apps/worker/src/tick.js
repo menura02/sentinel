@@ -4,6 +4,7 @@
  */
 import { confirm } from '../../../packages/core/alerts/confirmation.js';
 import { applyIncidentChanges } from '../../../packages/core/alerts/incidents.js';
+import { claimDueReminders } from '../../../packages/core/alerts/reminders.js';
 import { check as headersCheck, parseStoredHeaders } from '../../../packages/core/checks/headers.js';
 import { check as keywordCheck, needsBody } from '../../../packages/core/checks/keyword.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
@@ -33,13 +34,29 @@ export const RETRY_DELAY_MS = 3_000;
  * @param {{ DB: D1Database }} env
  * @param {number} tickTime  the cron's scheduled time, epoch ms
  * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void> }} [options]
- * @returns {Promise<{ checked: number, pruned: number, results: SiteResult[] }>}
+ * @returns {Promise<{ checked: number, pruned: number, results: SiteResult[], reminders: import('../../../packages/core/alerts/reminders.js').Reminder[] }>}
  */
 export async function runTick(env, tickTime, options = {}) {
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const results = await checkDueSites(env, tickTime, now, sleep);
+  // Reminders are evaluated on every tick, not only when the site itself is due,
+  // so a site with a 60-minute interval still gets its 30-minute reminder.
+  const reminders = await claimDueReminders(env.DB, now());
+  const pruned = await maybePrune(env, tickTime, now);
+  return { checked: results.length, pruned, results, reminders };
+}
+
+/**
+ * @param {{ DB: D1Database }} env
+ * @param {number} tickTime
+ * @param {() => number} now
+ * @param {(ms: number) => Promise<void>} sleep
+ * @returns {Promise<SiteResult[]>}
+ */
+async function checkDueSites(env, tickTime, now, sleep) {
   const sites = await listDueSites(env.DB, tickTime, MAX_SITES_PER_TICK);
-  if (sites.length === 0) return { checked: 0, pruned: await maybePrune(env, tickTime, now), results: [] };
+  if (sites.length === 0) return [];
 
   const settings = await getSettings(env.DB);
   const thresholds = {
@@ -62,13 +79,12 @@ export async function runTick(env, tickTime, options = {}) {
   const applied = await applyIncidentChanges(env.DB, changes, finishedAt);
   const incidentBySite = new Map(applied.map((a) => [a.siteId, a.incidentId]));
 
-  const results = outcomes.map((o) => ({
+  return outcomes.map((o) => ({
     siteId: o.row.siteId,
     findings: o.findings,
     transition: o.transition,
     incidentId: incidentBySite.get(o.row.siteId) ?? null,
   }));
-  return { checked: sites.length, pruned: await maybePrune(env, tickTime, now), results };
 }
 
 /**
