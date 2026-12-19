@@ -294,6 +294,19 @@
       </form>
     </dialog>
 
+    <dialog id="certs-dialog" aria-labelledby="certs-title" closedby="any">
+      <h1 id="certs-title" class="dialog-title" tabindex="-1"></h1>
+      <p class="hint" data-i18n="certs.intro"></p>
+      <p id="certs-empty" class="muted" data-i18n="certs.empty" hidden></p>
+      <h2 class="dialog-subtitle" data-i18n="certs.issuers"></h2>
+      <ul id="certs-issuers" class="scripts-list"></ul>
+      <h2 class="dialog-subtitle" data-i18n="certs.subdomains"></h2>
+      <ul id="certs-subdomains" class="scripts-list"></ul>
+      <form method="dialog" class="dialog-actions">
+        <button class="button button-ghost" autofocus data-i18n="action.close">Kapat</button>
+      </form>
+    </dialog>
+
     <dialog id="hb-created-dialog" aria-labelledby="hb-created-title" aria-describedby="hb-created-body">
       <h1 id="hb-created-title" class="dialog-title"></h1>
       <p id="hb-created-body" data-i18n="hb.createdBody"></p>

@@ -225,6 +225,8 @@ The daily Certificate Transparency lookup used for SSL expiry also reveals:
 - **Unexpected certificates:** a certificate from a CA that is not on the site's approved list (for example, a new issuer when the site always uses Let's Encrypt)
 - **New subdomains:** names that appear in certificates for the first time; these are added to the subdomain list for the takeover check
 
+The watch runs once a day per https site with one crt.sh query for every name under the site's registered domain (`%.example.com`; second-level suffixes such as `com.tr` and `co.uk` are handled, and shared platform domains such as `*.pages.dev` are skipped). Issuers are compared by organization (for example "Let's Encrypt"), because intermediate names rotate. The first scan records the current issuers and subdomains silently; after that, a new issuer waits for approval in the dashboard's Certificates dialog and a new subdomain is added to the list, and both send one alert.
+
 CT monitoring does not catch lookalike domains such as `examp1e.com`. That is what the lookalike domain watch is for.
 
 ### Subdomain takeover check
@@ -379,7 +381,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 **v0.4: security monitoring**
 - [x] DNS change monitoring
 - [x] Exposed file scan
-- [ ] Certificate and subdomain watch
+- [x] Certificate and subdomain watch
 - [ ] Security score (A–F) and `security.txt` check
 - [ ] SEO spam and cloaking detection
 - [ ] Subdomain takeover check

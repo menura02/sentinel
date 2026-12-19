@@ -206,6 +206,7 @@ function renderSites() {
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
           site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
           site.dns_pending > 0 && h('span', { class: 'badge badge-review', text: t('dns.review', { n: site.dns_pending }) }),
+          site.certs_pending > 0 && h('span', { class: 'badge badge-review', text: t('certs.review', { n: site.certs_pending }) }),
           site.exposed_files?.length > 0 && h('span', { class: 'badge badge-DOWN', text: t('exposed.badge', { n: site.exposed_files.length }) }),
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
@@ -235,6 +236,7 @@ function renderSites() {
           }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.scripts'), onclick: () => openScriptsDialog(site) }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.dns'), onclick: () => openDnsDialog(site) }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.certs'), onclick: () => openCertsDialog(site) }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteSite(site) }),
         ]),
       ]),
@@ -557,6 +559,58 @@ async function reviewDns(site, record, action) {
   toast(t(result.ok ? 'toast.saved' : 'error.generic'));
   await renderDns(site);
   $('dns-title').focus();
+  await load();
+}
+
+/* ---------- certificates and subdomains ---------- */
+
+/** @param {any} site */
+async function openCertsDialog(site) {
+  const dialog = /** @type {HTMLDialogElement} */ ($('certs-dialog'));
+  $('certs-title').textContent = t('certs.title', { name: site.name });
+  await renderCerts(site);
+  if (!dialog.open) dialog.showModal();
+}
+
+/** @param {any} site */
+async function renderCerts(site) {
+  const result = await api(`/sites/${site.id}/certs`);
+  const entries = result.ok ? result.data.entries : [];
+  $('certs-empty').hidden = entries.length > 0;
+  for (const kind of ['issuer', 'subdomain']) {
+    const list = $(kind === 'issuer' ? 'certs-issuers' : 'certs-subdomains');
+    list.replaceChildren();
+    for (const e of entries.filter((x) => x.kind === kind)) {
+      const pending = e.status === 'pending';
+      list.append(
+        h('li', {}, [
+          h('span', {}, [
+            h('span', { class: 'script-domain', text: e.value }),
+            ' ',
+            kind === 'issuer' && h('span', { class: `badge ${pending ? 'badge-review' : 'badge-UP'}`, text: t(pending ? 'scripts.pending' : 'scripts.approved') }),
+            ' ',
+            h('span', { class: 'hint', text: `${t('scripts.firstSeen')}: ${formatTime(e.first_seen)}` }),
+          ]),
+          h('span', { class: 'site-actions' }, [
+            pending && h('button', { type: 'button', class: 'button button-primary button-small', text: t('action.approve'), onclick: () => reviewCert(site, e, 'approve') }),
+            h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.remove'), onclick: () => reviewCert(site, e, 'remove') }),
+          ]),
+        ]),
+      );
+    }
+  }
+}
+
+/**
+ * @param {any} site
+ * @param {{ kind: string, value: string }} entry
+ * @param {'approve' | 'remove'} action
+ */
+async function reviewCert(site, entry, action) {
+  const result = await api(`/sites/${site.id}/certs`, { method: 'POST', body: { kind: entry.kind, value: entry.value, action } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await renderCerts(site);
+  $('certs-title').focus();
   await load();
 }
 

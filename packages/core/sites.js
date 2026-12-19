@@ -112,6 +112,7 @@ export async function listSites(db) {
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
+              (SELECT COUNT(*) FROM cert_baseline c WHERE c.site_id = s.id AND c.status = 'pending') AS certs_pending,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files
          FROM sites s
@@ -138,6 +139,7 @@ export async function getSite(db, id) {
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
+              (SELECT COUNT(*) FROM cert_baseline c WHERE c.site_id = s.id AND c.status = 'pending') AS certs_pending,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files
          FROM sites s
@@ -264,6 +266,7 @@ function toApiSite(row) {
     headers,
     scripts_pending: Number(row.scripts_pending ?? 0),
     dns_pending: Number(row.dns_pending ?? 0),
+    certs_pending: Number(row.certs_pending ?? 0),
     exposed_files: (parse(row.exposed_files) ?? []).sort(),
     cookies: parse(row.cookies),
     version_leaks: parse(row.version_leaks),
