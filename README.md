@@ -319,7 +319,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 - [x] Immediate retry, failure confirmation and recovery confirmation
 - [x] "Still down" reminders
 - [x] Telegram + email alerts with deduplication, and a test button for each channel
-- [ ] Site states: `UP`, `DOWN`, `MAINTENANCE`, `PAUSED`, `UNKNOWN`
+- [x] Site states: `UP`, `DOWN`, `MAINTENANCE`, `PAUSED`, `UNKNOWN`
 - [ ] Maintenance mode
 - [ ] Dashboard: add, edit, pause and remove sites; English and Turkish; light and dark themes
 

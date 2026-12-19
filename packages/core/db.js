@@ -26,6 +26,7 @@ const DAY = 24 * 60 * MINUTE;
  * @property {number} consecutive_successes
  * @property {number} down_open     1 when a down incident is open for the site
  * @property {number} keyword_open  1 when a keyword incident is open for the site
+ * @property {string | null} status  status stored by the previous check
  */
 
 /**
@@ -40,7 +41,7 @@ const DAY = 24 * 60 * MINUTE;
 export async function listDueSites(db, now, limit) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers,
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers, st.status,
               COALESCE(st.consecutive_failures, 0)  AS consecutive_failures,
               COALESCE(st.consecutive_successes, 0) AS consecutive_successes,
               EXISTS (SELECT 1 FROM incidents i
@@ -82,6 +83,7 @@ export function nextCheckAt(intervalMin, tickTime) {
  * @property {string[] | null} [headers]   security headers present, or null to keep the previous list
  * @property {number} [failures]   consecutive failed checks including this one
  * @property {number} [successes]  consecutive successful checks including this one
+ * @property {string} [status]     site status after this check (see status.js)
  */
 
 /**
@@ -99,8 +101,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
   );
   const upsertState = db.prepare(
     `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error,
-                             keyword_ok, headers, consecutive_failures, consecutive_successes, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?2)
+                             keyword_ok, headers, consecutive_failures, consecutive_successes, status, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?2)
      ON CONFLICT (site_id) DO UPDATE SET
        last_check_at    = excluded.last_check_at,
        next_check_at    = excluded.next_check_at,
@@ -111,6 +113,7 @@ export async function saveCheckResults(db, rows, tickTime, now) {
        headers          = COALESCE(excluded.headers, site_state.headers),
        consecutive_failures  = excluded.consecutive_failures,
        consecutive_successes = excluded.consecutive_successes,
+       status           = excluded.status,
        updated_at       = excluded.updated_at`,
   );
   const statements = rows.flatMap((r) => [
@@ -126,6 +129,7 @@ export async function saveCheckResults(db, rows, tickTime, now) {
       r.headers ? JSON.stringify(r.headers) : null,
       r.failures ?? (r.ok ? 0 : 1),
       r.successes ?? (r.ok ? 1 : 0),
+      r.status ?? 'UNKNOWN',
     ),
   ]);
   await db.batch(statements);

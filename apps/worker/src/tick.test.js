@@ -335,6 +335,39 @@ describe('alerts', () => {
   });
 });
 
+describe('site status', () => {
+  const status = () => db.raw.prepare('SELECT status FROM site_state').get().status;
+
+  it('moves UNKNOWN → UP → (unconfirmed failure) UP → DOWN → (one success) DOWN → UP', async () => {
+    addSite('https://a.example', 1);
+    const statuses = [200, 500, 500, 500, 500, 200, 200];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: statuses.shift() })));
+    const seen = [];
+    for (let m = 0; m < 5; m++) {
+      await tick(t0 + m * MINUTE);
+      seen.push(status());
+    }
+    expect(seen).toEqual(['UP', 'UP', 'DOWN', 'DOWN', 'UP']);
+  });
+
+  it('stays UNKNOWN while a new site fails before confirmation', async () => {
+    addSite('https://a.example', 1);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+    await tick(t0);
+    expect(status()).toBe('UNKNOWN');
+    await tick(t0 + MINUTE);
+    expect(status()).toBe('DOWN');
+  });
+
+  it('shows MAINTENANCE for a site in maintenance mode', async () => {
+    const id = addSite('https://a.example', 1);
+    db.raw.prepare('UPDATE sites SET maintenance = 1 WHERE id = ?').run(id);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')));
+    await tick(t0);
+    expect(status()).toBe('MAINTENANCE');
+  });
+});
+
 describe('worker entry point', () => {
   it('runs a tick on the scheduled event', async () => {
     addSite('https://a.example');
