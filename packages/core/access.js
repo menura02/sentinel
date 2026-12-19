@@ -24,7 +24,8 @@ export function resetKeyCache() {
  * @param {{ ACCESS_TEAM_DOMAIN?: string, ACCESS_AUD?: string }} env
  * @param {number} [now]  epoch ms
  * @param {string} [audience]  the Access application's audience tag; the dashboard's (ACCESS_AUD) by default
- * @returns {Promise<{ ok: true, email: string | null } | { ok: false, error: string }>}
+ * @returns {Promise<{ ok: true, email: string | null, client_id: string | null } | { ok: false, error: string }>}
+ *   client_id: the Client ID of the Access service token that signed in, for API clients
  */
 export async function verifyAccess(request, env, now = Date.now(), audience = env.ACCESS_AUD) {
   const team = normalizeTeamDomain(env.ACCESS_TEAM_DOMAIN);
@@ -68,7 +69,10 @@ export async function verifyAccess(request, env, now = Date.now(), audience = en
   if (typeof payload.exp !== 'number' || payload.exp + LEEWAY_S < nowS) return { ok: false, error: 'expired' };
   if (typeof payload.nbf === 'number' && payload.nbf - LEEWAY_S > nowS) return { ok: false, error: 'not_yet_valid' };
 
-  return { ok: true, email: typeof payload.email === 'string' ? payload.email : null };
+  const email = typeof payload.email === 'string' && payload.email ? payload.email : null;
+  // Service tokens carry no email; common_name holds the token's Client ID.
+  const clientId = !email && typeof payload.common_name === 'string' && payload.common_name ? payload.common_name : null;
+  return { ok: true, email, client_id: clientId };
 }
 
 /**

@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe('verifyAccess', () => {
   it('accepts a valid token and returns the email', async () => {
-    expect(await verifyAccess(request(await signer.sign(claims(now))), env, now)).toEqual({ ok: true, email: 'me@example.com' });
+    expect(await verifyAccess(request(await signer.sign(claims(now))), env, now)).toEqual({ ok: true, email: 'me@example.com', client_id: null });
     expect(fetchMock).toHaveBeenCalledWith(`${TEAM}/cdn-cgi/access/certs`, expect.anything());
   });
 

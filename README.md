@@ -56,6 +56,7 @@ See [Security monitoring](#security-monitoring) for how each check works.
 - **Integrations:** Google Search Console, Brevo, email DNS records (SPF, DKIM, DMARC) and domain expiry
 
 ### Dashboard
+- **Team roles:** admins and read-only viewers; scripts can use the JSON API with an Access service token
 - **Light and dark themes:** follows your system setting by default, with a manual toggle
 - **English and Turkish**
 - **Private by default:** protected by Cloudflare Access
@@ -447,6 +448,48 @@ Until this is done, every `/api` request is refused, so the dashboard shows noth
 3. Copy the first application's **Audience (AUD) tag** and your team domain into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`, then run the deploy again (or use `wrangler pages secret put`).
 4. *(Optional, for the customer status page)* Add a third application for the path `/status` on the same host, with the **One-time PIN** login method and a policy that allows your customers' email addresses. Put its Audience tag in `STATUS_ACCESS_AUD`. Then add each customer in the dashboard's **Customers** section with the same email address. Until `STATUS_ACCESS_AUD` is set, the status API refuses every request.
 
+### Team members and roles
+
+To give teammates access, add their email addresses to the dashboard's Access policy. Everyone the policy lets in is an admin until you set the Pages secret `PANEL_ADMINS`: a list of email addresses (and service token Client IDs, see below) separated by commas, spaces or new lines. Once it is set, only those identities can change anything; everyone else is a **viewer** who sees the whole dashboard, including site details and CSV exports, but gets no edit controls, and the API refuses their `POST`, `PUT`, `PATCH` and `DELETE` requests with `403 read_only`.
+
+```sh
+npx wrangler pages secret put PANEL_ADMINS --project-name sentinel-panel   # e.g. ops@example.com, dev@example.com
+```
+
+The list holds email addresses, so it is a secret and never shown in the dashboard; `GET /api/me` tells the dashboard only the caller's role.
+
+### REST API
+
+Scripts and other tools can use the same JSON API as the dashboard. Create a **service token** in **Zero Trust → Access → Service credentials**, add a policy with the **Service Auth** action for that token to the dashboard's Access application, and send its two headers:
+
+```sh
+curl https://sentinel-panel.pages.dev/api/sites \
+  -H "CF-Access-Client-Id: $CLIENT_ID" -H "CF-Access-Client-Secret: $CLIENT_SECRET"
+```
+
+Access turns them into a signed token, which every handler verifies, like a person's. When `PANEL_ADMINS` is set, a service token is read-only unless its Client ID (`<id>.access`) is in the list.
+
+| Endpoint | Methods |
+|---|---|
+| `/api/me` | `GET` the caller's role |
+| `/api/sites`, `/api/sites/:id` | `GET`, `POST`, `PUT`, `DELETE` sites |
+| `/api/sites/:id/detail` | `GET` response times, uptime and incidents |
+| `/api/sites/:id/export?type=uptime\|incidents&days=30` | `GET` CSV |
+| `/api/sites/:id/maintenance` | `PUT { "enabled": true }` |
+| `/api/sites/:id/scripts`, `/dns`, `/certs` | `GET` baselines, `POST` approve or reject |
+| `/api/sites/:id/share` | `GET`, `PUT` customer share settings |
+| `/api/maintenance-windows`, `/:id` | `GET`, `POST`, `DELETE` |
+| `/api/heartbeats`, `/:id` | `GET`, `POST`, `DELETE` |
+| `/api/ports`, `/:id` | `GET`, `POST`, `PATCH`, `DELETE` |
+| `/api/channels`, `/:id`, `/:id/test` | `GET`, `POST`, `PUT`, `DELETE`, `POST` a test message |
+| `/api/integrations`, `/:id` | `GET`, `POST`, `DELETE` |
+| `/api/customers`, `/:id` | `GET`, `POST`, `PUT`, `DELETE` |
+| `/api/incidents/:id/screenshot` | `GET` the failure screenshot |
+| `/api/settings/second-location`, `/spam-keywords` | `GET`, `PUT` |
+| `/api/worker` | `GET` the worker's last tick and error |
+
+Request and response bodies are JSON; validation errors come back as `422 { "error": "validation", "fields": { … } }`. Responses never contain secrets: channels and integrations name the secret that holds a credential, not its value.
+
 ### 6. Alerts
 
 - **Telegram:** set `TELEGRAM_BOT_TOKEN`, send any message to your bot, and put your chat id in a secret such as `ALERT_TELEGRAM_OPS`. In the dashboard, add a Telegram channel with that secret name and press **Send test**.
@@ -531,7 +574,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **v0.7: phone alerts and team access**
 - [x] ntfy and Pushover channels, with outage alerts at the highest priority and optional Pushover emergency repeats
-- [ ] Team roles (admin and read-only) and API access with Cloudflare Access service tokens
+- [x] Team roles (admin and read-only) and API access with Cloudflare Access service tokens
 
 ## License
 
@@ -571,7 +614,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 **Müşteri durum sayfası:** Müşteri `/status` adresine Cloudflare Access ile, e-postasına gelen tek kullanımlık kodla girer ve yalnızca kendisine atanan siteleri görür. Sen panelde bütün siteleri görmeye devam edersin. Müşterinin neleri göreceğini (uptime, yanıt süresi, kesintiler, SSL ve alan adı bitiş tarihi, güvenlik notu, bulgular, aylık rapor) her site için ayrı ayrı seçersin. Müşterinin e-postası saklanmaz; yalnızca özeti ve maskeli hali tutulur.
 
-**Panel:** Açık/koyu tema (varsayılan olarak sistem ayarını izler), Türkçe/İngilizce, Cloudflare Access ile korumalı, build adımı yok.
+**Panel:** Açık/koyu tema (varsayılan olarak sistem ayarını izler), Türkçe/İngilizce, Cloudflare Access ile korumalı, build adımı yok. Ekip üyeleri yönetici ya da salt okunur olabilir (`PANEL_ADMINS` sırrı); betikler aynı JSON API'yi bir Access servis anahtarıyla kullanabilir.
 
 ### Mimari kısaca
 
