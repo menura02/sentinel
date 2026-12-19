@@ -314,8 +314,16 @@ function renderChannels() {
           h('span', { class: 'muted', text: t(`channels.${channel.type}`) }),
           h('code', { class: 'mono', text: channel.secret_name }),
           !channel.enabled && h('span', { class: 'badge', text: t('channels.disabled') }),
+          channel.is_default && h('span', { class: 'badge badge-UP', text: t('channels.default') }),
+          channel.site_count > 0 && h('span', { class: 'muted', text: t('channels.siteCount', { n: channel.site_count }) }),
         ]),
         h('div', { class: 'site-actions' }, [
+          h('button', {
+            type: 'button',
+            class: 'button button-ghost button-small',
+            text: t(channel.is_default ? 'channels.unsetDefault' : 'channels.setDefault'),
+            onclick: () => setChannelDefault(channel, !channel.is_default),
+          }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.test'), onclick: () => testChannel(channel) }),
           h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteChannel(channel) }),
         ]),
@@ -383,6 +391,16 @@ function openSiteDialog(site = null) {
   form.elements.namedItem('interval_min').value = String(site?.interval_min ?? 5);
   form.elements.namedItem('keyword').value = site?.keyword ?? '';
   form.elements.namedItem('error_keyword').value = site?.error_keyword ?? '';
+  const chosen = new Set(site?.channel_ids ?? []);
+  $('site-channels').replaceChildren(
+    ...(channels.length === 0
+      ? [h('p', { class: 'muted', text: t('form.noChannels') })]
+      : channels.map((channel) =>
+          h('label', { class: 'check' }, [
+            h('input', { type: 'checkbox', name: 'channel_ids', value: String(channel.id), checked: chosen.has(channel.id) }),
+            h('span', { text: `${channel.name} · ${t(`channels.${channel.type}`)}` }),
+          ]))),
+  );
   /** @type {HTMLDialogElement} */ ($('site-dialog')).showModal();
 }
 
@@ -396,6 +414,7 @@ async function submitSite(event) {
     interval_min: Number(data.get('interval_min')),
     keyword: String(data.get('keyword') ?? ''),
     error_keyword: String(data.get('error_keyword') ?? ''),
+    channel_ids: data.getAll('channel_ids').map(Number),
   };
   const result = editingId === null
     ? await api('/sites', { method: 'POST', body })
@@ -524,6 +543,7 @@ async function submitChannel(event) {
     type: String(data.get('type')),
     name: String(data.get('name') ?? ''),
     secret_name: String(data.get('secret_name') ?? '').trim().toUpperCase(),
+    is_default: data.get('is_default') === 'on',
   };
   const result = await api('/channels', { method: 'POST', body });
   if (result.status === 422) {
@@ -538,6 +558,13 @@ async function submitChannel(event) {
   form.reset();
   toast(t('toast.saved'));
   await load();
+}
+
+/** @param {{ id: number }} channel @param {boolean} isDefault */
+async function setChannelDefault(channel, isDefault) {
+  const result = await api(`/channels/${channel.id}`, { method: 'PUT', body: { is_default: isDefault } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  if (result.ok) await load();
 }
 
 async function testChannel(channel) {

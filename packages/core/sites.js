@@ -17,6 +17,7 @@ const MAX_KEYWORD = 200;
  * @property {string | null} error_keyword
  * @property {boolean} active
  * @property {boolean} maintenance
+ * @property {number[]} channel_ids  channels for this site's alerts; empty means the default channels
  */
 
 /**
@@ -66,6 +67,12 @@ export function validateSiteInput(body, options = {}) {
     else value[key] = body[key];
   }
 
+  if (has('channel_ids')) {
+    const ids = body.channel_ids;
+    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) errors.channel_ids = 'invalid';
+    else value.channel_ids = [...new Set(/** @type {number[]} */ (ids))];
+  }
+
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, value };
 }
 
@@ -102,7 +109,8 @@ export async function listSites(db) {
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               st.links_checked, st.broken_links,
-              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
+              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
+              (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         ORDER BY s.name COLLATE NOCASE, s.id`,
@@ -124,7 +132,8 @@ export async function getSite(db, id) {
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               st.links_checked, st.broken_links,
-              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
+              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
+              (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.id = ?1`,
@@ -157,6 +166,7 @@ export async function createSite(db, input, now) {
       now,
     )
     .first();
+  if (input.channel_ids) await setSiteChannels(db, Number(row.id), input.channel_ids);
   return getSite(db, Number(row.id));
 }
 
@@ -181,10 +191,29 @@ export async function updateSite(db, id, input, now) {
   }
   const result = await db.prepare(`UPDATE sites SET ${[...sets, 'updated_at = ?2'].join(', ')} WHERE id = ?1`).bind(...params).run();
   if (result.meta.changes === 0) return null;
+  if (input.channel_ids) await setSiteChannels(db, id, input.channel_ids);
   if ('url' in input || 'interval_min' in input || input.active === true) {
     await db.prepare('UPDATE site_state SET next_check_at = NULL WHERE site_id = ?1').bind(id).run();
   }
   return getSite(db, id);
+}
+
+/**
+ * Replaces a site's channel list. Ids of channels that do not exist are ignored.
+ * @param {D1Database} db
+ * @param {number} siteId
+ * @param {number[]} channelIds
+ */
+async function setSiteChannels(db, siteId, channelIds) {
+  await db.batch([
+    db.prepare('DELETE FROM site_channels WHERE site_id = ?1').bind(siteId),
+    db
+      .prepare(
+        `INSERT INTO site_channels (site_id, channel_id)
+         SELECT ?1, c.id FROM channels c WHERE c.id IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(siteId, JSON.stringify(channelIds)),
+  ]);
 }
 
 /**
@@ -236,6 +265,7 @@ function toApiSite(row) {
     ssl_error: row.ssl_error ?? null,
     links_checked: row.links_checked ?? null,
     broken_links: parse(row.broken_links),
+    channel_ids: (parse(row.channel_ids) ?? []).sort((a, b) => a - b),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

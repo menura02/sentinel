@@ -165,6 +165,30 @@ describe('sites and channels API', () => {
     expect(body).toMatchObject({ response: [], incidents: [], p95_ms: null });
   });
 
+  it('stores the channels chosen for a site', async () => {
+    const a = (await (await call(channelsRoute.onRequestPost, { method: 'POST', body: { type: 'telegram', name: 'Client', secret_name: 'ALERT_TELEGRAM_CLIENT', is_default: false } })).json()).channel;
+    const b = (await (await call(channelsRoute.onRequestPost, { method: 'POST', body: { type: 'email', name: 'Ops', secret_name: 'ALERT_EMAIL_OPS' } })).json()).channel;
+    expect(a.is_default).toBe(false);
+    expect(b.is_default).toBe(true);
+
+    const created = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'Client', url: 'https://client.example', channel_ids: [b.id, a.id, a.id, 999] } });
+    const { site } = await created.json();
+    expect(site.channel_ids).toEqual([a.id, b.id]);
+
+    const edited = await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: String(site.id) }, body: { channel_ids: [a.id] } });
+    expect((await edited.json()).site.channel_ids).toEqual([a.id]);
+    expect((await (await call(channelsRoute.onRequestGet)).json()).channels.map((c) => c.site_count)).toEqual([1, 0]);
+
+    const renamed = await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: String(site.id) }, body: { name: 'Client 2' } });
+    expect((await renamed.json()).site.channel_ids).toEqual([a.id]);
+
+    const cleared = await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: String(site.id) }, body: { channel_ids: [] } });
+    expect((await cleared.json()).site.channel_ids).toEqual([]);
+
+    const bad = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'x', url: 'https://x.example', channel_ids: ['1'] } });
+    expect(await bad.json()).toEqual({ error: 'validation', fields: { channel_ids: 'invalid' } });
+  });
+
   it('rejects invalid sites with field errors', async () => {
     const response = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'x', url: 'javascript:alert(1)' } });
     expect(response.status).toBe(422);
@@ -210,7 +234,12 @@ describe('sites and channels API', () => {
     expect(await dup.json()).toEqual({ error: 'validation', fields: { secret_name: 'duplicate' } });
 
     const { channels } = await (await call(channelsRoute.onRequestGet)).json();
-    expect(channels).toEqual([{ id: 1, type: 'telegram', name: 'Ops', secret_name: 'ALERT_TELEGRAM_OPS', enabled: true }]);
+    expect(channels).toEqual([{ id: 1, type: 'telegram', name: 'Ops', secret_name: 'ALERT_TELEGRAM_OPS', enabled: true, is_default: true, site_count: 0 }]);
+
+    expect((await call(channelRoute.onRequestPut, { method: 'PUT', params: { id: '1' }, body: { is_default: false } })).status).toBe(200);
+    expect((await call(channelRoute.onRequestPut, { method: 'PUT', params: { id: '1' }, body: { is_default: 'no' } })).status).toBe(400);
+    expect((await call(channelRoute.onRequestPut, { method: 'PUT', params: { id: '9' }, body: { is_default: true } })).status).toBe(404);
+    expect((await (await call(channelsRoute.onRequestGet)).json()).channels[0].is_default).toBe(false);
 
     expect((await call(channelRoute.onRequestDelete, { method: 'DELETE', params: { id: '1' } })).status).toBe(200);
   });

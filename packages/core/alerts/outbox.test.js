@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../../test/d1.js';
-import { backoff, BATCH_SIZE, drainOutbox, enqueueAlerts, MAX_ATTEMPTS, sendTestMessage } from './outbox.js';
+import { backoff, BATCH_SIZE, channelRoutes, drainOutbox, enqueueAlerts, MAX_ATTEMPTS, sendTestMessage } from './outbox.js';
 
 const t0 = Date.UTC(2026, 0, 1);
 /** @type {ReturnType<typeof createTestD1>} */
@@ -8,8 +8,8 @@ let db;
 let env;
 let siteId;
 
-function addChannel(type, secretName, enabled = 1) {
-  return Number(db.raw.prepare('INSERT INTO channels (type, name, secret_name, enabled, created_at) VALUES (?, ?, ?, ?, 0)').run(type, secretName, secretName, enabled).lastInsertRowid);
+function addChannel(type, secretName, enabled = 1, isDefault = 1) {
+  return Number(db.raw.prepare('INSERT INTO channels (type, name, secret_name, enabled, is_default, created_at) VALUES (?, ?, ?, ?, ?, 0)').run(type, secretName, secretName, enabled, isDefault).lastInsertRowid);
 }
 const alert = (key = 'down:1', type = 'down', payload = { cause: 'timeout' }) => ({ dedupKey: key, type, siteId, payload });
 const events = () => db.raw.prepare('SELECT channel_id, type, dedup_key, status, detail FROM events ORDER BY id').all();
@@ -158,6 +158,33 @@ describe('drainOutbox', () => {
 
   it('does nothing when the outbox is empty', async () => {
     expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 0 });
+  });
+});
+
+describe('per-site channels', () => {
+  it('sends a site with its own channels only there, and other alerts to the default channels', async () => {
+    const ops = addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const client = addChannel('email', 'ALERT_EMAIL_CLIENT', 1, 0);
+    env.ALERT_EMAIL_CLIENT = 'client@x.example';
+    const other = Number(db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('Blog', 'https://blog.example', 0, 0)").run().lastInsertRowid);
+    db.raw.prepare('INSERT INTO site_channels (site_id, channel_id) VALUES (?, ?)').run(siteId, client);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+
+    await enqueueAlerts(db, [
+      alert('down:client'),
+      { dedupKey: 'down:blog', type: 'down', siteId: other, payload: { cause: 'timeout' } },
+      { dedupKey: 'hb:1', type: 'heartbeat_late', siteId: null, payload: { name: 'Backup', since_ms: 0 } },
+    ], t0);
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 3, failed: 0, deferred: 0, suppressed: 0 });
+    expect(events().map((e) => e.dedup_key)).toEqual([`down:client:${client}`, `down:blog:${ops}`, `hb:1:${ops}`]);
+    expect(env.EMAIL.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'client@x.example' }));
+  });
+
+  it('falls back to the default channels when all of a site\'s channels are disabled', () => {
+    const routes = channelRoutes([{ id: 1, is_default: 1 }, { id: 3, is_default: 0 }], [{ site_id: 7, channel_id: 2 }, { site_id: 8, channel_id: 3 }]);
+    expect(routes.get(7)).toBeUndefined();
+    expect(routes.get(null).map((c) => c.id)).toEqual([1]);
+    expect(routes.get(8).map((c) => c.id)).toEqual([3]);
   });
 });
 

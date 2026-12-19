@@ -157,5 +157,14 @@
   "incident.header_lost": "Security header lost",
   "duration.min": "{n} min",
   "duration.hm": "{h} h {m} min",
-  "duration.dh": "{d} d {h} h"
+  "duration.dh": "{d} d {h} h",
+  "form.channels": "Alert channels",
+  "form.channelsHint": "This site's alerts go only to the channels you pick, for example the client's own Telegram group. Pick none to use the default channels.",
+  "form.noChannels": "No channels yet. Add an alert channel below first.",
+  "channels.isDefault": "Default channel",
+  "channels.defaultHint": "Default channels receive alerts for sites without their own channels, and heartbeat alerts. Untick this for a channel meant for one client.",
+  "channels.default": "Default",
+  "channels.siteCount": "Sites: {n}",
+  "channels.setDefault": "Make default",
+  "channels.unsetDefault": "Remove default"
 }

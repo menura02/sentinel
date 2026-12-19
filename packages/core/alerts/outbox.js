@@ -64,12 +64,16 @@ export async function drainOutbox(env, now, budget) {
   const stats = { sent: 0, failed: 0, deferred: 0, suppressed: 0 };
   if (items.length === 0) return stats;
 
-  const [{ results: channels }, language] = await Promise.all([
-    db.prepare("SELECT id, type, name, secret_name FROM channels WHERE enabled = 1 ORDER BY id").all(),
+  const siteIds = [...new Set(items.map((i) => i.site_id).filter((id) => id != null))];
+  const [{ results: channels }, { results: links }, language] = await Promise.all([
+    db.prepare('SELECT id, type, name, secret_name, is_default FROM channels WHERE enabled = 1 ORDER BY id').all(),
+    db.prepare('SELECT site_id, channel_id FROM site_channels WHERE site_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(siteIds)).all(),
     db.prepare("SELECT value FROM settings WHERE key = 'language'").first('value'),
   ]);
+  const routes = channelRoutes(channels, links);
+  const channelsFor = (item) => routes.get(item.site_id) ?? routes.get(null) ?? [];
 
-  const keys = items.flatMap((item) => channels.map((c) => `${item.dedup_key}:${c.id}`));
+  const keys = items.flatMap((item) => channelsFor(item).map((c) => `${item.dedup_key}:${c.id}`));
   const done = new Set(
     keys.length === 0
       ? []
@@ -100,7 +104,8 @@ export async function drainOutbox(env, now, budget) {
       continue;
     }
 
-    if (channels.length === 0) {
+    const targets = channelsFor(item);
+    if (targets.length === 0) {
       writes.push(event(null, `${item.dedup_key}:none`, 'suppressed', { reason: 'no_channel' }), deleteItem.bind(item.id));
       stats.suppressed++;
       continue;
@@ -110,7 +115,7 @@ export async function drainOutbox(env, now, budget) {
     const message = renderAlert(item.type, payload, language);
     let pending = 0;
     let needsRetry = false;
-    for (const channel of channels) {
+    for (const channel of targets) {
       const key = `${item.dedup_key}:${channel.id}`;
       if (done.has(key)) continue;
       if (usesExternalRequest(channel) && remaining <= 0) {
@@ -138,6 +143,30 @@ export async function drainOutbox(env, now, budget) {
 
   if (writes.length > 0) await db.batch(writes);
   return stats;
+}
+
+/**
+ * Which enabled channels each site's alerts go to. A site with its own channels
+ * uses only those; every other site, and alerts with no site (key null), use
+ * the default channels. A site whose own channels are all disabled falls back
+ * to the defaults rather than going silent.
+ * @param {{ id: number, is_default: number }[]} channels  enabled channels
+ * @param {{ site_id: number, channel_id: number }[]} links
+ * @returns {Map<number | null, any[]>}
+ */
+export function channelRoutes(channels, links) {
+  const byId = new Map(channels.map((c) => [c.id, c]));
+  /** @type {Map<number | null, any[]>} */
+  const routes = new Map([[null, channels.filter((c) => c.is_default === 1)]]);
+  for (const link of links) {
+    const channel = byId.get(link.channel_id);
+    if (!channel) continue;
+    const list = routes.get(link.site_id) ?? [];
+    list.push(channel);
+    routes.set(link.site_id, list);
+  }
+  for (const list of routes.values()) list.sort((a, b) => a.id - b.id);
+  return routes;
 }
 
 /**
