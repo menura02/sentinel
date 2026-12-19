@@ -62,6 +62,7 @@ const TEXT = {
       'Bu alan adını sen eklemediysen site ele geçirilmiş olabilir. Panelden onayla ya da incele.',
     ],
     test: () => ['✅ Sentinel test bildirimi', 'Bu kanal çalışıyor.'],
+    monthly_report: (p) => monthlyReport('tr', p),
   },
   en: {
     down: (p) => [`🔴 DOWN: ${p.site_name}`, p.site_url, `Cause: ${cause('en', p.cause)}`],
@@ -94,6 +95,7 @@ const TEXT = {
       'If you did not add this domain, the site may be compromised. Approve or review it in the dashboard.',
     ],
     test: () => ['✅ Sentinel test notification', 'This channel works.'],
+    monthly_report: (p) => monthlyReport('en', p),
   },
 };
 
@@ -102,13 +104,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report',
   },
 };
 
@@ -132,6 +134,9 @@ export function renderAlert(type, payload, language) {
   const lines = TEXT[lang][type](/** @type {any} */ (payload));
   const label = 'heartbeat_name' in payload && payload.heartbeat_name ? payload.heartbeat_name : 'site_name' in payload ? payload.site_name : '';
   const name = label ? ` ${label}` : '';
+  if (type === 'monthly_report' && 'month' in payload) {
+    return { subject: `[Sentinel] ${SUBJECTS[lang][type]} ${payload.month}:${name}`, text: lines.join('\n') };
+  }
   return { subject: `[Sentinel] ${SUBJECTS[lang][type]}:${name}`.replace(/:$/, ''), text: lines.join('\n') };
 }
 
@@ -161,4 +166,78 @@ export function duration(lang, ms) {
   if (h) parts.push(`${h} ${units[1]}`);
   if (m || parts.length === 0) parts.push(`${m} ${units[2]}`);
   return parts.join(' ');
+}
+
+const REPORT = {
+  tr: {
+    title: (p) => `📊 Aylık rapor: ${p.site_name} (${p.month})`,
+    availability: 'ERİŞİLEBİLİRLİK',
+    uptime: (v) => `Çalışma oranı: ${v == null ? '—' : `%${v.toLocaleString('tr-TR')}`}`,
+    downtime: (d) => `Toplam kesinti: ${d}`,
+    incidents: (n, down) => `Olay sayısı: ${n} (${down} kesinti)`,
+    response: (avg, p95) => `Yanıt süresi: ortalama ${avg ?? '—'} ms, p95 ${p95 ?? '—'} ms`,
+    noDowntime: 'Bu ay kesinti olmadı.',
+    outages: 'Kesintiler:',
+    outage: (when, d, c) => `- ${when}, ${d}${c ? ` (${c})` : ''}`,
+    security: 'GÜVENLİK',
+    headers: (n) => `Güvenlik başlıkları: ${n}/6`,
+    https: (ok) => `HTTP'den HTTPS'e yönlendirme: ${ok ? 'var' : 'yok'}`,
+    ssl: (days) => (days < 0 ? 'SSL sertifikası: süresi dolmuş' : `SSL sertifikası: ${days} gün kaldı`),
+    cookies: (n) => (n ? `Zayıf çerez: ${n}` : 'Çerezler: sorun yok'),
+    leaks: (n) => (n ? `Sürüm bilgisi sızdıran başlık: ${n}` : 'Sürüm sızıntısı: yok'),
+    links: (n) => (n ? `Kırık link: ${n}` : 'Kırık link: yok'),
+    scripts: (n) => `İnceleme bekleyen script alan adı: ${n}`,
+    footer: 'Bu rapor Sentinel tarafından otomatik gönderildi.',
+    locale: 'tr-TR',
+  },
+  en: {
+    title: (p) => `📊 Monthly report: ${p.site_name} (${p.month})`,
+    availability: 'AVAILABILITY',
+    uptime: (v) => `Uptime: ${v == null ? '—' : `${v.toLocaleString('en-US')}%`}`,
+    downtime: (d) => `Total downtime: ${d}`,
+    incidents: (n, down) => `Incidents: ${n} (${down} outages)`,
+    response: (avg, p95) => `Response time: average ${avg ?? '—'} ms, p95 ${p95 ?? '—'} ms`,
+    noDowntime: 'No downtime this month.',
+    outages: 'Outages:',
+    outage: (when, d, c) => `- ${when}, ${d}${c ? ` (${c})` : ''}`,
+    security: 'SECURITY',
+    headers: (n) => `Security headers: ${n}/6`,
+    https: (ok) => `HTTP to HTTPS redirect: ${ok ? 'yes' : 'no'}`,
+    ssl: (days) => (days < 0 ? 'SSL certificate: expired' : `SSL certificate: ${days} days left`),
+    cookies: (n) => (n ? `Weak cookies: ${n}` : 'Cookies: no issues'),
+    leaks: (n) => (n ? `Headers leaking versions: ${n}` : 'Version leaks: none'),
+    links: (n) => (n ? `Broken links: ${n}` : 'Broken links: none'),
+    scripts: (n) => `Script domains awaiting review: ${n}`,
+    footer: 'This report was sent automatically by Sentinel.',
+    locale: 'en-GB',
+  },
+};
+
+/**
+ * @param {Language} lang
+ * @param {Record<string, any>} p  payload from reports/monthly.js plus site_name and site_url
+ */
+function monthlyReport(lang, p) {
+  const r = REPORT[lang];
+  const s = p.security ?? {};
+  const when = (ms) => new Date(ms).toLocaleString(r.locale, { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+  const lines = [r.title(p), p.site_url, '', r.availability, r.uptime(p.uptime)];
+  if (p.downtime_ms > 0) lines.push(r.downtime(duration(lang, p.downtime_ms)));
+  lines.push(r.incidents(p.incidents ?? 0, p.down_incidents ?? 0));
+  if (p.checks > 0) lines.push(r.response(p.avg_ms, p.p95_ms));
+  if ((p.incident_list ?? []).length === 0) lines.push(r.noDowntime);
+  else {
+    lines.push(r.outages);
+    for (const i of p.incident_list) lines.push(r.outage(when(i.opened_at), duration(lang, i.duration_ms), i.cause ? cause(lang, i.cause) : ''));
+  }
+  lines.push('', r.security);
+  if (s.headers != null) lines.push(r.headers(s.headers));
+  if (s.https_redirect != null) lines.push(r.https(s.https_redirect));
+  if (s.ssl_days != null) lines.push(r.ssl(s.ssl_days));
+  if (s.weak_cookies != null) lines.push(r.cookies(s.weak_cookies));
+  if (s.version_leaks != null) lines.push(r.leaks(s.version_leaks));
+  if (s.broken_links != null) lines.push(r.links(s.broken_links));
+  if (s.scripts_pending > 0) lines.push(r.scripts(s.scripts_pending));
+  lines.push('', r.footer);
+  return lines;
 }

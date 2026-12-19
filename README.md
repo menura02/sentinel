@@ -369,7 +369,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **v0.3: clients and integrations**
 - [x] Per-site notification channels
-- [ ] Monthly client report by email
+- [x] Monthly client report by email
 - [ ] Google Search Console, Brevo, email DNS records and domain expiry
 
 **v0.4: security monitoring**

@@ -19,7 +19,7 @@ export const MAX_ATTEMPTS = 5;
 /**
  * @typedef {object} Alert
  * @property {string} dedupKey
- * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect' | 'ssl_expiring' | 'heartbeat_late' | 'heartbeat_failed' | 'heartbeat_back'} type
+ * @property {'down' | 'recovered' | 'still_down' | 'keyword' | 'header_lost' | 'new_script' | 'weak_cookie' | 'no_https_redirect' | 'ssl_expiring' | 'monthly_report' | 'heartbeat_late' | 'heartbeat_failed' | 'heartbeat_back'} type
  * @property {number | null} siteId  null for alerts that are not about a site (heartbeats)
  * @property {number | null} [incidentId]
  * @property {Omit<import('./messages.js').AlertPayload, 'site_name' | 'site_url'>} payload
@@ -71,7 +71,13 @@ export async function drainOutbox(env, now, budget) {
     db.prepare("SELECT value FROM settings WHERE key = 'language'").first('value'),
   ]);
   const routes = channelRoutes(channels, links);
-  const channelsFor = (item) => routes.get(item.site_id) ?? routes.get(null) ?? [];
+  const channelsFor = (item) => {
+    const list = routes.get(item.site_id) ?? routes.get(null) ?? [];
+    // Reports are long and meant for clients: they go by email only.
+    if (!EMAIL_ONLY.has(item.type)) return list;
+    const own = list.filter((c) => c.type === 'email');
+    return own.length > 0 ? own : (routes.get(null) ?? []).filter((c) => c.type === 'email');
+  };
 
   const keys = items.flatMap((item) => channelsFor(item).map((c) => `${item.dedup_key}:${c.id}`));
   const done = new Set(
@@ -98,7 +104,7 @@ export async function drainOutbox(env, now, budget) {
 
     // Maintenance mode: the site is still checked, but its alerts are not sent.
     // The check happens at send time, so alerts queued before maintenance started are held back too.
-    if (item.site_maintenance === 1) {
+    if (item.site_maintenance === 1 && !EMAIL_ONLY.has(item.type)) {
       writes.push(event(null, `${item.dedup_key}:maintenance`, 'suppressed', { reason: 'maintenance' }), deleteItem.bind(item.id));
       stats.suppressed++;
       continue;
@@ -144,6 +150,9 @@ export async function drainOutbox(env, now, budget) {
   if (writes.length > 0) await db.batch(writes);
   return stats;
 }
+
+/** Message types sent only to email channels. */
+const EMAIL_ONLY = new Set(['monthly_report']);
 
 /**
  * Which enabled channels each site's alerts go to. A site with its own channels
