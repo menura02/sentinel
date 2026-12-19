@@ -8,6 +8,7 @@ import { shareFromRow } from './customers.js';
 import { getSiteDetail } from './detail.js';
 import { buildReport, previousMonth } from './reports/monthly.js';
 import { displayStatus } from './status.js';
+import { windowOpenSql } from './maintenance.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -28,7 +29,8 @@ export async function listCustomerSites(db, customerId, now) {
                 WHERE i.site_id = s.id AND i.type = 'domain_expiry' AND i.enabled = 1 LIMIT 1) AS domain_expires_at,
               (SELECT grade FROM scores sc WHERE sc.site_id = s.id ORDER BY sc.day DESC LIMIT 1) AS grade,
               (SELECT json_group_array(json_object('kind', f.kind, 'severity', f.severity)) FROM findings f
-                WHERE f.site_id = s.id AND f.resolved_at IS NULL) AS findings
+                WHERE f.site_id = s.id AND f.resolved_at IS NULL) AS findings,
+              ${windowOpenSql('s', '?2')} AS window_open
          FROM site_customers c
          JOIN sites s ON s.id = c.site_id
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -36,7 +38,7 @@ export async function listCustomerSites(db, customerId, now) {
         WHERE c.customer_id = ?1
         ORDER BY s.name COLLATE NOCASE, s.id`,
     )
-    .bind(customerId)
+    .bind(customerId, now)
     .all();
   if (results.length === 0) return [];
 
@@ -48,7 +50,7 @@ export async function listCustomerSites(db, customerId, now) {
     const site = {
       id: r.id,
       name: r.name,
-      status: displayStatus(r, r.health),
+      status: displayStatus({ active: r.active, maintenance: r.maintenance === 1 || r.window_open === 1 }, r.health),
       share: { uptime: share.uptime, response: share.response, incidents: share.incidents, report: share.report },
     };
     if (share.uptime) Object.assign(site, { uptime_24h: u?.d1 ?? null, uptime_7d: u?.d7 ?? null, uptime_30d: u?.d30 ?? null });
