@@ -74,7 +74,7 @@ describe('runTick', () => {
   it('does nothing when no site is due', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [] });
+    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [], reminders: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -243,6 +243,25 @@ describe('retry and confirmation', () => {
     const transitions = [];
     for (let m = 0; m < 3; m++) transitions.push((await tick(t0 + m * MINUTE)).results[0].transition);
     expect(transitions).toEqual([null, null, 'down']);
+  });
+});
+
+describe('still down reminders', () => {
+  it('reminds about an open incident on ticks where the site is not due', async () => {
+    const id = addSite('https://a.example', 60);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+    db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'fail_confirm_count'").run();
+
+    const first = await tick(t0, { now: () => t0 });
+    expect(first.results[0].transition).toBe('down');
+
+    const reminders = [];
+    for (let m = 1; m <= 40; m++) {
+      const r = await tick(t0 + m * MINUTE, { now: () => t0 + m * MINUTE });
+      expect(r.checked).toBe(0);
+      reminders.push(...r.reminders.map((x) => [m, x.siteId, x.reminderCount]));
+    }
+    expect(reminders).toEqual([[30, id, 1]]);
   });
 });
 
