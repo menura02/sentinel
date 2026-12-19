@@ -26,8 +26,8 @@
  */
 
 const CAUSES = {
-  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası' },
-  en: { timeout: 'timeout', network: 'connection error' },
+  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası', connect_failed: 'bağlantı kurulamadı', blocked: 'Cloudflare bu adrese bağlanmaya izin vermiyor' },
+  en: { timeout: 'timeout', network: 'connection error', connect_failed: 'connection failed', blocked: 'Cloudflare does not allow connections to this address' },
 };
 
 const TEXT = {
@@ -53,6 +53,8 @@ const TEXT = {
     ],
     heartbeat_failed: (p) => [`🔴 HEARTBEAT HATA BİLDİRDİ: ${p.heartbeat_name}`, 'Görev /fail adresine ping gönderdi.'],
     heartbeat_back: (p) => [`🟢 HEARTBEAT DÜZELDİ: ${p.heartbeat_name}`, 'Gecikmeden sonra yeniden ping geldi.'],
+    port_down: (p) => [`🔴 PORT KAPALI: ${p.label}`, `${p.host}:${p.port}`, `Neden: ${cause('tr', p.cause)}`],
+    port_up: (p) => [`🟢 PORT AÇILDI: ${p.label}`, `${p.host}:${p.port}`, `Kesinti süresi: ${duration('tr', p.closed_at - p.opened_at)}`],
     weak_cookie: (p) => [`🟠 ZAYIF ÇEREZ: ${p.site_name}`, p.site_url, `Çerez: ${p.cookie}`, `Eksik: ${(p.missing ?? []).join(', ')}`],
     no_https_redirect: (p) => [`🟠 HTTPS YÖNLENDİRMESİ YOK: ${p.site_name}`, p.site_url, 'http:// adresi https:// adresine yönlendirmiyor.'],
     new_script: (p) => [
@@ -131,6 +133,8 @@ const TEXT = {
     ],
     heartbeat_failed: (p) => [`🔴 HEARTBEAT REPORTED FAILURE: ${p.heartbeat_name}`, 'The job pinged its /fail address.'],
     heartbeat_back: (p) => [`🟢 HEARTBEAT BACK: ${p.heartbeat_name}`, 'Pings arrive again after the delay.'],
+    port_down: (p) => [`🔴 PORT DOWN: ${p.label}`, `${p.host}:${p.port}`, `Cause: ${cause('en', p.cause)}`],
+    port_up: (p) => [`🟢 PORT BACK: ${p.label}`, `${p.host}:${p.port}`, `Downtime: ${duration('en', p.closed_at - p.opened_at)}`],
     weak_cookie: (p) => [`🟠 WEAK COOKIE: ${p.site_name}`, p.site_url, `Cookie: ${p.cookie}`, `Missing: ${(p.missing ?? []).join(', ')}`],
     no_https_redirect: (p) => [`🟠 NO HTTPS REDIRECT: ${p.site_name}`, p.site_url, 'The http:// address does not redirect to https://.'],
     new_script: (p) => [
@@ -194,13 +198,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
   },
 };
 

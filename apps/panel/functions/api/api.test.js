@@ -20,6 +20,8 @@ import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
 import * as heartbeatRoute from './heartbeats/[id]/index.js';
 import * as workerRoute from './worker.js';
+import * as portsRoute from './ports/index.js';
+import * as portRoute from './ports/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
@@ -355,6 +357,36 @@ describe('GET /api/worker', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ stale: false, last_error: null });
     const denied = await workerRoute.onRequestGet({ ...context({ auth: false }), env: { ...ctx.env } });
+    expect(denied.status).toBe(401);
+  });
+});
+
+describe('port monitors API', () => {
+  it('creates, lists, pauses and deletes a monitor behind Access', async () => {
+    const db = createTestD1();
+    const ctx = (method, body, id) => {
+      const c = context({ id: String(id ?? 1) });
+      c.env.DB = db;
+      c.request = new Request('https://panel.example/api/ports', {
+        method,
+        headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return c;
+    };
+    const bad = await portsRoute.onRequestPost(ctx('POST', { name: 'Mail', host: '10.0.0.1', port: 25 }));
+    expect(bad.status).toBe(422);
+    expect((await bad.json()).fields).toEqual({ host: 'invalid_host', port: 'port_25' });
+    const created = await portsRoute.onRequestPost(ctx('POST', { name: 'Mail', host: 'mail.example.com', port: 993, tls: true }));
+    expect(created.status).toBe(201);
+    const { port } = await created.json();
+    expect(port).toMatchObject({ name: 'Mail', host: 'mail.example.com', port: 993, tls: true, state: 'UNKNOWN' });
+    expect((await (await portsRoute.onRequestGet(ctx('GET'))).json()).ports).toHaveLength(1);
+    expect((await portRoute.onRequestPatch(ctx('PATCH', { active: false }, port.id))).status).toBe(200);
+    expect((await (await portsRoute.onRequestGet(ctx('GET'))).json()).ports[0].state).toBe('PAUSED');
+    expect((await portRoute.onRequestDelete(ctx('DELETE', undefined, port.id))).status).toBe(200);
+    expect((await portRoute.onRequestDelete(ctx('DELETE', undefined, port.id))).status).toBe(404);
+    const denied = await portsRoute.onRequestGet({ ...context({ auth: false }), env: { ...context().env, DB: db } });
     expect(denied.status).toBe(401);
   });
 });
