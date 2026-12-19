@@ -795,6 +795,21 @@ async function reviewCert(site, entry, action) {
   await load();
 }
 
+/* ---------- second-location confirmation ---------- */
+
+async function loadSecondLocation() {
+  const result = await api('/settings/second-location');
+  if (result.ok) /** @type {HTMLInputElement} */ ($('second-enabled')).checked = result.data.enabled;
+}
+
+/** @param {SubmitEvent} event */
+async function submitSecondLocation(event) {
+  event.preventDefault();
+  const enabled = /** @type {HTMLInputElement} */ ($('second-enabled')).checked;
+  const result = await api('/settings/second-location', { method: 'PUT', body: { enabled } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+}
+
 /* ---------- SEO spam keywords ---------- */
 
 async function loadSpamKeywords() {
@@ -1351,6 +1366,7 @@ $('hb-form').addEventListener('submit', submitHeartbeat);
 $('port-form').addEventListener('submit', submitPort);
 $('int-form').addEventListener('submit', submitIntegration);
 $('spam-form').addEventListener('submit', submitSpamKeywords);
+$('second-form').addEventListener('submit', submitSecondLocation);
 $('int-type').addEventListener('change', toggleSelectors);
 
 window.addEventListener('hashchange', route);
@@ -1361,6 +1377,7 @@ new ResizeObserver(() => {
 await setLanguage(pickLanguage());
 await load();
 await loadSpamKeywords();
+await loadSecondLocation();
 await route();
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;

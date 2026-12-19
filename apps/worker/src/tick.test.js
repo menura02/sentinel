@@ -593,6 +593,61 @@ describe('API checks', () => {
   });
 });
 
+describe('second-location confirmation', () => {
+  const GP = 'https://api.globalping.io/v1/measurements';
+  beforeEach(() => {
+    db.raw.prepare("UPDATE settings SET value = '1' WHERE key = 'fail_confirm_count'").run();
+    db.raw.prepare("INSERT INTO settings (key, value) VALUES ('second_location', '1')").run();
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+  });
+  const env = (email) => ({ DB: db, EMAIL: email, ALERT_EMAIL_FROM: 'a@x.example', ALERT_EMAIL_OPS: 'b@x.example' });
+  /** The site fails; Globalping probes answer with the given status code. */
+  const stub = (probeStatus) => vi.fn(async (url, init) => {
+    const u = String(url);
+    if (u === GP) return Response.json({ id: 'm1', probesCount: 1 }, { status: 202 });
+    if (u.startsWith(GP)) return Response.json({ status: 'finished', results: [{ probe: { country: 'DE', city: 'Berlin' }, result: { status: 'finished', statusCode: probeStatus } }] });
+    return new Response('', { status: 503 });
+  });
+
+  it('holds the down alert when another location reaches the site', async () => {
+    const id = addSite('https://shop.example', 1);
+    vi.stubGlobal('fetch', stub(200));
+    const email = { send: vi.fn(async () => ({})) };
+    await runTick(env(email), t0, { sleep: async () => {}, dailyJobs: false });
+    expect(email.send).not.toHaveBeenCalled();
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM incidents WHERE site_id = ?").get(id).n).toBe(0);
+    expect(db.raw.prepare("SELECT status FROM events WHERE type = 'second_location'").get()).toEqual({ status: 'suppressed' });
+  });
+
+  it('sends the down alert with the places that confirmed it', async () => {
+    addSite('https://shop.example', 1);
+    vi.stubGlobal('fetch', stub(503));
+    db.raw.prepare("UPDATE settings SET value = 'en' WHERE key = 'language'").run();
+    const email = { send: vi.fn(async () => ({})) };
+    await runTick(env(email), t0, { sleep: async () => {}, dailyJobs: false });
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(email.send.mock.calls[0][0].text).toContain('Also unreachable from elsewhere: Berlin, DE.');
+  });
+
+  it('asks nobody when the option is off', async () => {
+    db.raw.prepare("UPDATE settings SET value = '0' WHERE key = 'second_location'").run();
+    addSite('https://shop.example', 1);
+    const fetchMock = stub(200);
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick(env({ send: vi.fn(async () => ({})) }), t0, { sleep: async () => {}, dailyJobs: false });
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith(GP))).toBe(false);
+  });
+
+  it('skips confirmation when the checks leave too little budget', async () => {
+    for (let i = 0; i < MAX_SITES_PER_TICK; i++) addSite(`https://s${i}.example`, 1);
+    const fetchMock = stub(200);
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick(env({ send: vi.fn(async () => ({})) }), t0, { sleep: async () => {}, dailyJobs: false });
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith(GP))).toBe(false);
+  });
+});
+
 describe('heartbeats', () => {
   it('sends a late alert on the tick after the deadline', async () => {
     db.raw.prepare("INSERT INTO heartbeats (name, token_hash, interval_min, grace_min, created_at) VALUES ('Backup', ?, 5, 0, ?)").run('a'.repeat(64), t0);

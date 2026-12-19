@@ -20,6 +20,7 @@ import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
 import * as heartbeatRoute from './heartbeats/[id]/index.js';
 import * as workerRoute from './worker.js';
+import * as secondRoute from './settings/second-location.js';
 import * as portsRoute from './ports/index.js';
 import * as portRoute from './ports/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
@@ -388,5 +389,25 @@ describe('port monitors API', () => {
     expect((await portRoute.onRequestDelete(ctx('DELETE', undefined, port.id))).status).toBe(404);
     const denied = await portsRoute.onRequestGet({ ...context({ auth: false }), env: { ...context().env, DB: db } });
     expect(denied.status).toBe(401);
+  });
+});
+
+describe('second-location setting', () => {
+  it('is off by default and can be turned on', async () => {
+    const db = createTestD1();
+    const ctx = (method, body) => {
+      const c = context();
+      c.env.DB = db;
+      c.request = new Request('https://panel.example/api/settings/second-location', {
+        method,
+        headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return c;
+    };
+    expect(await (await secondRoute.onRequestGet(ctx('GET'))).json()).toEqual({ enabled: false });
+    expect((await secondRoute.onRequestPut(ctx('PUT', { enabled: 'yes' }))).status).toBe(400);
+    expect((await secondRoute.onRequestPut(ctx('PUT', { enabled: true }))).status).toBe(200);
+    expect(await (await secondRoute.onRequestGet(ctx('GET'))).json()).toEqual({ enabled: true });
   });
 });
