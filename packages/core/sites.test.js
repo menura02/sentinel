@@ -40,6 +40,14 @@ describe('validateSiteInput', () => {
 });
 
 describe('validateChannelInput', () => {
+  it('accepts Slack, Discord and webhook channels and refuses signing key names', () => {
+    for (const type of ['slack', 'discord', 'webhook']) {
+      expect(validateChannelInput({ type, name: 'Ops', secret_name: `ALERT_${type.toUpperCase()}_OPS` }).ok).toBe(true);
+    }
+    expect(validateChannelInput({ type: 'sms', name: 'Ops', secret_name: 'ALERT_SMS' }).ok).toBe(false);
+    expect(validateChannelInput({ type: 'webhook', name: 'Ops', secret_name: 'ALERT_WEBHOOK_OPS_SIGNING_KEY' }).ok).toBe(false);
+  });
+
   it('accepts ALERT_ secret names only', () => {
     expect(validateChannelInput({ type: 'telegram', name: 'Ops', secret_name: 'ALERT_TELEGRAM_OPS' }).ok).toBe(true);
     for (const secret_name of ['TELEGRAM_BOT_TOKEN', 'ALERT_EMAIL_FROM', 'alert_x', 'ALERT_', 'ACCESS_AUD', 'ops@example.com']) {

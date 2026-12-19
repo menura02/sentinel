@@ -2,30 +2,33 @@
  * Alert channel management for the dashboard API.
  *
  * A channel row stores the NAME of the Wrangler secret that holds the Telegram
- * chat id or email address, never the value. Names must start with ALERT_ so a
+ * chat id, the email address or the webhook URL, never the value. Names must start with ALERT_ so a
  * channel can never point at another secret such as the bot token.
  */
 
 const SECRET_NAME = /^ALERT_[A-Z0-9_]{1,58}$/;
 const RESERVED = new Set(['ALERT_EMAIL_FROM']);
 
+/** Channel types; Slack, Discord and webhook secrets hold a webhook URL. */
+export const CHANNEL_TYPES = ['telegram', 'email', 'slack', 'discord', 'webhook'];
+
 /**
  * @param {Record<string, unknown>} body
- * @returns {{ ok: true, value: { type: 'telegram' | 'email', name: string, secret_name: string, is_default: boolean } } | { ok: false, errors: Record<string, string> }}
+ * @returns {{ ok: true, value: { type: 'telegram' | 'email' | 'slack' | 'discord' | 'webhook', name: string, secret_name: string, is_default: boolean } } | { ok: false, errors: Record<string, string> }}
  */
 export function validateChannelInput(body) {
   /** @type {Record<string, string>} */
   const errors = {};
   const type = body.type;
-  if (type !== 'telegram' && type !== 'email') errors.type = 'invalid';
+  if (typeof type !== 'string' || !CHANNEL_TYPES.includes(type)) errors.type = 'invalid';
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name) errors.name = 'required';
   else if (name.length > 100) errors.name = 'too_long';
   const secret = typeof body.secret_name === 'string' ? body.secret_name.trim() : '';
-  if (!SECRET_NAME.test(secret) || RESERVED.has(secret)) errors.secret_name = 'invalid_secret_name';
+  if (!SECRET_NAME.test(secret) || RESERVED.has(secret) || secret.endsWith('_SIGNING_KEY')) errors.secret_name = 'invalid_secret_name';
   if (body.is_default !== undefined && typeof body.is_default !== 'boolean') errors.is_default = 'invalid';
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { type: /** @type {'telegram' | 'email'} */ (type), name, secret_name: secret, is_default: body.is_default !== false } };
+  return { ok: true, value: { type: /** @type {any} */ (type), name, secret_name: secret, is_default: body.is_default !== false } };
 }
 
 /**
