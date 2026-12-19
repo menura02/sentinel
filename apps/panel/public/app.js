@@ -223,6 +223,9 @@ function renderSites() {
         Array.isArray(site.takeover) && site.takeover.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('takeover.list') }, site.takeover.map((name) =>
             h('li', {}, [h('span', { text: t('takeover.tag') }), h('code', { class: 'num', text: name })]))),
+        Array.isArray(site.lookalikes) && site.lookalikes.length > 0 &&
+          h('ul', { class: 'broken-links', 'aria-label': t('lookalike.list') }, site.lookalikes.map((name) =>
+            h('li', {}, [h('span', { text: t('lookalike.tag') }), h('code', { class: 'num', text: name })]))),
         Array.isArray(site.seo_spam) && site.seo_spam.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('spam.list') }, site.seo_spam.map((code) =>
             h('li', {}, [h('span', { text: t('spam.tag') }), t(`spam.reason.${code}`)]))),
