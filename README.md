@@ -38,7 +38,8 @@ Sentinel does more than check whether your sites are up. It looks at them from t
 See [Security monitoring](#security-monitoring) for how each check works.
 
 ### Alerts
-- **Telegram, email, Slack, Discord and webhooks**, with deduplication
+- **Telegram, email, Slack, Discord, webhooks, and phone push through ntfy and Pushover**, with deduplication
+- **Wake-up alerts:** outages are pushed at the highest priority, and Pushover can repeat them until someone acknowledges
 - **Few false alarms:** immediate retry, consecutive-failure confirmation and recovery confirmation (see [Alert reliability](#alert-reliability))
 - **Reminders:** "still down after 30 minutes" follow-ups, so a missed alert at night is caught by the next one
 - **Per-site channels:** send a client's alerts straight to that client's Telegram group or email address
@@ -248,7 +249,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `heartbeats` | Name, hashed token, interval, grace period, last ping |
 | `maintenance_windows` | Scheduled maintenance: site (or every site), start, end, repeat period, note |
 | `port_monitors` | Host, port, TLS flag, interval and the latest result of each TCP port monitor |
-| `channels` | Alert channels (Telegram, email, Slack, Discord, webhook) by the name of the secret that holds the chat id, address or URL |
+| `channels` | Alert channels (Telegram, email, Slack, Discord, webhook, ntfy, Pushover) by the name of the secret that holds the chat id, address, URL or user key |
 | `customers` | Status page customers: name, SHA-256 hash and masked form of their email |
 | `site_customers` | Which sites each customer can see |
 | `site_share` | What customers can see for each site |
@@ -463,6 +464,11 @@ Until this is done, every `/api` request is refused, so the dashboard shows noth
 
   To verify that a request came from Sentinel, also set `ALERT_WEBHOOK_OPS_SIGNING_KEY`. Each request then carries `X-Sentinel-Timestamp` (Unix seconds) and `X-Sentinel-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<raw body>` with that key. Reject requests whose timestamp is more than a few minutes old.
 
+- **ntfy (phone push):** install the [ntfy](https://ntfy.sh) app, subscribe to a hard-to-guess topic, and put the topic URL (`https://ntfy.sh/<topic>`, or a topic on your own ntfy server) in a secret such as `ALERT_NTFY_ME`. For a protected topic, put an access token in `ALERT_NTFY_ME_TOKEN`.
+- **Pushover (phone push):** create an application at Pushover and put its token in `PUSHOVER_APP_TOKEN`; put your user or group key in a secret such as `ALERT_PUSHOVER_ONCALL`. Set `ALERT_PUSHOVER_ONCALL_EMERGENCY` to `1` to use emergency priority for outages: Pushover then repeats the alert every 5 minutes for up to an hour until someone acknowledges it on their phone. A Pushover group key sends to everyone in the group, which works as a simple on-call list.
+
+Push alerts carry a priority: outages (down, still down, port down, late or failed heartbeat) go out at the highest priority, which breaks through do not disturb on most phones; security alerts at high priority; recoveries at normal priority; monthly reports quietly. ntfy topics on the public server are readable by anyone who knows the name, so pick a long random one.
+
 Slack, Discord and webhook URLs are credentials: anyone who has one can post to your channel, so they live only in Wrangler secrets and are never shown in the dashboard. Redirects are not followed; 429 and 5xx answers are retried with backoff.
 
 Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of defence.
@@ -523,6 +529,10 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] DNS blocklist (DNSBL) monitoring for a site's IP addresses and domain
 - [x] Tests for the certificate, DNS change and `security.txt` checks
 
+**v0.7: phone alerts and team access**
+- [x] ntfy and Pushover channels, with outage alerts at the highest priority and optional Pushover emergency repeats
+- [ ] Team roles (admin and read-only) and API access with Cloudflare Access service tokens
+
 ## License
 
 Sentinel is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). If you run a modified version as a network service, you must make your source code available to its users. See [LICENSE](LICENSE).
@@ -533,7 +543,7 @@ Sentinel is licensed under the **GNU Affero General Public License v3.0** (AGPL-
 
 **Sentinel**, tamamen Cloudflare'in ücretsiz katmanında çalışan, kendi hesabına kurduğun bir site sağlık ve güvenlik izleme aracıdır.
 
-Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretleri de izler: yeni eklenen yabancı script'ler, kaybolan güvenlik başlıkları, zayıflayan çerezler. Telegram, e-posta, Slack, Discord ya da webhook ile haber verir. Her site için kontrol sıklığını ayrı seçebilirsin (1, 5, 15, 30 ya da 60 dakika). Panel Türkçe ve İngilizce, açık ve koyu temalıdır.
+Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretleri de izler: yeni eklenen yabancı script'ler, kaybolan güvenlik başlıkları, zayıflayan çerezler. Telegram, e-posta, Slack, Discord, webhook ya da telefon bildirimiyle (ntfy, Pushover) haber verir. Her site için kontrol sıklığını ayrı seçebilirsin (1, 5, 15, 30 ya da 60 dakika). Panel Türkçe ve İngilizce, açık ve koyu temalıdır.
 
 ### Özellikler
 
@@ -555,7 +565,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 > **Sorumlu kullanım:** Bu kontrolleri yalnızca sahibi olduğun ya da yazılı izin aldığın sitelerde çalıştır. Başkalarının sitelerinde açık dosya ve alt alan adı taraması yasa dışı olabilir.
 
-**Uyarılar:** Telegram, e-posta, Slack, Discord ve webhook; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; bir kez, her gün ya da her hafta tekrarlanan planlı bakım pencereleri; test bildirimi butonu.
+**Uyarılar:** Telegram, e-posta, Slack, Discord, webhook ve ntfy ya da Pushover ile telefon bildirimi (kesintiler en yüksek öncelikle; Pushover onaylanana kadar tekrarlayabilir); anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; bir kez, her gün ya da her hafta tekrarlanan planlı bakım pencereleri; test bildirimi butonu.
 
 **Raporlama ve entegrasyonlar:** Site detay sayfası (24 saatlik yanıt grafiği, 30 günlük çalışma çubukları, olay zaman çizelgesi), aylık müşteri raporu, müşteri durum sayfası, Google Search Console, Brevo, e-posta DNS kayıtları ve alan adı bitiş tarihi.
 

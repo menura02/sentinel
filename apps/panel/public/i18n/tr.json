@@ -65,7 +65,7 @@
   "channels.email": "E-posta",
   "channels.name": "Ad",
   "channels.secret": "Sır adı",
-  "channels.secretHint": "Sohbet kimliği, e-posta adresi ya da webhook adresi worker'da Wrangler sırrı olarak saklanır: npx wrangler secret put ALERT_…",
+  "channels.secretHint": "Sohbet kimliği, e-posta adresi, webhook adresi, ntfy konu adresi ya da Pushover kullanıcı anahtarı worker'da Wrangler sırrı olarak saklanır: npx wrangler secret put ALERT_…",
   "channels.disabled": "Kapalı",
   "toast.saved": "Kaydedildi.",
   "toast.deleted": "Silindi.",
@@ -403,5 +403,8 @@
   "dnsbl.list": "Kara listedeki adresler",
   "dnsbl.tag": "Kara listede",
   "score.issue.dnsbl": "Kara listede: {detail}",
-  "statusPage.finding.dnsbl": "Kara listede"
+  "statusPage.finding.dnsbl": "Kara listede",
+  "channels.ntfy": "ntfy (telefon bildirimi)",
+  "channels.pushover": "Pushover (telefon bildirimi)",
+  "channels.pushHint": "ntfy için sır, konu adresini tutar (https://ntfy.sh/konu-adı); korumalı konularda erişim anahtarını <sır adı>_TOKEN sırrına koy. Pushover için sır, kullanıcı ya da grup anahtarını tutar; uygulama anahtarı PUSHOVER_APP_TOKEN sırrındadır. Kesinti uyarıları en yüksek öncelikle gider ve rahatsız etmeyin modunu aşar. <sır adı>_EMERGENCY = 1 ise Pushover kesinti bildirimini telefonda onaylanana kadar 5 dakikada bir, en fazla 1 saat tekrarlar."
 }

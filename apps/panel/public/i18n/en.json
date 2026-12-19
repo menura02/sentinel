@@ -65,7 +65,7 @@
   "channels.email": "Email",
   "channels.name": "Name",
   "channels.secret": "Secret name",
-  "channels.secretHint": "The chat id, email address or webhook URL is stored as a Wrangler secret on the worker: npx wrangler secret put ALERT_…",
+  "channels.secretHint": "The chat id, email address, webhook URL, ntfy topic URL or Pushover user key is stored as a Wrangler secret on the worker: npx wrangler secret put ALERT_…",
   "channels.disabled": "Disabled",
   "toast.saved": "Saved.",
   "toast.deleted": "Deleted.",
@@ -403,5 +403,8 @@
   "dnsbl.list": "Blocklisted addresses",
   "dnsbl.tag": "Blocklisted",
   "score.issue.dnsbl": "Blocklisted: {detail}",
-  "statusPage.finding.dnsbl": "Blocklisted"
+  "statusPage.finding.dnsbl": "Blocklisted",
+  "channels.ntfy": "ntfy (phone push)",
+  "channels.pushover": "Pushover (phone push)",
+  "channels.pushHint": "For ntfy the secret holds the topic URL (https://ntfy.sh/topic-name); for a protected topic put an access token in <secret name>_TOKEN. For Pushover the secret holds the user or group key; the application token is in PUSHOVER_APP_TOKEN. Outage alerts go out at the highest priority and break through do not disturb. With <secret name>_EMERGENCY set to 1, Pushover repeats an outage alert every 5 minutes for up to an hour until it is acknowledged on a phone."
 }

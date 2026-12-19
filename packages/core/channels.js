@@ -9,12 +9,17 @@
 const SECRET_NAME = /^ALERT_[A-Z0-9_]{1,58}$/;
 const RESERVED = new Set(['ALERT_EMAIL_FROM']);
 
-/** Channel types; Slack, Discord and webhook secrets hold a webhook URL. */
-export const CHANNEL_TYPES = ['telegram', 'email', 'slack', 'discord', 'webhook'];
+/**
+ * Channel types. Slack, Discord and webhook secrets hold a webhook URL, ntfy
+ * secrets a topic URL and Pushover secrets a user or group key.
+ */
+export const CHANNEL_TYPES = ['telegram', 'email', 'slack', 'discord', 'webhook', 'ntfy', 'pushover'];
+/** Suffixes of the companion secrets a channel may read; a channel cannot point at one of them. */
+const COMPANION = /_(SIGNING_KEY|TOKEN|EMERGENCY)$/;
 
 /**
  * @param {Record<string, unknown>} body
- * @returns {{ ok: true, value: { type: 'telegram' | 'email' | 'slack' | 'discord' | 'webhook', name: string, secret_name: string, is_default: boolean } } | { ok: false, errors: Record<string, string> }}
+ * @returns {{ ok: true, value: { type: 'telegram' | 'email' | 'slack' | 'discord' | 'webhook' | 'ntfy' | 'pushover', name: string, secret_name: string, is_default: boolean } } | { ok: false, errors: Record<string, string> }}
  */
 export function validateChannelInput(body) {
   /** @type {Record<string, string>} */
@@ -25,7 +30,7 @@ export function validateChannelInput(body) {
   if (!name) errors.name = 'required';
   else if (name.length > 100) errors.name = 'too_long';
   const secret = typeof body.secret_name === 'string' ? body.secret_name.trim() : '';
-  if (!SECRET_NAME.test(secret) || RESERVED.has(secret) || secret.endsWith('_SIGNING_KEY')) errors.secret_name = 'invalid_secret_name';
+  if (!SECRET_NAME.test(secret) || RESERVED.has(secret) || COMPANION.test(secret)) errors.secret_name = 'invalid_secret_name';
   if (body.is_default !== undefined && typeof body.is_default !== 'boolean') errors.is_default = 'invalid';
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: { type: /** @type {any} */ (type), name, secret_name: secret, is_default: body.is_default !== false } };

@@ -48,6 +48,13 @@ describe('validateChannelInput', () => {
     expect(validateChannelInput({ type: 'webhook', name: 'Ops', secret_name: 'ALERT_WEBHOOK_OPS_SIGNING_KEY' }).ok).toBe(false);
   });
 
+  it('accepts ntfy and Pushover channels and refuses their companion secret names', () => {
+    expect(validateChannelInput({ type: 'ntfy', name: 'Phone', secret_name: 'ALERT_NTFY_ME' }).ok).toBe(true);
+    expect(validateChannelInput({ type: 'pushover', name: 'On call', secret_name: 'ALERT_PUSHOVER_ONCALL' }).ok).toBe(true);
+    expect(validateChannelInput({ type: 'ntfy', name: 'Phone', secret_name: 'ALERT_NTFY_ME_TOKEN' }).ok).toBe(false);
+    expect(validateChannelInput({ type: 'pushover', name: 'On call', secret_name: 'ALERT_PUSHOVER_ONCALL_EMERGENCY' }).ok).toBe(false);
+  });
+
   it('accepts ALERT_ secret names only', () => {
     expect(validateChannelInput({ type: 'telegram', name: 'Ops', secret_name: 'ALERT_TELEGRAM_OPS' }).ok).toBe(true);
     for (const secret_name of ['TELEGRAM_BOT_TOKEN', 'ALERT_EMAIL_FROM', 'alert_x', 'ALERT_', 'ACCESS_AUD', 'ops@example.com']) {
