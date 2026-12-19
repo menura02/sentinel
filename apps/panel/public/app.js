@@ -23,6 +23,7 @@ let heartbeats = [];
 let integrations = [];
 /** @type {any[]} */
 let customers = [];
+let ports = [];
 /** @type {{ last_tick_at: number | null, stale: boolean, last_error: { at: number, message: string } | null } | null} */
 let worker = null;
 /** What customers may see; a site's name and status are always shown. Defaults match the server's. */
@@ -115,10 +116,10 @@ async function api(path, options = {}) {
 }
 
 async function load() {
-  const [s, c, b, i, u, w] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker')]);
+  const [s, c, b, i, u, w, p] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers'), api('/worker'), api('/ports')]);
   // The worker banner is a hint: a failed request only hides it.
   worker = w.ok ? w.data : null;
-  if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok) {
+  if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok || !p.ok) {
     $('sites-message').textContent = t('sites.loadError');
     $('sites-message').hidden = false;
     return;
@@ -128,6 +129,7 @@ async function load() {
   heartbeats = b.data.heartbeats;
   integrations = i.data.integrations;
   customers = u.data.customers;
+  ports = p.data.ports;
   render();
 }
 
@@ -160,6 +162,7 @@ function render() {
   renderWorker();
   renderSites();
   renderHeartbeats();
+  renderPorts();
   renderIntegrations();
   renderChannels();
   renderCustomers();
@@ -312,6 +315,87 @@ function renderHeartbeats() {
       ]),
     );
   }
+}
+
+const PORT_BADGE = { UP: 'badge-UP', DOWN: 'badge-DOWN', UNKNOWN: '', PAUSED: '' };
+
+function renderPorts() {
+  const select = /** @type {HTMLSelectElement} */ ($('port-interval'));
+  const chosen = select.value || '5';
+  select.replaceChildren(...INTERVALS.map((n) => h('option', { value: n, text: t('form.intervalOption', { n }) })));
+  select.value = chosen;
+
+  const list = $('port-list');
+  list.replaceChildren();
+  const message = $('port-message');
+  message.hidden = ports.length > 0;
+  message.textContent = t('port.empty');
+  for (const port of ports) {
+    const last = port.last_check_at
+      ? `${t('port.lastCheck')}: ${formatTime(port.last_check_at)}${port.last_ms != null && !port.last_error ? ` · ${port.last_ms} ms` : ''}`
+      : `${t('port.lastCheck')}: ${t('site.never')}`;
+    list.append(
+      h('li', { class: 'channel' }, [
+        h('div', { class: 'channel-info' }, [
+          h('strong', { text: port.name }),
+          h('span', { class: `badge ${PORT_BADGE[port.state] ?? ''}`, text: t(`port.state.${port.state}`) }),
+          h('span', { class: 'mono', text: `${port.host.includes(':') ? `[${port.host}]` : port.host}:${port.port}${port.tls ? ' · TLS' : ''}` }),
+          h('span', { class: 'muted', text: t('site.interval', { n: port.interval_min }) }),
+          h('span', { class: 'hint', text: port.last_error ? `${last} · ${t(`port.error.${port.last_error}`)}` : last }),
+        ]),
+        h('div', { class: 'site-actions' }, [
+          h('button', {
+            type: 'button',
+            class: 'button button-ghost button-small',
+            text: t(port.active ? 'action.pause' : 'action.resume'),
+            onclick: () => setPortActive(port, !port.active),
+          }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeletePort(port) }),
+        ]),
+      ]),
+    );
+  }
+}
+
+async function submitPort(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const body = {
+    name: String(data.get('name') ?? ''),
+    host: String(data.get('host') ?? ''),
+    port: Number(data.get('port')),
+    interval_min: Number(data.get('interval_min')),
+    tls: data.get('tls') === 'on',
+  };
+  const result = await api('/ports', { method: 'POST', body });
+  if (result.status === 422) {
+    showFieldErrors('port', result.data.fields ?? {});
+    return;
+  }
+  showFieldErrors('port', {});
+  if (!result.ok) {
+    toast(t('error.generic'));
+    return;
+  }
+  form.reset();
+  toast(t('toast.saved'));
+  await load();
+}
+
+/** @param {{ id: number }} port @param {boolean} active */
+async function setPortActive(port, active) {
+  const result = await api(`/ports/${port.id}`, { method: 'PATCH', body: { active } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await load();
+}
+
+/** @param {{ id: number, name: string }} port */
+async function confirmDeletePort(port) {
+  if (!(await confirmAction(t('deletePort.title', { name: port.name }), t('deletePort.body')))) return;
+  const result = await api(`/ports/${port.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
 }
 
 async function submitHeartbeat(event) {
@@ -1245,6 +1329,7 @@ $('customer-form').addEventListener('submit', submitCustomer);
 $('customer-sites-form').addEventListener('submit', submitCustomerSites);
 $('customer-sites-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('customer-sites-dialog')).close());
 $('hb-form').addEventListener('submit', submitHeartbeat);
+$('port-form').addEventListener('submit', submitPort);
 $('int-form').addEventListener('submit', submitIntegration);
 $('spam-form').addEventListener('submit', submitSpamKeywords);
 $('int-type').addEventListener('change', toggleSelectors);

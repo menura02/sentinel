@@ -127,6 +127,48 @@
         </form>
       </section>
 
+      <section aria-labelledby="port-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="port-heading" data-i18n="port.heading">Port izleme</h2>
+        </div>
+        <p class="hint" data-i18n="port.intro"></p>
+        <p id="port-message" class="muted" hidden></p>
+        <ul id="port-list" class="channel-list"></ul>
+
+        <form id="port-form" class="channel-form" novalidate>
+          <h3 data-i18n="port.add">Port ekle</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="port-name" data-i18n="port.name">Ad</label>
+              <input id="port-name" name="name" required maxlength="100" autocomplete="off" aria-describedby="port-name-error">
+              <p id="port-name-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="port-host" data-i18n="port.host">Sunucu</label>
+              <input id="port-host" name="host" class="mono" required maxlength="253" placeholder="mail.example.com"
+                     autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="port-host-error">
+              <p id="port-host-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="port-port" data-i18n="port.port">Port</label>
+              <input id="port-port" name="port" class="mono" type="number" min="1" max="65535" step="1" required aria-describedby="port-port-error">
+              <p id="port-port-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="port-interval" data-i18n="form.interval">Kontrol sıklığı</label>
+              <select id="port-interval" name="interval_min" aria-describedby="port-interval_min-error"></select>
+              <p id="port-interval_min-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <label class="check">
+            <input type="checkbox" name="tls" aria-describedby="port-tls-hint">
+            <span data-i18n="port.tls">TLS ile bağlan</span>
+          </label>
+          <p id="port-tls-hint" class="hint" data-i18n="port.tlsHint"></p>
+          <button type="submit" class="button button-primary" data-i18n="port.add">Port ekle</button>
+        </form>
+      </section>
+
       <section aria-labelledby="int-heading" class="panel">
         <div class="panel-head">
           <h2 id="int-heading" data-i18n="int.heading">Entegrasyonlar</h2>

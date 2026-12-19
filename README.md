@@ -16,6 +16,7 @@ Sentinel does more than check whether your sites are up. It looks at them from t
 - **SSL expiry:** warns 14 days before a certificate expires
 - **Broken links:** scans same-origin links on each homepage once a day
 - **Heartbeat monitoring:** your own jobs (backups, cron scripts) ping Sentinel; if a ping is late, you get an alert
+- **TCP port monitors:** checks that a port such as mail (587, 993), a database or SSH accepts connections, optionally over TLS, with its own interval
 
 ### Security
 - **Security headers:** checks 6 common headers and alerts when one disappears
@@ -120,6 +121,7 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 | **No HTTPS redirect** | `http://` does not redirect to `https://` (checked daily) |
 | **SSL expiring** | the certificate expires in 14 days or less (at most once a day) |
 | **Heartbeat late** | a ping has not arrived within its interval plus grace period |
+| **Port down** | a TCP port monitor fails 2 consecutive checks; a "port back" alert follows after 2 successes |
 | **Flagged unsafe** | Google Safe Browsing lists the URL (only if enabled) |
 | **DNS changed** | an A, AAAA, NS or MX record differs from the approved set |
 | **Exposed file** | a sensitive file such as `/.git/HEAD` or `/.env` is publicly reachable |
@@ -165,6 +167,15 @@ curl -fsS https://<your-dashboard>/hb/<token>/fail   # report an explicit failur
 
 You set the expected interval and a grace period. If no ping arrives in time, Sentinel alerts you.
 
+### TCP port monitors
+
+Some services do not speak HTTP: mail servers, databases, SSH, game servers. A port monitor opens a TCP connection to `host:port` at its own interval (1, 5, 15, 30 or 60 minutes) through the Workers [TCP socket API](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) and closes it as soon as it is established. With **TLS** on, the TLS handshake must succeed too (TLS 1.2 or later, with a certificate from a public CA), which suits ports such as 465, 993 and 995.
+
+- A connection that does not open within 10 seconds counts as a failure. The same confirmation counts as sites apply: an outage is confirmed after 2 consecutive failures and closed after 2 successes, each with one alert to the default channels.
+- Up to 10 monitors are checked per tick, from the subrequest budget the site checks leave, and each connection is counted as one subrequest.
+- Cloudflare does not allow connections to port 25, to private and loopback addresses, or to Cloudflare's own IP ranges, so a server behind Cloudflare's proxy cannot be checked by its proxied address. Sentinel refuses port 25 and private addresses when the monitor is added; a blocked connection is reported as such.
+- Port monitors are managed in the dashboard's **Port monitors** section, where each can be paused or deleted.
+
 ### Customer status page
 
 `/status` is a separate page for your customers. You keep seeing every site in the dashboard; a customer sees only the sites you assign to them.
@@ -206,6 +217,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `scores` | Daily security grade per site, for trends and reports |
 | `incidents` | Opened and closed incidents with duration, used for timelines and reports |
 | `heartbeats` | Name, hashed token, interval, grace period, last ping |
+| `port_monitors` | Host, port, TLS flag, interval and the latest result of each TCP port monitor |
 | `channels` | Alert channels (Telegram, email, Slack, Discord, webhook) by the name of the secret that holds the chat id, address or URL |
 | `customers` | Status page customers: name, SHA-256 hash and masked form of their email |
 | `site_customers` | Which sites each customer can see |
@@ -464,7 +476,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Daily jobs isolated from the checks: a failing job never loses a down alert
 - [x] Worker watchdog: a dashboard warning when ticks stop, plus an optional external ping
 - [x] Webhook, Slack and Discord channels
-- [ ] TCP port monitors
+- [x] TCP port monitors
 - [ ] API checks: method, headers, body, expected status and JSON assertions
 - [ ] Second-location confirmation before a down alert
 
@@ -482,7 +494,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 ### Özellikler
 
-**Erişilebilirlik:** Çalışma durumu ve yanıt süresi, anahtar kelime kontrolü, SSL bitiş tarihi, kırık linkler, heartbeat izleme (yedekleme gibi görevlerin "ben çalıştım" sinyali).
+**Erişilebilirlik:** Çalışma durumu ve yanıt süresi, anahtar kelime kontrolü, SSL bitiş tarihi, kırık linkler, heartbeat izleme (yedekleme gibi görevlerin "ben çalıştım" sinyali), TCP port izleme (e-posta, veritabanı, SSH gibi HTTP dışı servisler).
 
 **Güvenlik:** 6 güvenlik başlığı, script değişikliği izleme (sayfaya yeni bir alan adından script eklenirse uyarı), HTTP'den HTTPS'e yönlendirme, çerez bayrakları (`Secure`, `HttpOnly`, `SameSite`), sürüm sızıntısı (`Server`, `X-Powered-By`), isteğe bağlı Google Safe Browsing.
 

@@ -20,6 +20,7 @@ import { runScoreJob } from '../../../packages/core/score.js';
 import { runTakeoverJob } from '../../../packages/core/takeover.js';
 import { runCmsJob } from '../../../packages/core/cms.js';
 import { runLookalikeJob } from '../../../packages/core/lookalike.js';
+import { runPortJob } from '../../../packages/core/port-job.js';
 import { runScreenshotJob } from '../../../packages/core/screenshots.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
@@ -136,8 +137,12 @@ export async function runTick(env, tickTime, options = {}) {
   return { checked: results.length, pruned, results, reminders, notifications, errors };
 }
 
-/** Daily jobs in the order they run on each tick. */
+/**
+ * Jobs in the order they run on each tick: port monitors first (they have
+ * their own intervals), then the daily jobs.
+ */
 export const DAILY_JOBS = [
+  runPortJob,
   runScreenshotJob,
   runHttpsRedirectJob,
   runSslJob,
