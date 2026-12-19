@@ -111,7 +111,9 @@ export async function listSites(db) {
               st.links_checked, st.broken_links,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
-              (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending
+              (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
+              (SELECT json_group_array(f.subject) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         ORDER BY s.name COLLATE NOCASE, s.id`,
@@ -135,7 +137,9 @@ export async function getSite(db, id) {
               st.links_checked, st.broken_links,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
-              (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending
+              (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
+              (SELECT json_group_array(f.subject) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'exposed_file' AND f.resolved_at IS NULL) AS exposed_files
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.id = ?1`,
@@ -260,6 +264,7 @@ function toApiSite(row) {
     headers,
     scripts_pending: Number(row.scripts_pending ?? 0),
     dns_pending: Number(row.dns_pending ?? 0),
+    exposed_files: (parse(row.exposed_files) ?? []).sort(),
     cookies: parse(row.cookies),
     version_leaks: parse(row.version_leaks),
     https_redirect_ok: row.https_redirect_ok == null ? null : row.https_redirect_ok === 1,

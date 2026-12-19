@@ -215,5 +215,8 @@
   "dns.intro": "A, AAAA, NS and MX records of this site, checked once a day. The first scan is approved automatically; a new name server or mail server, or a completely new set of addresses, waits for your review.",
   "dns.empty": "No DNS records yet. They appear after the first daily check.",
   "dns.lastSeen": "Last seen",
-  "action.dns": "DNS"
+  "action.dns": "DNS",
+  "exposed.badge": "Exposed files ({n})",
+  "exposed.list": "Publicly reachable sensitive files",
+  "exposed.tag": "Exposed"
 }

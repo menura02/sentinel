@@ -247,6 +247,9 @@ describe('sites and channels API', () => {
     db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
     db.raw.prepare("INSERT INTO dns_baseline VALUES (1, 'NS', 'ns.evil.example', 'pending', 0, 0, NULL)").run();
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].dns_pending).toBe(1);
+    db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen) VALUES (1, 'exposed_file', '/.env', 'critical', 0, 0)").run();
+    db.raw.prepare("INSERT INTO findings (site_id, kind, subject, severity, first_seen, last_seen, resolved_at) VALUES (1, 'exposed_file', '/.git/HEAD', 'critical', 0, 0, 1)").run();
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].exposed_files).toEqual(['/.env']);
     expect((await (await call(dnsRoute.onRequestGet, { params: { id: '1' } })).json()).records).toHaveLength(1);
     expect((await call(dnsRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body: { type: 'NS', value: 'ns.evil.example', action: 'approve' } })).status).toBe(200);
     expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].dns_pending).toBe(0);

@@ -6,6 +6,8 @@
 import { check as redirectCheck, MAX_HOPS } from './checks/redirect.js';
 import { check as tlsCheck, REQUESTS as TLS_REQUESTS } from './checks/tls.js';
 import { check as linksCheck, PAGE_REQUESTS } from './checks/links.js';
+import { check as exposedCheck, REQUESTS as EXPOSED_REQUESTS } from './security/exposed-files.js';
+import { recordFindings } from './findings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -128,4 +130,35 @@ export async function runBrokenLinksJob(env, now, budget) {
     .bind(site.id, now, metrics.checked, JSON.stringify(metrics.broken))
     .run();
   return { requests: metrics.requests, alerts: [] };
+}
+
+/**
+ * Runs the exposed file scan for the site that waited longest. A newly
+ * exposed (or re-exposed) path alerts once; a path that is blocked again is
+ * resolved silently. Paths that could not be reached keep their state.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {number} now
+ * @param {number} budget
+ * @returns {Promise<{ requests: number, alerts: import('./alerts/outbox.js').Alert[] }>}
+ */
+export async function runExposedFilesJob(env, now, budget) {
+  if (budget < EXPOSED_REQUESTS) return { requests: 0, alerts: [] };
+  const site = await env.DB.prepare(
+    `SELECT s.id, s.url
+       FROM sites s JOIN site_state st ON st.site_id = s.id
+      WHERE s.active = 1 AND (st.exposed_checked_at IS NULL OR st.exposed_checked_at <= ?1)
+      ORDER BY COALESCE(st.exposed_checked_at, 0), s.id
+      LIMIT 1`,
+  )
+    .bind(now - DAY)
+    .first();
+  if (!site) return { requests: 0, alerts: [] };
+
+  const { metrics, findings } = await exposedCheck(site, env);
+  const opened = await recordFindings(env.DB, site.id, 'exposed_file', findings, metrics.clean, now);
+  await env.DB.prepare('UPDATE site_state SET exposed_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
+  const alerts = opened.length
+    ? [{ dedupKey: `exposed_file:${site.id}:${now}`, type: /** @type {const} */ ('exposed_file'), siteId: site.id, payload: { paths: opened } }]
+    : [];
+  return { requests: metrics.requests, alerts };
 }
