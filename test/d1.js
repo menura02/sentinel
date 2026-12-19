@@ -42,7 +42,7 @@ class Statement {
 
   runSync() {
     const stmt = this.db.prepare(this.sql);
-    if (/^\s*SELECT\b|\bRETURNING\b/i.test(this.sql)) {
+    if (/^\s*(SELECT|WITH)\b|\bRETURNING\b/i.test(this.sql)) {
       const results = stmt.all(...this.params);
       return { success: true, results, meta: { changes: results.length } };
     }

@@ -329,7 +329,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 - [x] Heartbeat monitoring
 - [x] SSL expiry via Certificate Transparency logs
 - [x] Broken-link scanning
-- [ ] Site detail page: response chart, 30-day uptime bars, incident timeline
+- [x] Site detail page: response chart, 30-day uptime bars, incident timeline
 - [ ] One-click setup: "Deploy to Cloudflare" button or GitHub Actions workflow
 
 **v0.3: clients and integrations**

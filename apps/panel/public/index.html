@@ -30,6 +30,50 @@
     </header>
 
     <main id="main" tabindex="-1">
+      <section id="detail-view" class="panel detail" aria-labelledby="detail-heading" hidden>
+        <a href="#" class="back-link" data-i18n="detail.back">← Tüm siteler</a>
+        <div class="site-head">
+          <h2 id="detail-heading" class="detail-title"></h2>
+          <span id="detail-status" class="badge"></span>
+        </div>
+        <a id="detail-url" class="site-url" target="_blank" rel="noopener noreferrer"></a>
+        <p id="detail-message" class="muted" hidden></p>
+        <dl id="detail-stats" class="stats"></dl>
+
+        <figure class="chart-figure">
+          <figcaption>
+            <h3 data-i18n="detail.responseHeading">Yanıt süresi, son 24 saat</h3>
+            <p id="response-summary" class="muted"></p>
+          </figcaption>
+          <div id="response-chart" class="chart-host"></div>
+          <details class="table-view">
+            <summary data-i18n="detail.showTable">Tablo olarak göster</summary>
+            <table id="response-table"></table>
+          </details>
+        </figure>
+
+        <figure class="chart-figure">
+          <figcaption>
+            <h3 data-i18n="detail.uptimeHeading">Çalışma oranı, son 30 gün</h3>
+            <p id="uptime-summary" class="muted"></p>
+          </figcaption>
+          <div id="uptime-chart" class="chart-host"></div>
+          <div class="bar-axis muted"><span id="uptime-first"></span><span data-i18n="detail.today">Bugün</span></div>
+          <ul class="legend" id="uptime-legend"></ul>
+          <details class="table-view">
+            <summary data-i18n="detail.showTable">Tablo olarak göster</summary>
+            <table id="uptime-table"></table>
+          </details>
+        </figure>
+
+        <section aria-labelledby="incidents-heading">
+          <h3 id="incidents-heading" data-i18n="detail.incidentsHeading">Olaylar, son 30 gün</h3>
+          <p id="incidents-empty" class="muted" data-i18n="detail.noIncidents" hidden>Son 30 günde olay yok.</p>
+          <ol id="incident-list" class="timeline"></ol>
+        </section>
+      </section>
+
+      <div id="overview">
       <section aria-labelledby="sites-heading" class="panel">
         <div class="panel-head">
           <h2 id="sites-heading" data-i18n="sites.heading">Siteler</h2>
@@ -103,6 +147,7 @@
           <button type="submit" class="button button-primary" data-i18n="channels.add">Kanal ekle</button>
         </form>
       </section>
+      </div>
     </main>
 
     <p id="toast" class="toast" role="status" aria-live="polite"></p>
