@@ -144,6 +144,11 @@ function render() {
 }
 
 /** @param {number | null} ts */
+/** @param {number} ms */
+function formatDate(ms) {
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(ms));
+}
+
 function formatTime(ts) {
   if (!ts) return t('site.never');
   return new Intl.DateTimeFormat(lang, { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(ts));
@@ -176,6 +181,10 @@ function renderSites() {
       details.push(meta_(t('site.versionLeaks'), site.version_leaks.map((l) => `${l.header}: ${l.value}`).join(', '), true));
     }
     if (site.https_redirect_ok != null) details.push(meta_(t('site.httpsRedirect'), t(site.https_redirect_ok ? 'site.yes' : 'site.no')));
+    if (site.ssl_not_after != null) {
+      const days = Math.floor((site.ssl_not_after - Date.now()) / 864e5);
+      details.push(meta_(t('site.ssl'), days < 0 ? t('site.sslExpired') : t('site.sslDays', { n: days, date: formatDate(site.ssl_not_after) })));
+    }
 
     const titleId = `site-${site.id}-name`;
     list.append(

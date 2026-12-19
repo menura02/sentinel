@@ -57,3 +57,12 @@ describe('normalizeLanguage', () => {
     expect(normalizeLanguage(null)).toBe('tr');
   });
 });
+
+describe('ssl_expiring message', () => {
+  const site = { site_name: 'Shop', site_url: 'https://shop.example/' };
+  it('reads well in both languages and for expired certificates', () => {
+    expect(renderAlert('ssl_expiring', { ...site, days_left: 5 }, 'tr').text).toContain('Sertifika 5 gün içinde bitiyor.');
+    expect(renderAlert('ssl_expiring', { ...site, days_left: 0 }, 'en').text).toContain('The certificate expires today.');
+    expect(renderAlert('ssl_expiring', { ...site, days_left: -1 }, 'en').text).toContain('The certificate has expired.');
+  });
+});

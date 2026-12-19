@@ -10,7 +10,7 @@ import { check as headersCheck, parseStoredHeaders } from '../../../packages/cor
 import { check as cookiesCheck } from '../../../packages/core/checks/cookies.js';
 import { check as keywordCheck } from '../../../packages/core/checks/keyword.js';
 import { check as versionsCheck } from '../../../packages/core/checks/versions.js';
-import { runHttpsRedirectJob } from '../../../packages/core/daily.js';
+import { runHttpsRedirectJob, runSslJob } from '../../../packages/core/daily.js';
 import { evaluateHeartbeats } from '../../../packages/core/heartbeats.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
@@ -75,11 +75,13 @@ export async function runTick(env, tickTime, options = {}) {
 
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
   let used = requests;
-  const redirect = options.dailyJobs === false
-    ? { requests: 0, alerts: [] }
-    : await runHttpsRedirectJob(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
-  used += redirect.requests;
-  alerts.push(...redirect.alerts);
+  if (options.dailyJobs !== false) {
+    for (const job of [runHttpsRedirectJob, runSslJob]) {
+      const result = await job(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
+      used += result.requests;
+      alerts.push(...result.alerts);
+    }
+  }
 
   await enqueueAlerts(env.DB, alerts, now());
   const notifications = await drainOutbox(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - used);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../test/d1.js';
-import { runHttpsRedirectJob } from './daily.js';
+import { runHttpsRedirectJob, runSslJob } from './daily.js';
 
 const DAY = 864e5;
 const t0 = Date.UTC(2026, 0, 2);
@@ -57,6 +57,65 @@ describe('runHttpsRedirectJob', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect(await runHttpsRedirectJob({ DB: db }, t0, 2)).toEqual({ requests: 0, alerts: [] });
     expect(await runHttpsRedirectJob({ DB: db }, t0, 10)).toEqual({ requests: 0, alerts: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('runSslJob', () => {
+  const now = Date.UTC(2026, 5, 1);
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 19);
+  const ct = (notAfter) => new Response(JSON.stringify([{ issuer_name: 'CA', not_before: iso(now - 30 * DAY), not_after: iso(notAfter) }]));
+  const ssl = (id) => db.raw.prepare('SELECT ssl_checked_at AS at, ssl_not_after AS notAfter, ssl_issuer AS issuer, ssl_error AS error FROM site_state WHERE site_id = ?').get(id);
+
+  it('stores the expiry and checks each site at most once a day', async () => {
+    const id = addSite('https://example.com/');
+    const fetchMock = vi.fn(async () => ct(now + 60 * DAY));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runSslJob({ DB: db }, now, 10)).toEqual({ requests: 1, alerts: [] });
+    expect(ssl(id)).toEqual({ at: now, notAfter: now + 60 * DAY, issuer: 'CA', error: null });
+    expect(await runSslJob({ DB: db }, now + DAY - 1, 10)).toEqual({ requests: 0, alerts: [] });
+    expect((await runSslJob({ DB: db }, now + DAY, 10)).requests).toBe(1);
+  });
+
+  it('alerts once per day while the certificate is close to expiry', async () => {
+    const id = addSite('https://example.com/');
+    vi.stubGlobal('fetch', vi.fn(async () => ct(now + 3 * DAY)));
+    const { alerts } = await runSslJob({ DB: db }, now, 10);
+    expect(alerts).toEqual([{
+      dedupKey: `ssl_expiring:${id}:2026-06-01`,
+      type: 'ssl_expiring',
+      siteId: id,
+      payload: { days_left: 3, not_after: now + 3 * DAY },
+    }]);
+  });
+
+  it('keeps the last known expiry when crt.sh fails, and retries after 6 hours', async () => {
+    const id = addSite('https://example.com/');
+    vi.stubGlobal('fetch', vi.fn(async () => ct(now + 60 * DAY)));
+    await runSslJob({ DB: db }, now - 2 * DAY, 10);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('busy', { status: 502 })));
+    await runSslJob({ DB: db }, now, 10);
+    expect(ssl(id)).toEqual({ at: now, notAfter: now + 60 * DAY, issuer: 'CA', error: 'ct_unavailable' });
+    expect((await runSslJob({ DB: db }, now + 6 * 36e5 - 1, 10)).requests).toBe(0);
+    vi.stubGlobal('fetch', vi.fn(async () => ct(now + 59 * DAY)));
+    expect((await runSslJob({ DB: db }, now + 6 * 36e5, 10)).requests).toBe(1);
+    expect(ssl(id).error).toBeNull();
+  });
+
+  it('marks http sites as checked without a request', async () => {
+    const id = addSite('http://example.com/');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runSslJob({ DB: db }, now, 10)).toEqual({ requests: 0, alerts: [] });
+    expect(ssl(id)).toEqual({ at: now, notAfter: null, issuer: null, error: null });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('waits when the budget cannot cover two lookups', async () => {
+    addSite('https://www.example.com/');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runSslJob({ DB: db }, now, 1)).toEqual({ requests: 0, alerts: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

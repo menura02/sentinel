@@ -4,6 +4,7 @@
  * subrequest budget is left.
  */
 import { check as redirectCheck, MAX_HOPS } from './checks/redirect.js';
+import { check as tlsCheck, REQUESTS as TLS_REQUESTS } from './checks/tls.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -41,4 +42,53 @@ export async function runHttpsRedirectJob(env, now, budget) {
     alerts.push({ dedupKey: `no_https_redirect:${site.id}:${now}`, type: /** @type {const} */ ('no_https_redirect'), siteId: site.id, payload: { error: result.metrics.error } });
   }
   return { requests: result.metrics.requests, alerts };
+}
+
+/** After a failed lookup, try again sooner than a full day (crt.sh is often busy). */
+const SSL_RETRY_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Looks up the SSL expiry for the site that waited longest, and alerts at most
+ * once a day while the certificate expires within 14 days.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {number} now
+ * @param {number} budget
+ * @returns {Promise<{ requests: number, alerts: import('./alerts/outbox.js').Alert[] }>}
+ */
+export async function runSslJob(env, now, budget) {
+  if (budget < TLS_REQUESTS) return { requests: 0, alerts: [] };
+  const site = await env.DB.prepare(
+    `SELECT s.id, s.url
+       FROM sites s JOIN site_state st ON st.site_id = s.id
+      WHERE s.active = 1
+        AND (st.ssl_checked_at IS NULL
+             OR (st.ssl_error IS NULL AND st.ssl_checked_at <= ?1)
+             OR (st.ssl_error IS NOT NULL AND st.ssl_checked_at <= ?2))
+      ORDER BY COALESCE(st.ssl_checked_at, 0), s.id
+      LIMIT 1`,
+  )
+    .bind(now - DAY, now - SSL_RETRY_MS)
+    .first();
+  if (!site) return { requests: 0, alerts: [] };
+
+  const result = await tlsCheck(site, env, { now });
+  const m = result.metrics;
+  await env.DB.prepare(
+    `UPDATE site_state
+        SET ssl_checked_at = ?2,
+            ssl_error      = ?3,
+            ssl_not_after  = CASE WHEN ?3 IS NULL THEN ?4 ELSE ssl_not_after END,
+            ssl_issuer     = CASE WHEN ?3 IS NULL THEN ?5 ELSE ssl_issuer END
+      WHERE site_id = ?1`,
+  )
+    .bind(site.id, now, m.skipped ? null : m.error, m.not_after, m.issuer)
+    .run();
+
+  const alerts = result.findings.map((f) => ({
+    dedupKey: `ssl_expiring:${site.id}:${new Date(now).toISOString().slice(0, 10)}`,
+    type: /** @type {const} */ ('ssl_expiring'),
+    siteId: site.id,
+    payload: { days_left: f.days_left, not_after: m.not_after },
+  }));
+  return { requests: m.requests, alerts };
 }

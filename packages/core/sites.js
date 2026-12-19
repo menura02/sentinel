@@ -100,6 +100,7 @@ export async function listSites(db) {
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
+              st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -120,6 +121,7 @@ export async function getSite(db, id) {
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
+              st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -227,6 +229,9 @@ function toApiSite(row) {
     cookies: parse(row.cookies),
     version_leaks: parse(row.version_leaks),
     https_redirect_ok: row.https_redirect_ok == null ? null : row.https_redirect_ok === 1,
+    ssl_not_after: row.ssl_not_after ?? null,
+    ssl_issuer: row.ssl_issuer ?? null,
+    ssl_error: row.ssl_error ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
