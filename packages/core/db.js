@@ -179,3 +179,19 @@ export async function pruneChecks(db, now) {
   const result = await db.prepare('DELETE FROM checks WHERE ts < ?1').bind(now - days * DAY).run();
   return result.meta.changes;
 }
+
+/**
+ * Turns maintenance mode on or off for a site.
+ * @param {D1Database} db
+ * @param {number} siteId
+ * @param {boolean} enabled
+ * @param {number} now  epoch ms
+ * @returns {Promise<boolean>} false when the site does not exist
+ */
+export async function setMaintenance(db, siteId, enabled, now) {
+  const result = await db
+    .prepare('UPDATE sites SET maintenance = ?2, updated_at = ?3 WHERE id = ?1')
+    .bind(siteId, enabled ? 1 : 0, now)
+    .run();
+  return result.meta.changes > 0;
+}

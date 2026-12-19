@@ -48,20 +48,20 @@ export async function enqueueAlerts(db, alerts, now) {
  * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} now
  * @param {number} budget  outbound fetches this tick may still make
- * @returns {Promise<{ sent: number, failed: number, deferred: number }>}
+ * @returns {Promise<{ sent: number, failed: number, deferred: number, suppressed: number }>}
  */
 export async function drainOutbox(env, now, budget) {
   const db = env.DB;
   const { results: items } = await db
     .prepare(
-      `SELECT o.*, s.name AS site_name, s.url AS site_url
+      `SELECT o.*, s.name AS site_name, s.url AS site_url, s.maintenance AS site_maintenance
          FROM outbox o LEFT JOIN sites s ON s.id = o.site_id
         WHERE o.next_attempt_at <= ?1
         ORDER BY o.id LIMIT ?2`,
     )
     .bind(now, BATCH_SIZE)
     .all();
-  const stats = { sent: 0, failed: 0, deferred: 0 };
+  const stats = { sent: 0, failed: 0, deferred: 0, suppressed: 0 };
   if (items.length === 0) return stats;
 
   const [{ results: channels }, language] = await Promise.all([
@@ -92,8 +92,17 @@ export async function drainOutbox(env, now, budget) {
     const event = (channelId, key, status, detail) =>
       insertEvent.bind(now, item.site_id, item.incident_id, channelId, item.type, key, status, detail ? JSON.stringify(detail) : null);
 
+    // Maintenance mode: the site is still checked, but its alerts are not sent.
+    // The check happens at send time, so alerts queued before maintenance started are held back too.
+    if (item.site_maintenance === 1) {
+      writes.push(event(null, `${item.dedup_key}:maintenance`, 'suppressed', { reason: 'maintenance' }), deleteItem.bind(item.id));
+      stats.suppressed++;
+      continue;
+    }
+
     if (channels.length === 0) {
       writes.push(event(null, `${item.dedup_key}:none`, 'suppressed', { reason: 'no_channel' }), deleteItem.bind(item.id));
+      stats.suppressed++;
       continue;
     }
 

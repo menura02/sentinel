@@ -46,7 +46,7 @@ describe('drainOutbox', () => {
     vi.stubGlobal('fetch', fetchMock);
     await enqueueAlerts(db, [alert()], t0);
 
-    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 2, failed: 0, deferred: 0 });
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 2, failed: 0, deferred: 0, suppressed: 0 });
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).text).toBe('🔴 DOWN: Shop\nhttps://shop.example\nCause: timeout');
     expect(env.EMAIL.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'ops@x.example', subject: '[Sentinel] Down: Shop' }));
@@ -76,12 +76,12 @@ describe('drainOutbox', () => {
     vi.stubGlobal('fetch', fetchMock);
     await enqueueAlerts(db, [alert('down:1'), alert('down:2'), alert('down:3')], t0);
 
-    expect(await drainOutbox(env, t0, 1)).toEqual({ sent: 4, failed: 0, deferred: 2 });
+    expect(await drainOutbox(env, t0, 1)).toEqual({ sent: 4, failed: 0, deferred: 2, suppressed: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(env.EMAIL.send).toHaveBeenCalledTimes(3);
     expect(outbox().map((o) => o.dedup_key)).toEqual(['down:2', 'down:3']);
 
-    expect(await drainOutbox(env, t0 + 60_000, 10)).toEqual({ sent: 2, failed: 0, deferred: 0 });
+    expect(await drainOutbox(env, t0 + 60_000, 10)).toEqual({ sent: 2, failed: 0, deferred: 0, suppressed: 0 });
     expect(env.EMAIL.send).toHaveBeenCalledTimes(3);
     expect(outbox()).toEqual([]);
   });
@@ -94,14 +94,14 @@ describe('drainOutbox', () => {
 
     let now = t0;
     for (let i = 0; i < MAX_ATTEMPTS - 1; i++) {
-      expect(await drainOutbox(env, now, 10)).toEqual({ sent: 0, failed: 0, deferred: 0 });
+      expect(await drainOutbox(env, now, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 0 });
       const [item] = outbox();
       expect(item.attempts).toBe(i + 1);
       expect(item.next_attempt_at).toBe(now + backoff(i));
-      expect(await drainOutbox(env, item.next_attempt_at - 1, 10)).toEqual({ sent: 0, failed: 0, deferred: 0 });
+      expect(await drainOutbox(env, item.next_attempt_at - 1, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 0 });
       now = item.next_attempt_at;
     }
-    expect(await drainOutbox(env, now, 10)).toEqual({ sent: 0, failed: 1, deferred: 0 });
+    expect(await drainOutbox(env, now, 10)).toEqual({ sent: 0, failed: 1, deferred: 0, suppressed: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(MAX_ATTEMPTS);
     expect(events()).toEqual([{ channel_id: tg, type: 'down', dedup_key: `down:1:${tg}`, status: 'failed', detail: '{"error":"telegram_http_502"}' }]);
     expect(outbox()).toEqual([]);
@@ -125,14 +125,27 @@ describe('drainOutbox', () => {
     addChannel('telegram', 'ALERT_TELEGRAM_MISSING');
     vi.stubGlobal('fetch', vi.fn());
     await enqueueAlerts(db, [alert()], t0);
-    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 1, deferred: 0 });
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 1, deferred: 0, suppressed: 0 });
     expect(events()[0].detail).toBe('{"error":"missing_secret"}');
   });
 
   it('records alerts as suppressed when no channel is configured', async () => {
     await enqueueAlerts(db, [alert()], t0);
-    await drainOutbox(env, t0, 10);
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 1 });
     expect(events()).toEqual([{ channel_id: null, type: 'down', dedup_key: 'down:1:none', status: 'suppressed', detail: '{"reason":"no_channel"}' }]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it('does not send alerts for a site in maintenance mode, even if queued before', async () => {
+    addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await enqueueAlerts(db, [alert()], t0);
+    db.raw.prepare('UPDATE sites SET maintenance = 1 WHERE id = ?').run(siteId);
+
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(events()).toEqual([{ channel_id: null, type: 'down', dedup_key: 'down:1:maintenance', status: 'suppressed', detail: '{"reason":"maintenance"}' }]);
     expect(outbox()).toEqual([]);
   });
 
@@ -144,7 +157,7 @@ describe('drainOutbox', () => {
   });
 
   it('does nothing when the outbox is empty', async () => {
-    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0 });
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0, suppressed: 0 });
   });
 });
 
