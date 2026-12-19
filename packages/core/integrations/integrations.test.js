@@ -209,3 +209,111 @@ describe('brevo', () => {
     expect(validateIntegrationInput({ type: 'brevo', config: { secret_name: 'TELEGRAM_BOT_TOKEN' } })).toEqual({ ok: false, errors: { secret_name: 'invalid_integration_secret' } });
   });
 });
+
+describe('google search console', () => {
+  /** @type {CryptoKeyPair} */
+  let keys;
+  let env;
+  const property = 'sc-domain:example.com';
+
+  async function serviceAccount() {
+    keys = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']));
+    const der = Buffer.from(await crypto.subtle.exportKey('pkcs8', keys.privateKey)).toString('base64');
+    const pem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----\n`;
+    return JSON.stringify({ type: 'service_account', client_email: 'sentinel@proj.iam.gserviceaccount.com', private_key: pem });
+  }
+
+  /** Mock Google APIs; `rows` are search analytics rows, `pages` maps URL → verdict. */
+  function google({ rows = [], sitemaps = [], pages = {}, tokenStatus = 200 } = {}) {
+    return vi.fn(async (url, init) => {
+      if (url === 'https://oauth2.googleapis.com/token') {
+        if (tokenStatus !== 200) return new Response('{}', { status: tokenStatus });
+        const assertion = new URLSearchParams(init.body).get('assertion');
+        const [h, c, sig] = assertion.split('.');
+        const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', keys.publicKey, Buffer.from(sig, 'base64url'), new TextEncoder().encode(`${h}.${c}`));
+        const claims = JSON.parse(Buffer.from(c, 'base64url').toString());
+        expect(valid).toBe(true);
+        expect(claims).toMatchObject({ iss: 'sentinel@proj.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/webmasters.readonly', aud: 'https://oauth2.googleapis.com/token' });
+        return Response.json({ access_token: 'ya29.token', expires_in: 3600 });
+      }
+      expect(init.headers.Authorization).toBe('Bearer ya29.token');
+      if (url === 'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/sitemaps') return Response.json({ sitemap: sitemaps });
+      if (url === 'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query') return Response.json({ rows });
+      if (url === 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect') {
+        const body = JSON.parse(init.body);
+        expect(body.siteUrl).toBe(property);
+        const verdict = pages[body.inspectionUrl] ?? 'PASS';
+        return Response.json({ inspectionResult: { indexStatusResult: { verdict, coverageState: verdict === 'PASS' ? 'Submitted and indexed' : 'Crawled - currently not indexed' } } });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+  }
+
+  /** Daily rows for the 14 days the check asks for, ending LAG days before now. */
+  const daily = (before, after) => Array.from({ length: 14 }, (_, i) => {
+    const day = new Date(now - 3 * DAY - (13 - i) * DAY).toISOString().slice(0, 10);
+    return { keys: [day], ...(i < 7 ? before : after) };
+  });
+
+  beforeEach(async () => {
+    env = { GSC_SERVICE_ACCOUNT: await serviceAccount() };
+  });
+
+  it('signs in as the service account and reports a healthy property', async () => {
+    const { check } = await import('./gsc.js');
+    const fetchMock = google({ rows: daily({ clicks: 10, impressions: 100 }, { clicks: 11, impressions: 105 }), sitemaps: [{ path: 'https://example.com/sitemap.xml', errors: '0', warnings: '1' }] });
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await check({ secret_name: 'GSC_SERVICE_ACCOUNT', property, pages: ['https://example.com/'] }, env, { now });
+    expect(r).toEqual({
+      status: 'ok',
+      metrics: {
+        sitemaps: [{ path: 'https://example.com/sitemap.xml', errors: 0, warnings: 1 }],
+        clicks: 77, clicks_before: 70, impressions: 735, impressions_before: 700,
+        pages: [{ url: 'https://example.com/', verdict: 'PASS', coverage: 'Submitted and indexed' }],
+      },
+      alerts: [],
+      requests: 4,
+    });
+    const query = JSON.parse(fetchMock.mock.calls[2][1].body);
+    expect(query).toMatchObject({ startDate: '2026-05-16', endDate: '2026-05-29', dimensions: ['date'] });
+  });
+
+  it('alerts on sitemap errors, traffic drops and pages missing from the index', async () => {
+    const { check } = await import('./gsc.js');
+    vi.stubGlobal('fetch', google({
+      rows: daily({ clicks: 10, impressions: 100 }, { clicks: 5, impressions: 90 }),
+      sitemaps: [{ path: 'https://example.com/sitemap.xml', errors: '3' }],
+      pages: { 'https://example.com/pricing': 'NEUTRAL' },
+    }));
+    const r = await check({ secret_name: 'GSC_SERVICE_ACCOUNT', property, pages: ['https://example.com/', 'https://example.com/pricing'] }, env, { now });
+    expect(r.alerts).toEqual([
+      { key: 'sitemap_errors:https://example.com/sitemap.xml', code: 'sitemap_errors', params: { path: 'https://example.com/sitemap.xml', n: '3' } },
+      { key: 'clicks_drop', code: 'clicks_drop', params: { percent: '50' } },
+      { key: 'not_indexed:https://example.com/pricing', code: 'page_not_indexed', params: { url: 'https://example.com/pricing', coverage: 'Crawled - currently not indexed' } },
+    ]);
+  });
+
+  it('ignores drops on tiny traffic', async () => {
+    const { check } = await import('./gsc.js');
+    vi.stubGlobal('fetch', google({ rows: daily({ clicks: 2, impressions: 20 }, { clicks: 0, impressions: 0 }) }));
+    expect((await check({ secret_name: 'GSC_SERVICE_ACCOUNT', property }, env, { now })).alerts).toEqual([]);
+  });
+
+  it('reports a missing secret or a refused token as an error', async () => {
+    const { check } = await import('./gsc.js');
+    expect((await check({ secret_name: 'GSC_NOPE', property }, env, { now })).metrics.error).toBe('missing_secret');
+    vi.stubGlobal('fetch', google({ tokenStatus: 400 }));
+    const r = await check({ secret_name: 'GSC_SERVICE_ACCOUNT', property }, env, { now });
+    expect(r).toEqual({ status: 'error', metrics: { error: 'gsc_unavailable' }, alerts: [], requests: 1 });
+  });
+
+  it('validates its config', () => {
+    expect(validateIntegrationInput({ type: 'gsc', config: { secret_name: 'gsc_service_account', property: 'sc-domain:Example.com', pages: 'https://example.com/ https://example.com/a', drop_percent: 40 } })).toEqual({
+      ok: true,
+      value: { type: 'gsc', site_id: null, config: { secret_name: 'GSC_SERVICE_ACCOUNT', property: 'sc-domain:example.com', pages: ['https://example.com/', 'https://example.com/a'], drop_percent: 40 } },
+    });
+    expect(validateIntegrationInput({ type: 'gsc', config: { secret_name: 'GSC_X', property: 'https://example.com/blog' } }).ok).toBe(false);
+    expect(validateIntegrationInput({ type: 'gsc', config: { secret_name: 'GSC_X', property: 'https://example.com/', pages: 'javascript:alert(1)' } })).toEqual({ ok: false, errors: { pages: 'invalid_pages' } });
+    expect(validateIntegrationInput({ type: 'gsc', config: { secret_name: 'BREVO_X', property: 'sc-domain:example.com' } })).toEqual({ ok: false, errors: { secret_name: 'invalid_integration_secret' } });
+  });
+});

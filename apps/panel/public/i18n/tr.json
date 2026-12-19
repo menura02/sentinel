@@ -196,5 +196,18 @@
   "int.minCredits": "Kredi uyarı eşiği",
   "int.domainHintBrevo": "Boş bırakırsan tüm gönderici alan adları izlenir.",
   "int.credits": "Kredi: {n}",
-  "error.invalid_integration_secret": "Ad, entegrasyonun ön ekiyle başlamalı (Brevo için BREVO_, Search Console için GSC_) ve yalnızca büyük harf, rakam ya da alt çizgi içermeli."
+  "error.invalid_integration_secret": "Ad, entegrasyonun ön ekiyle başlamalı (Brevo için BREVO_, Search Console için GSC_) ve yalnızca büyük harf, rakam ya da alt çizgi içermeli.",
+  "int.type.gsc": "Google Search Console",
+  "int.property": "Search Console mülkü",
+  "int.propertyHint": "Alan adı mülkü için sc-domain:example.com, URL öneki mülkü için https://www.example.com/ yaz. Hizmet hesabının e-postasını Search Console'da bu mülke kullanıcı olarak (kısıtlı) ekle.",
+  "int.pages": "İzlenecek sayfalar (isteğe bağlı)",
+  "int.pagesHint": "Dizin durumu kontrol edilecek en fazla 5 adres, her satıra bir tane.",
+  "int.drop": "Düşüş uyarı eşiği (%)",
+  "int.secretHintGsc": "Hizmet hesabının JSON anahtarını Worker'a sır olarak ekle: npx wrangler secret put GSC_SERVICE_ACCOUNT. Ad GSC_ ile başlamalı.",
+  "int.gscClicks": "Tıklama {n} (önceki hafta {before})",
+  "int.gscImpressions": "Gösterim {n} (önceki hafta {before})",
+  "int.gscIndexed": "Dizinde {n}/{total} sayfa",
+  "int.gscSitemapErrors": "Site haritası hatası: {n}",
+  "error.invalid_property": "sc-domain:example.com ya da / ile biten bir https:// adresi yaz.",
+  "error.invalid_pages": "En fazla 5 tam adres yaz, her satıra bir tane."
 }
