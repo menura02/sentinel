@@ -83,7 +83,7 @@ describe('runTakeoverJob', () => {
     db = createTestD1();
     id = Number(db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('Shop', 'https://shop.example/', 0, 0)").run().lastInsertRowid);
     for (const name of ['app.shop.example', 'www.shop.example']) {
-      db.raw.prepare("INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen) VALUES (?, 'subdomain', ?, 'known', 0, 0)").run(id, name);
+      db.raw.prepare("INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen, checked_at) VALUES (?, 'subdomain', ?, 'known', 0, 0, 0)").run(id, name);
     }
   });
   const open = () => db.raw.prepare("SELECT subject FROM findings WHERE kind = 'takeover' AND resolved_at IS NULL").all().map((r) => r.subject);

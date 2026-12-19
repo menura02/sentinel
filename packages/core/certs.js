@@ -50,12 +50,16 @@ export async function runCertWatchJob(env, now, budget) {
     `INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen, approved_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6) ON CONFLICT DO NOTHING`,
   );
+  const insertSubdomain = db.prepare(
+    `INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen, checked_at)
+     VALUES (?1, 'subdomain', ?2, 'known', ?3, ?3, 0) ON CONFLICT DO NOTHING`,
+  );
   const touch = db.prepare('UPDATE cert_baseline SET last_seen = ?4 WHERE site_id = ?1 AND kind = ?2 AND value = ?3');
   const seenIssuers = metrics.issuers.filter((v) => known.has(`issuer ${v}`));
   const seenSubdomains = metrics.subdomains.filter((v) => known.has(`subdomain ${v}`));
   await db.batch([
     ...newIssuers.map((v) => (firstScan ? insert.bind(site.id, 'issuer', v, 'approved', now, now) : insert.bind(site.id, 'issuer', v, 'pending', now, null))),
-    ...newSubdomains.map((v) => insert.bind(site.id, 'subdomain', v, 'known', now, null)),
+    ...newSubdomains.map((v) => insertSubdomain.bind(site.id, v, now)),
     ...seenIssuers.map((v) => touch.bind(site.id, 'issuer', v, now)),
     ...seenSubdomains.map((v) => touch.bind(site.id, 'subdomain', v, now)),
     markChecked,

@@ -24,7 +24,7 @@ async function prepareVariants(db) {
   for (const row of results) {
     const domain = registeredDomain(String(row.url));
     if (!domain || row.base === domain) continue;
-    const insert = db.prepare('INSERT INTO lookalikes (site_id, base, domain) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING');
+    const insert = db.prepare('INSERT INTO lookalikes (site_id, base, domain, checked_at) VALUES (?1, ?2, ?3, 0) ON CONFLICT DO NOTHING');
     await db.batch([
       db.prepare('DELETE FROM lookalikes WHERE site_id = ?1').bind(row.id),
       ...variants(domain).map((v) => insert.bind(row.id, domain, v)),
@@ -48,8 +48,8 @@ export async function runLookalikeJob(env, now, budget) {
   const { results } = await db
     .prepare(
       `SELECT l.site_id, l.domain, l.status FROM lookalikes l JOIN sites s ON s.id = l.site_id
-        WHERE s.active = 1 AND (l.checked_at IS NULL OR l.checked_at <= ?1)
-        ORDER BY COALESCE(l.checked_at, 0), l.site_id, l.domain
+        WHERE l.checked_at <= ?1 AND s.active = 1
+        ORDER BY l.checked_at
         LIMIT ?2`,
     )
     .bind(now - WEEK, limit)
