@@ -1,0 +1,225 @@
+/**
+ * Site management for the dashboard API: validation and D1 queries.
+ */
+import { CHECK_INTERVALS } from './db.js';
+import { displayStatus } from './status.js';
+
+const MAX_NAME = 200;
+const MAX_URL = 2048;
+const MAX_KEYWORD = 200;
+
+/**
+ * @typedef {object} SiteInput
+ * @property {string} name
+ * @property {string} url
+ * @property {number} interval_min
+ * @property {string | null} keyword
+ * @property {string | null} error_keyword
+ * @property {boolean} active
+ * @property {boolean} maintenance
+ */
+
+/**
+ * Validates a create or update request. With partial, missing fields are allowed.
+ * Error codes are stable strings the dashboard translates.
+ * @param {Record<string, unknown>} body
+ * @param {{ partial?: boolean }} [options]
+ * @returns {{ ok: true, value: Partial<SiteInput> } | { ok: false, errors: Record<string, string> }}
+ */
+export function validateSiteInput(body, options = {}) {
+  /** @type {Partial<SiteInput>} */
+  const value = {};
+  /** @type {Record<string, string>} */
+  const errors = {};
+  const has = (key) => Object.hasOwn(body, key) && body[key] !== undefined;
+
+  if (has('name')) {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) errors.name = 'required';
+    else if (name.length > MAX_NAME) errors.name = 'too_long';
+    else value.name = name;
+  } else if (!options.partial) errors.name = 'required';
+
+  if (has('url')) {
+    const url = normalizeUrl(body.url);
+    if (!url) errors.url = 'invalid_url';
+    else value.url = url;
+  } else if (!options.partial) errors.url = 'required';
+
+  if (has('interval_min')) {
+    const n = Number(body.interval_min);
+    if (!CHECK_INTERVALS.includes(/** @type {any} */ (n))) errors.interval_min = 'invalid_interval';
+    else value.interval_min = n;
+  } else if (!options.partial) value.interval_min = 5;
+
+  for (const key of /** @type {const} */ (['keyword', 'error_keyword'])) {
+    if (!has(key)) continue;
+    if (body[key] === null || body[key] === '') value[key] = null;
+    else if (typeof body[key] !== 'string') errors[key] = 'invalid';
+    else if (body[key].trim().length > MAX_KEYWORD) errors[key] = 'too_long';
+    else value[key] = body[key].trim() || null;
+  }
+
+  for (const key of /** @type {const} */ (['active', 'maintenance'])) {
+    if (!has(key)) continue;
+    if (typeof body[key] !== 'boolean') errors[key] = 'invalid';
+    else value[key] = body[key];
+  }
+
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, value };
+}
+
+/**
+ * Accepts only absolute http:// and https:// URLs with a host and no credentials.
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+export function normalizeUrl(input) {
+  if (typeof input !== 'string') return null;
+  const raw = input.trim();
+  if (!raw || raw.length > MAX_URL) return null;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (!url.hostname || url.username || url.password) return null;
+  return url.href;
+}
+
+/**
+ * Lists all sites with their latest state, for the dashboard.
+ * @param {D1Database} db
+ */
+export async function listSites(db) {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
+              s.created_at, s.updated_at,
+              st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
+              st.keyword_ok, st.headers
+         FROM sites s
+         LEFT JOIN site_state st ON st.site_id = s.id
+        ORDER BY s.name COLLATE NOCASE, s.id`,
+    )
+    .all();
+  return results.map(toApiSite);
+}
+
+/**
+ * @param {D1Database} db
+ * @param {number} id
+ */
+export async function getSite(db, id) {
+  const row = await db
+    .prepare(
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
+              s.created_at, s.updated_at,
+              st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
+              st.keyword_ok, st.headers
+         FROM sites s
+         LEFT JOIN site_state st ON st.site_id = s.id
+        WHERE s.id = ?1`,
+    )
+    .bind(id)
+    .first();
+  return row ? toApiSite(row) : null;
+}
+
+/**
+ * @param {D1Database} db
+ * @param {Partial<SiteInput>} input  validated, complete input
+ * @param {number} now
+ */
+export async function createSite(db, input, now) {
+  const row = await db
+    .prepare(
+      `INSERT INTO sites (name, url, interval_min, keyword, error_keyword, maintenance, active, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+       RETURNING id`,
+    )
+    .bind(
+      input.name,
+      input.url,
+      input.interval_min ?? 5,
+      input.keyword ?? null,
+      input.error_keyword ?? null,
+      input.maintenance ? 1 : 0,
+      input.active === false ? 0 : 1,
+      now,
+    )
+    .first();
+  return getSite(db, Number(row.id));
+}
+
+/**
+ * Updates the given fields. Changing the URL or the interval makes the site due
+ * at once, so the new setting is checked on the next tick.
+ * @param {D1Database} db
+ * @param {number} id
+ * @param {Partial<SiteInput>} input  validated input
+ * @param {number} now
+ */
+export async function updateSite(db, id, input, now) {
+  const columns = ['name', 'url', 'interval_min', 'keyword', 'error_keyword', 'maintenance', 'active'];
+  const sets = [];
+  const params = [id, now];
+  for (const column of columns) {
+    if (!(column in input)) continue;
+    let v = input[column];
+    if (typeof v === 'boolean') v = v ? 1 : 0;
+    params.push(v);
+    sets.push(`${column} = ?${params.length}`);
+  }
+  const result = await db.prepare(`UPDATE sites SET ${[...sets, 'updated_at = ?2'].join(', ')} WHERE id = ?1`).bind(...params).run();
+  if (result.meta.changes === 0) return null;
+  if ('url' in input || 'interval_min' in input || input.active === true) {
+    await db.prepare('UPDATE site_state SET next_check_at = NULL WHERE site_id = ?1').bind(id).run();
+  }
+  return getSite(db, id);
+}
+
+/**
+ * Deletes a site; its checks, state and incidents go with it (ON DELETE CASCADE).
+ * @param {D1Database} db
+ * @param {number} id
+ * @returns {Promise<boolean>}
+ */
+export async function deleteSite(db, id) {
+  const result = await db.prepare('DELETE FROM sites WHERE id = ?1').bind(id).run();
+  return result.meta.changes > 0;
+}
+
+/**
+ * Shapes a row for the API. Only site data and check results; nothing secret.
+ * @param {Record<string, any>} row
+ */
+function toApiSite(row) {
+  let headers = null;
+  try {
+    headers = row.headers ? JSON.parse(row.headers) : null;
+  } catch {
+    headers = null;
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    interval_min: row.interval_min,
+    keyword: row.keyword,
+    error_keyword: row.error_keyword,
+    maintenance: row.maintenance === 1,
+    active: row.active === 1,
+    status: displayStatus(row, row.health),
+    last_check_at: row.last_check_at ?? null,
+    last_status_code: row.last_status_code ?? null,
+    last_response_ms: row.last_response_ms ?? null,
+    last_error: row.last_error ?? null,
+    keyword_ok: row.keyword_ok == null ? null : row.keyword_ok === 1,
+    headers,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}

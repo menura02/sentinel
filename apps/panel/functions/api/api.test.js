@@ -4,6 +4,10 @@ import { AUD, claims, createSigner, TEAM } from '../../../../test/jwt.js';
 import { onRequest as middleware } from './_middleware.js';
 import { onRequestPost as testChannel } from './channels/[id]/test.js';
 import { onRequestPut as maintenance } from './sites/[id]/maintenance.js';
+import * as sitesRoute from './sites/index.js';
+import * as siteRoute from './sites/[id]/index.js';
+import * as channelsRoute from './channels/index.js';
+import * as channelRoute from './channels/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
@@ -108,5 +112,60 @@ describe('PUT /api/sites/:id/maintenance', () => {
     expect((await put(db, { body: 'not json' })).status).toBe(400);
     expect((await put(db, { body: { enabled: 'yes' } })).status).toBe(400);
     expect((await put(db, { id: '42' })).status).toBe(404);
+  });
+});
+
+describe('sites and channels API', () => {
+  /** @type {ReturnType<typeof createTestD1>} */
+  let db;
+  beforeEach(() => {
+    db = createTestD1();
+  });
+
+  function call(handler, { method = 'GET', body, params = {}, auth = true } = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(auth ? { 'Cf-Access-Jwt-Assertion': token } : {}) };
+    const init = { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
+    return handler({ request: new Request('https://panel.example/api/x', init), env: { DB: db, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD }, params, data: {} });
+  }
+
+  it('requires a valid Access token on every route', async () => {
+    for (const handler of [sitesRoute.onRequestGet, sitesRoute.onRequestPost, siteRoute.onRequestPut, siteRoute.onRequestDelete, channelsRoute.onRequestGet, channelsRoute.onRequestPost, channelRoute.onRequestDelete]) {
+      expect((await call(handler, { auth: false, method: 'POST', body: {}, params: { id: '1' } })).status).toBe(401);
+    }
+  });
+
+  it('adds, lists, edits, pauses and removes a site', async () => {
+    const created = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'Shop', url: 'https://shop.example', interval_min: 15 } });
+    expect(created.status).toBe(201);
+    const { site } = await created.json();
+    expect(site).toMatchObject({ name: 'Shop', url: 'https://shop.example/', interval_min: 15, status: 'UNKNOWN' });
+
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites).toHaveLength(1);
+
+    const edited = await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: String(site.id) }, body: { name: 'Shop 2', active: false } });
+    expect((await edited.json()).site).toMatchObject({ name: 'Shop 2', active: false, status: 'PAUSED' });
+
+    expect((await call(siteRoute.onRequestDelete, { method: 'DELETE', params: { id: String(site.id) } })).status).toBe(200);
+    expect((await call(siteRoute.onRequestDelete, { method: 'DELETE', params: { id: String(site.id) } })).status).toBe(404);
+  });
+
+  it('rejects invalid sites with field errors', async () => {
+    const response = await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'x', url: 'javascript:alert(1)' } });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'validation', fields: { url: 'invalid_url' } });
+    expect((await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: '1' }, body: {} })).status).toBe(400);
+    expect((await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: '0' }, body: { name: 'a' } })).status).toBe(400);
+  });
+
+  it('adds, lists and removes channels without exposing secret values', async () => {
+    const created = await call(channelsRoute.onRequestPost, { method: 'POST', body: { type: 'telegram', name: 'Ops', secret_name: 'ALERT_TELEGRAM_OPS' } });
+    expect(created.status).toBe(201);
+    const dup = await call(channelsRoute.onRequestPost, { method: 'POST', body: { type: 'email', name: 'Again', secret_name: 'ALERT_TELEGRAM_OPS' } });
+    expect(await dup.json()).toEqual({ error: 'validation', fields: { secret_name: 'duplicate' } });
+
+    const { channels } = await (await call(channelsRoute.onRequestGet)).json();
+    expect(channels).toEqual([{ id: 1, type: 'telegram', name: 'Ops', secret_name: 'ALERT_TELEGRAM_OPS', enabled: true }]);
+
+    expect((await call(channelRoute.onRequestDelete, { method: 'DELETE', params: { id: '1' } })).status).toBe(200);
   });
 });

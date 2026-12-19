@@ -321,7 +321,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 - [x] Telegram + email alerts with deduplication, and a test button for each channel
 - [x] Site states: `UP`, `DOWN`, `MAINTENANCE`, `PAUSED`, `UNKNOWN`
 - [x] Maintenance mode
-- [ ] Dashboard: add, edit, pause and remove sites; English and Turkish; light and dark themes
+- [x] Dashboard: add, edit, pause and remove sites; English and Turkish; light and dark themes
 
 **v0.2: security checks and history**
 - [ ] Script change detection with an approved-domain list
