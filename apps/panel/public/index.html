@@ -39,6 +39,37 @@
         <ul id="site-list" class="site-list"></ul>
       </section>
 
+      <section aria-labelledby="hb-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="hb-heading" data-i18n="hb.heading">Heartbeat'ler</h2>
+        </div>
+        <p class="hint" data-i18n="hb.intro"></p>
+        <p id="hb-message" class="muted" hidden></p>
+        <ul id="hb-list" class="channel-list"></ul>
+
+        <form id="hb-form" class="channel-form" novalidate>
+          <h3 data-i18n="hb.add">Heartbeat ekle</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="hb-name" data-i18n="hb.name">Ad</label>
+              <input id="hb-name" name="name" required maxlength="100" autocomplete="off" aria-describedby="hb-name-error">
+              <p id="hb-name-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="hb-interval" data-i18n="hb.interval">Beklenen sıklık (dakika)</label>
+              <input id="hb-interval" name="interval_min" class="mono" type="number" min="1" max="43200" step="1" value="60" required aria-describedby="hb-interval_min-error">
+              <p id="hb-interval_min-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="hb-grace" data-i18n="hb.grace">Tolerans süresi (dakika)</label>
+              <input id="hb-grace" name="grace_min" class="mono" type="number" min="0" max="1440" step="1" value="5" required aria-describedby="hb-grace_min-error">
+              <p id="hb-grace_min-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <button type="submit" class="button button-primary" data-i18n="hb.add">Heartbeat ekle</button>
+        </form>
+      </section>
+
       <section aria-labelledby="channels-heading" class="panel">
         <div class="panel-head">
           <h2 id="channels-heading" data-i18n="channels.heading">Uyarı kanalları</h2>
@@ -123,6 +154,22 @@
       <ul id="scripts-list" class="scripts-list"></ul>
       <form method="dialog" class="dialog-actions">
         <button class="button button-ghost" autofocus data-i18n="action.close">Kapat</button>
+      </form>
+    </dialog>
+
+    <dialog id="hb-created-dialog" aria-labelledby="hb-created-title" aria-describedby="hb-created-body">
+      <h1 id="hb-created-title" class="dialog-title"></h1>
+      <p id="hb-created-body" data-i18n="hb.createdBody"></p>
+      <div class="field">
+        <label for="hb-ping-url" data-i18n="hb.pingUrl"></label>
+        <input id="hb-ping-url" class="mono" readonly autofocus>
+      </div>
+      <div class="field">
+        <label for="hb-fail-url" data-i18n="hb.failUrl"></label>
+        <input id="hb-fail-url" class="mono" readonly>
+      </div>
+      <form method="dialog" class="dialog-actions">
+        <button class="button button-primary" data-i18n="action.close">Kapat</button>
       </form>
     </dialog>
 

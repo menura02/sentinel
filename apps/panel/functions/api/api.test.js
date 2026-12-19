@@ -9,6 +9,8 @@ import * as siteRoute from './sites/[id]/index.js';
 import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
 import * as scriptsRoute from './sites/[id]/scripts.js';
+import * as heartbeatsRoute from './heartbeats/index.js';
+import * as heartbeatRoute from './heartbeats/[id]/index.js';
 import { createTestD1 } from '../../../../test/d1.js';
 
 let signer;
@@ -156,6 +158,22 @@ describe('sites and channels API', () => {
     expect(await response.json()).toEqual({ error: 'validation', fields: { url: 'invalid_url' } });
     expect((await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: '1' }, body: {} })).status).toBe(400);
     expect((await call(siteRoute.onRequestPut, { method: 'PUT', params: { id: '0' }, body: { name: 'a' } })).status).toBe(400);
+  });
+
+  it('creates heartbeats, returns the token once and never lists it', async () => {
+    const created = await call(heartbeatsRoute.onRequestPost, { method: 'POST', body: { name: 'Backup', interval_min: 1440, grace_min: 30 } });
+    expect(created.status).toBe(201);
+    const { heartbeat, token } = await created.json();
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(heartbeat).toMatchObject({ name: 'Backup', interval_min: 1440, grace_min: 30, state: 'NEW' });
+
+    const listed = await (await call(heartbeatsRoute.onRequestGet)).text();
+    expect(listed).not.toContain(token);
+    expect(listed).not.toContain('token_hash');
+
+    expect((await call(heartbeatsRoute.onRequestPost, { method: 'POST', body: { name: '', interval_min: 0 } })).status).toBe(422);
+    expect((await call(heartbeatRoute.onRequestDelete, { method: 'DELETE', params: { id: String(heartbeat.id) } })).status).toBe(200);
+    expect((await call(heartbeatsRoute.onRequestGet, { auth: false })).status).toBe(401);
   });
 
   it('lists and reviews script domains', async () => {

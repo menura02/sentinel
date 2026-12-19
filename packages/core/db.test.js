@@ -122,3 +122,13 @@ describe('0004_cookies_versions_redirect.sql', () => {
     expect(() => db.prepare('INSERT INTO site_state (site_id, https_redirect_ok, updated_at) VALUES (?, 2, 0)').run(id)).toThrow(/CHECK/);
   });
 });
+
+describe('0005_heartbeats.sql', () => {
+  it('stores 64-character hashes with unique values', () => {
+    db.exec(readFileSync(new URL('../../migrations/0005_heartbeats.sql', import.meta.url), 'utf8'));
+    const insert = db.prepare("INSERT INTO heartbeats (name, token_hash, interval_min, created_at) VALUES ('a', ?, 60, 0)");
+    insert.run('a'.repeat(64));
+    expect(() => insert.run('a'.repeat(64))).toThrow(/UNIQUE/);
+    expect(() => insert.run('plain-token')).toThrow(/CHECK/);
+  });
+});

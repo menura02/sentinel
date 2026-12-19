@@ -475,6 +475,20 @@ describe('cookies, version leaks and the HTTPS redirect', () => {
   });
 });
 
+describe('heartbeats', () => {
+  it('sends a late alert on the tick after the deadline', async () => {
+    db.raw.prepare("INSERT INTO heartbeats (name, token_hash, interval_min, grace_min, created_at) VALUES ('Backup', ?, 5, 0, ?)").run('a'.repeat(64), t0);
+    db.raw.prepare("INSERT INTO channels (type, name, secret_name, created_at) VALUES ('email', 'Ops', 'ALERT_EMAIL_OPS', 0)").run();
+    const email = { send: vi.fn(async () => ({})) };
+    const env = { DB: db, EMAIL: email, ALERT_EMAIL_FROM: 'a@x.example', ALERT_EMAIL_OPS: 'b@x.example' };
+    vi.stubGlobal('fetch', vi.fn());
+    for (let m = 1; m <= 8; m++) await runTick(env, t0 + m * MINUTE, { now: () => t0 + m * MINUTE, dailyJobs: false });
+    expect(email.send).toHaveBeenCalledTimes(1);
+    expect(email.send.mock.calls[0][0].subject).toBe('[Sentinel] Heartbeat gecikti: Backup');
+    expect(email.send.mock.calls[0][0].text).toContain('Henüz hiç ping gelmedi.');
+  });
+});
+
 describe('worker entry point', () => {
   it('runs a tick on the scheduled event', async () => {
     addSite('https://a.example');

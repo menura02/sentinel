@@ -11,6 +11,7 @@ import { check as cookiesCheck } from '../../../packages/core/checks/cookies.js'
 import { check as keywordCheck } from '../../../packages/core/checks/keyword.js';
 import { check as versionsCheck } from '../../../packages/core/checks/versions.js';
 import { runHttpsRedirectJob } from '../../../packages/core/daily.js';
+import { evaluateHeartbeats } from '../../../packages/core/heartbeats.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
@@ -69,6 +70,8 @@ export async function runTick(env, tickTime, options = {}) {
       payload: { opened_at: r.openedAt, closed_at: reminderTime, reminder_count: r.reminderCount },
     });
   }
+
+  alerts.push(...(await evaluateHeartbeats(env.DB, now())));
 
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
   let used = requests;

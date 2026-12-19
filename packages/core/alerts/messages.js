@@ -19,6 +19,9 @@
  * @property {string} [domain]
  * @property {string} [cookie]
  * @property {string[]} [missing]
+ * @property {string} [heartbeat_name]
+ * @property {number} [interval_min]
+ * @property {number | null} [since_ms]
  */
 
 const CAUSES = {
@@ -37,6 +40,13 @@ const TEXT = {
       p.reason === 'error_word' ? 'Sayfada hata kelimesi görüldü.' : 'Beklenen kelime sayfada yok.',
     ],
     header_lost: (p) => [`🟠 GÜVENLİK BAŞLIĞI KAYBOLDU: ${p.site_name}`, p.site_url, `Başlık: ${p.header}`],
+    heartbeat_late: (p) => [
+      `⏰ HEARTBEAT GECİKTİ: ${p.heartbeat_name}`,
+      p.since_ms == null ? 'Henüz hiç ping gelmedi.' : `Son ping ${duration('tr', p.since_ms)} önce geldi.`,
+      `Beklenen sıklık: ${duration('tr', p.interval_min * 60_000)}`,
+    ],
+    heartbeat_failed: (p) => [`🔴 HEARTBEAT HATA BİLDİRDİ: ${p.heartbeat_name}`, 'Görev /fail adresine ping gönderdi.'],
+    heartbeat_back: (p) => [`🟢 HEARTBEAT DÜZELDİ: ${p.heartbeat_name}`, 'Gecikmeden sonra yeniden ping geldi.'],
     weak_cookie: (p) => [`🟠 ZAYIF ÇEREZ: ${p.site_name}`, p.site_url, `Çerez: ${p.cookie}`, `Eksik: ${(p.missing ?? []).join(', ')}`],
     no_https_redirect: (p) => [`🟠 HTTPS YÖNLENDİRMESİ YOK: ${p.site_name}`, p.site_url, 'http:// adresi https:// adresine yönlendirmiyor.'],
     new_script: (p) => [
@@ -57,6 +67,13 @@ const TEXT = {
       p.reason === 'error_word' ? 'An error word appeared on the page.' : 'The expected word is missing from the page.',
     ],
     header_lost: (p) => [`🟠 SECURITY HEADER LOST: ${p.site_name}`, p.site_url, `Header: ${p.header}`],
+    heartbeat_late: (p) => [
+      `⏰ HEARTBEAT LATE: ${p.heartbeat_name}`,
+      p.since_ms == null ? 'No ping has arrived yet.' : `Last ping ${duration('en', p.since_ms)} ago.`,
+      `Expected every ${duration('en', p.interval_min * 60_000)}`,
+    ],
+    heartbeat_failed: (p) => [`🔴 HEARTBEAT REPORTED FAILURE: ${p.heartbeat_name}`, 'The job pinged its /fail address.'],
+    heartbeat_back: (p) => [`🟢 HEARTBEAT BACK: ${p.heartbeat_name}`, 'Pings arrive again after the delay.'],
     weak_cookie: (p) => [`🟠 WEAK COOKIE: ${p.site_name}`, p.site_url, `Cookie: ${p.cookie}`, `Missing: ${(p.missing ?? []).join(', ')}`],
     no_https_redirect: (p) => [`🟠 NO HTTPS REDIRECT: ${p.site_name}`, p.site_url, 'The http:// address does not redirect to https://.'],
     new_script: (p) => [
@@ -73,12 +90,14 @@ const SUBJECTS = {
   tr: {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
-    no_https_redirect: 'HTTPS yönlendirmesi yok', test: 'Test bildirimi',
+    no_https_redirect: 'HTTPS yönlendirmesi yok', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
-    no_https_redirect: 'No HTTPS redirect', test: 'Test notification',
+    no_https_redirect: 'No HTTPS redirect', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification',
   },
 };
 
@@ -100,7 +119,8 @@ export function normalizeLanguage(language) {
 export function renderAlert(type, payload, language) {
   const lang = normalizeLanguage(language);
   const lines = TEXT[lang][type](/** @type {any} */ (payload));
-  const name = 'site_name' in payload && payload.site_name ? ` ${payload.site_name}` : '';
+  const label = 'heartbeat_name' in payload && payload.heartbeat_name ? payload.heartbeat_name : 'site_name' in payload ? payload.site_name : '';
+  const name = label ? ` ${label}` : '';
   return { subject: `[Sentinel] ${SUBJECTS[lang][type]}:${name}`.replace(/:$/, ''), text: lines.join('\n') };
 }
 
