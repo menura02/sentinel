@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Wrangler local state and build output
+.wrangler/
+dist/
+
+# Secrets: never commit these
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+
+# Test output
+coverage/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
