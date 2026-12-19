@@ -15,6 +15,7 @@ import { evaluateHeartbeats } from '../../../packages/core/heartbeats.js';
 import { runMonthlyReportJob } from '../../../packages/core/reports/monthly.js';
 import { runIntegrationsJob } from '../../../packages/core/integrations/index.js';
 import { runDnsJob } from '../../../packages/core/dns.js';
+import { runDnsblJob } from '../../../packages/core/dnsbl.js';
 import { runCertWatchJob } from '../../../packages/core/certs.js';
 import { runScoreJob } from '../../../packages/core/score.js';
 import { runTakeoverJob } from '../../../packages/core/takeover.js';
@@ -152,6 +153,7 @@ export const DAILY_JOBS = [
   runCertWatchJob,
   runTakeoverJob,
   runDnsJob,
+  runDnsblJob,
   runExposedFilesJob,
   runSeoSpamJob,
   runCmsJob,

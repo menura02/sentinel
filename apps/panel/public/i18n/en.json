@@ -399,5 +399,9 @@
   "error.too_long_daily": "A window that repeats every day must be shorter than 24 hours.",
   "error.too_long_weekly": "A window that repeats every week must be shorter than 7 days.",
   "error.in_past": "This window has already ended.",
-  "error.not_found": "This site no longer exists."
+  "error.not_found": "This site no longer exists.",
+  "dnsbl.list": "Blocklisted addresses",
+  "dnsbl.tag": "Blocklisted",
+  "score.issue.dnsbl": "Blocklisted: {detail}",
+  "statusPage.finding.dnsbl": "Blocklisted"
 }

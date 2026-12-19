@@ -133,6 +133,7 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 | **SEO spam** | the page served to search engines differs markedly from the one served to visitors, or contains spam links |
 | **Outdated CMS** | the detected WordPress version is older than the latest release |
 | **Lookalike domain** | a newly registered domain resembles yours |
+| **Blocklisted** | the site's IP address or domain appears in a DNS blocklist |
 | **Breach** | an address on your domain appears in a new data breach (HIBP integration) |
 | **Score dropped** | a site's security grade falls by one letter or more |
 
@@ -241,7 +242,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `script_baseline` | Approved script and iframe domains per site |
 | `dns_baseline` | Approved DNS records per domain |
 | `cert_baseline` | Approved certificate issuers and known subdomains per domain |
-| `findings` | Security findings (exposed files, takeover risk, SEO spam, outdated CMS, lookalike domains) with first seen, last seen and resolved dates |
+| `findings` | Security findings (exposed files, takeover risk, SEO spam, outdated CMS, lookalike domains, blocklist listings) with first seen, last seen and resolved dates |
 | `scores` | Daily security grade per site, for trends and reports |
 | `incidents` | Opened and closed incidents with duration, used for timelines and reports |
 | `heartbeats` | Name, hashed token, interval, grace period, last ping |
@@ -331,13 +332,21 @@ Sentinel generates typo and lookalike variants of your domain (swapped and missi
 
 Variants are built from the site's registered domain: missing, doubled and swapped letters, homoglyphs (`l`/`1`, `o`/`0`, `rn`/`m`, `vv`/`w`, `cl`/`d`) and the same name under common TLDs including `com.tr`. A variant counts as registered when a DNS-over-HTTPS lookup does not answer NXDOMAIN. Up to ten variants are looked up per tick, each about once a week. Variants that were already registered at their first lookup are only recorded; one that becomes registered later alerts and is listed on the site card.
 
+### DNS blocklist monitoring
+Once a day per site, Sentinel looks up the IPv4 addresses the site's host name resolves to (up to two) in public DNS blocklists. A listing usually means mail from the server is being rejected, and often that the server or a site on it was abused to send spam or host malware. A new listing alerts once and shows on the site card; it is resolved when a later lookup in the same list comes back clean.
+
+- **Without setup:** SpamCop, PSBL and Mailspike.
+- **With a free Spamhaus key:** Spamhaus refuses queries that come through public resolvers, Cloudflare's included, so ZEN (IP addresses) and DBL (the site's domain, without `www.`) are queried only when the worker secret `SPAMHAUS_DQS_KEY` holds a free [Data Query Service](https://www.spamhaus.org/resource-hub/email-security/if-you-query-the-legacy-dnsbls-via-cloudflares-dns-move-to-spamhaus-technologys-free-data-query-service/) key. The key is only part of the DNS query name; it never appears in findings, alerts or API responses.
+
+Lookups go through DNS-over-HTTPS (up to ten per site). Only a listing code (`127.0.0.2`–`127.0.0.254`, or `127.0.1.x` for DBL) counts; error answers such as Spamhaus's `127.255.255.x` neither open nor resolve a listing. Sites given by IP address are looked up directly; IPv6-only sites are not covered.
+
 ### Security score
 Each site gets an **A–F grade** that sums up its security checks:
 
 | Weight | Checks |
 |---|---|
 | Critical | exposed files, takeover risk, SEO spam, flagged unsafe, unapproved script domain |
-| High | HTTPS redirect, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate |
+| High | HTTPS redirect, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, blocklisted IP or domain |
 | Medium | other security headers, cookie flags, version leaks, DMARC policy |
 | Low | `security.txt` present |
 
@@ -511,7 +520,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **v0.6: quieter alerts and blocklists**
 - [x] Scheduled maintenance windows: one-off, daily or weekly, for one site or all
-- [ ] DNS blocklist (DNSBL) monitoring for a site's IP addresses and domain
+- [x] DNS blocklist (DNSBL) monitoring for a site's IP addresses and domain
 - [ ] Tests for the certificate, DNS change and `security.txt` checks
 
 ## License
@@ -540,6 +549,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 - **SEO spam ve gizleme:** Arama motoruna ve ziyaretçiye farklı sayfa gösterilmesi, gizli linkler, yasa dışı bahis ve kumar spam'i için Türkçe kelime listesi
 - **CMS sürümü:** Eski WordPress sürümü
 - **Sahte alan adları:** Alan adının kayıtlı yazım hatası ve benzer harf varyasyonları
+- **Kara liste (DNSBL):** Sitenin IP adresi SpamCop, PSBL ya da Mailspike listelerine girerse uyarı; ücretsiz bir Spamhaus anahtarıyla (`SPAMHAUS_DQS_KEY`) Spamhaus ZEN ve alan adı için DBL de sorgulanır
 - **Veri sızıntısı:** Alan adındaki e-posta adresleri yeni bir sızıntıda çıkarsa (Have I Been Pwned)
 - **Güvenlik puanı:** Tüm kontrolleri özetleyen A–F notu. Kritik bir bulgu notu doğrudan F'ye düşürür.
 

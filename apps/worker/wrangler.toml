@@ -44,5 +44,6 @@ enabled = true
 # Screenshot on failure (optional): CF_ACCOUNT_ID and CF_BROWSER_TOKEN
 # Outside dead man's switch (optional): WATCHDOG_URL, pinged at the end of every tick
 # Second-location confirmation (optional): GLOBALPING_TOKEN raises Globalping's hourly limit
+# DNS blocklists (optional): SPAMHAUS_DQS_KEY, a free Spamhaus Data Query Service key, adds Spamhaus ZEN and DBL
 # API checks: one CHECK_* secret per site that sends an Authorization header
 #   GSC_SERVICE_ACCOUNT  a Google service account JSON key (any GSC_* name)

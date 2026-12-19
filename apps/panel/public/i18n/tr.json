@@ -399,5 +399,9 @@
   "error.too_long_daily": "Her gün tekrarlanan bir pencere 24 saatten kısa olmalı.",
   "error.too_long_weekly": "Her hafta tekrarlanan bir pencere 7 günden kısa olmalı.",
   "error.in_past": "Bu pencere zaten bitmiş.",
-  "error.not_found": "Bu site artık yok."
+  "error.not_found": "Bu site artık yok.",
+  "dnsbl.list": "Kara listedeki adresler",
+  "dnsbl.tag": "Kara listede",
+  "score.issue.dnsbl": "Kara listede: {detail}",
+  "statusPage.finding.dnsbl": "Kara listede"
 }
