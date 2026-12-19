@@ -309,7 +309,42 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 
 ## Getting started
 
-> Setup instructions will be added with the first release. You will need a Cloudflare account, `wrangler`, a Telegram bot (via @BotFather) and a domain with Email Routing enabled.
+You need a free Cloudflare account, Node.js 22 or later, a Telegram bot (create one with @BotFather) and, for email alerts, a domain with Email Routing enabled.
+
+### Option A: GitHub Actions (no local tools)
+
+1. Fork this repository.
+2. In Cloudflare, create an API token with **Workers Scripts: Edit**, **D1: Edit** and **Cloudflare Pages: Edit**, and note your account ID.
+3. In your fork, open **Settings → Secrets and variables → Actions** and add:
+   - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+   - `SENTINEL_WORKER_SECRETS` (optional), a JSON object such as `{"TELEGRAM_BOT_TOKEN":"…","ALERT_EMAIL_FROM":"alerts@example.com","ALERT_TELEGRAM_OPS":"<chat id>"}`
+   - `SENTINEL_PANEL_SECRETS` (optional, after step 5), `{"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"<audience tag>"}`
+4. Open **Actions → Deploy → Run workflow**. It runs the tests, creates the D1 database, applies the migrations, deploys the cron worker and the dashboard, and uploads the secrets. Running it again is safe. To deploy on every push to `main`, add the repository variable `SENTINEL_AUTO_DEPLOY` = `true`.
+
+### Option B: from your computer
+
+```sh
+npm ci
+npx wrangler login
+npm run setup
+```
+
+`npm run setup` does the same steps as the workflow and writes the database id into both `wrangler.toml` files. Secrets can be passed the same way, for example `SENTINEL_WORKER_SECRETS='{"TELEGRAM_BOT_TOKEN":"…"}' npm run setup`, or set one by one with `npx wrangler secret put <NAME>` in `apps/worker` and `npx wrangler pages secret put <NAME> --project-name sentinel-panel`.
+
+### 5. Protect the dashboard with Cloudflare Access
+
+Until this is done, every `/api` request is refused, so the dashboard shows nothing.
+
+1. In **Zero Trust → Access → Applications**, add a self-hosted application for `sentinel-panel.pages.dev` (and your custom domain, if any) with a policy that allows only your email address.
+2. Add a second application for the path `/hb/*` on the same host with a **Bypass** policy for everyone, so your jobs can send heartbeats.
+3. Copy the first application's **Audience (AUD) tag** and your team domain into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`, then run the deploy again (or use `wrangler pages secret put`).
+
+### 6. Alerts
+
+- **Telegram:** set `TELEGRAM_BOT_TOKEN`, send any message to your bot, and put your chat id in a secret such as `ALERT_TELEGRAM_OPS`. In the dashboard, add a Telegram channel with that secret name and press **Send test**.
+- **Email:** set `ALERT_EMAIL_FROM` to an address on your Email Routing domain. On the free plan, each recipient must be a verified destination address in Email Routing. Put the recipient in a secret such as `ALERT_EMAIL_OPS` and add an email channel for it.
+
+Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of defence.
 
 ## Roadmap
 
@@ -330,7 +365,7 @@ With a handful of sites, Sentinel uses a small fraction of the free limits. A on
 - [x] SSL expiry via Certificate Transparency logs
 - [x] Broken-link scanning
 - [x] Site detail page: response chart, 30-day uptime bars, incident timeline
-- [ ] One-click setup: "Deploy to Cloudflare" button or GitHub Actions workflow
+- [x] One-click setup: "Deploy to Cloudflare" button or GitHub Actions workflow
 
 **v0.3: clients and integrations**
 - [ ] Per-site notification channels
@@ -407,6 +442,10 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 ### Tasarım
 
 Arayüz fontu Public Sans, rakam ve adresler için JetBrains Mono. İkisi de ücretsiz ve Türkçe karakterleri destekler.
+
+### Kurulum
+
+En kolay yol: depoyu fork'la, **Settings → Secrets and variables → Actions** bölümüne `CLOUDFLARE_API_TOKEN` ve `CLOUDFLARE_ACCOUNT_ID` ekle, sonra **Actions → Deploy → Run workflow** ile çalıştır. Veritabanı, Worker ve panel otomatik kurulur. Kendi bilgisayarından kurmak istersen `npm ci`, `npx wrangler login` ve `npm run setup` yeterli. Ardından paneli Cloudflare Access ile koruman gerekir (`/hb/*` yolu hariç); bu yapılana kadar API her isteği reddeder. Adımların tamamı yukarıdaki "Getting started" bölümünde.
 
 ### Lisans
 

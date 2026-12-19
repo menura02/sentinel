@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "dev:panel": "wrangler pages dev apps/panel/public --cwd apps/panel",
     "dev:worker": "wrangler dev --test-scheduled --cwd apps/worker",
-    "db:migrate:local": "wrangler d1 migrations apply sentinel --local --cwd apps/worker"
+    "db:migrate:local": "wrangler d1 migrations apply sentinel --local --cwd apps/worker",
+    "setup": "node scripts/setup.mjs"
   },
   "devDependencies": {
     "vitest": "^5.1.2",

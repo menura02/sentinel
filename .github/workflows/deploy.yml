@@ -1,0 +1,65 @@
+# Tests every pull request and push. Deploys to Cloudflare when run by hand
+# (Actions → Deploy → Run workflow), and on every push to main once the
+# repository variable SENTINEL_AUTO_DEPLOY is set to "true".
+#
+# Repository secrets used by the deploy job:
+#   CLOUDFLARE_API_TOKEN     token with Workers Scripts, D1, Cloudflare Pages: Edit
+#   CLOUDFLARE_ACCOUNT_ID
+#   SENTINEL_WORKER_SECRETS  optional JSON, e.g. {"TELEGRAM_BOT_TOKEN":"…","ALERT_EMAIL_FROM":"…","ALERT_TELEGRAM_OPS":"…"}
+#   SENTINEL_PANEL_SECRETS   optional JSON, e.g. {"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"…"}
+name: Deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run
+
+  deploy:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.SENTINEL_AUTO_DEPLOY == 'true')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first."
+            exit 1
+          fi
+      - name: Set up and deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SENTINEL_WORKER_SECRETS: ${{ secrets.SENTINEL_WORKER_SECRETS }}
+          SENTINEL_PANEL_SECRETS: ${{ secrets.SENTINEL_PANEL_SECRETS }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npm run setup
