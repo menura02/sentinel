@@ -22,6 +22,7 @@
  * @property {string} [heartbeat_name]
  * @property {number} [interval_min]
  * @property {number | null} [since_ms]
+ * @property {number} [days_left]
  */
 
 const CAUSES = {
@@ -40,6 +41,11 @@ const TEXT = {
       p.reason === 'error_word' ? 'Sayfada hata kelimesi görüldü.' : 'Beklenen kelime sayfada yok.',
     ],
     header_lost: (p) => [`🟠 GÜVENLİK BAŞLIĞI KAYBOLDU: ${p.site_name}`, p.site_url, `Başlık: ${p.header}`],
+    ssl_expiring: (p) => [
+      `🟠 SSL SERTİFİKASI BİTİYOR: ${p.site_name}`,
+      p.site_url,
+      p.days_left < 0 ? 'Sertifikanın süresi doldu.' : p.days_left === 0 ? 'Sertifika bugün bitiyor.' : `Sertifika ${p.days_left} gün içinde bitiyor.`,
+    ],
     heartbeat_late: (p) => [
       `⏰ HEARTBEAT GECİKTİ: ${p.heartbeat_name}`,
       p.since_ms == null ? 'Henüz hiç ping gelmedi.' : `Son ping ${duration('tr', p.since_ms)} önce geldi.`,
@@ -67,6 +73,11 @@ const TEXT = {
       p.reason === 'error_word' ? 'An error word appeared on the page.' : 'The expected word is missing from the page.',
     ],
     header_lost: (p) => [`🟠 SECURITY HEADER LOST: ${p.site_name}`, p.site_url, `Header: ${p.header}`],
+    ssl_expiring: (p) => [
+      `🟠 SSL CERTIFICATE EXPIRING: ${p.site_name}`,
+      p.site_url,
+      p.days_left < 0 ? 'The certificate has expired.' : p.days_left === 0 ? 'The certificate expires today.' : `The certificate expires in ${p.days_left} days.`,
+    ],
     heartbeat_late: (p) => [
       `⏰ HEARTBEAT LATE: ${p.heartbeat_name}`,
       p.since_ms == null ? 'No ping has arrived yet.' : `Last ping ${duration('en', p.since_ms)} ago.`,
@@ -90,13 +101,13 @@ const SUBJECTS = {
   tr: {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
-    no_https_redirect: 'HTTPS yönlendirmesi yok', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
+    no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
     heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
-    no_https_redirect: 'No HTTPS redirect', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
+    no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
     heartbeat_back: 'Heartbeat back', test: 'Test notification',
   },
 };
