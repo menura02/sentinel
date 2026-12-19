@@ -21,8 +21,8 @@ export async function runTakeoverJob(env, now, budget) {
   const { results } = await db
     .prepare(
       `SELECT c.site_id, c.value AS subdomain FROM cert_baseline c JOIN sites s ON s.id = c.site_id
-        WHERE c.kind = 'subdomain' AND s.active = 1 AND (c.checked_at IS NULL OR c.checked_at <= ?1)
-        ORDER BY COALESCE(c.checked_at, 0), c.site_id, c.value
+        WHERE c.kind = 'subdomain' AND c.checked_at <= ?1 AND s.active = 1
+        ORDER BY c.checked_at
         LIMIT ?2`,
     )
     .bind(now - DAY, limit)
