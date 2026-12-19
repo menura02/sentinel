@@ -368,7 +368,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] One-click setup: "Deploy to Cloudflare" button or GitHub Actions workflow
 
 **v0.3: clients and integrations**
-- [ ] Per-site notification channels
+- [x] Per-site notification channels
 - [ ] Monthly client report by email
 - [ ] Google Search Console, Brevo, email DNS records and domain expiry
 

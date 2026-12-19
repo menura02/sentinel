@@ -157,5 +157,14 @@
   "incident.header_lost": "Güvenlik başlığı kayboldu",
   "duration.min": "{n} dk",
   "duration.hm": "{h} sa {m} dk",
-  "duration.dh": "{d} gün {h} sa"
+  "duration.dh": "{d} gün {h} sa",
+  "form.channels": "Bildirim kanalları",
+  "form.channelsHint": "Bu sitenin uyarıları yalnızca seçtiğin kanallara gider, örneğin müşterinin kendi Telegram grubu. Hiçbirini seçmezsen varsayılan kanallar kullanılır.",
+  "form.noChannels": "Henüz kanal yok. Önce aşağıdan bir uyarı kanalı ekle.",
+  "channels.isDefault": "Varsayılan kanal",
+  "channels.defaultHint": "Varsayılan kanallar, kendi kanalı seçilmemiş sitelerin ve heartbeat'lerin uyarılarını alır. Bir müşteriye özel kanal için işareti kaldır.",
+  "channels.default": "Varsayılan",
+  "channels.siteCount": "Site: {n}",
+  "channels.setDefault": "Varsayılan yap",
+  "channels.unsetDefault": "Varsayılandan çıkar"
 }

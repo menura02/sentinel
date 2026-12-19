@@ -144,6 +144,11 @@
               <p id="channel-secret-error" class="field-error" hidden></p>
             </div>
           </div>
+          <label class="check">
+            <input type="checkbox" name="is_default" checked aria-describedby="channel-default-hint">
+            <span data-i18n="channels.isDefault">Varsayılan kanal</span>
+          </label>
+          <p id="channel-default-hint" class="hint" data-i18n="channels.defaultHint"></p>
           <button type="submit" class="button button-primary" data-i18n="channels.add">Kanal ekle</button>
         </form>
       </section>
@@ -184,6 +189,12 @@
           <p id="site-error-keyword-hint" class="hint" data-i18n="form.errorKeywordHint"></p>
           <p id="site-error_keyword-error" class="field-error" hidden></p>
         </div>
+        <fieldset class="field checks" aria-describedby="site-channels-hint">
+          <legend data-i18n="form.channels">Bildirim kanalları</legend>
+          <p id="site-channels-hint" class="hint" data-i18n="form.channelsHint"></p>
+          <div id="site-channels"></div>
+          <p id="site-channel_ids-error" class="field-error" hidden></p>
+        </fieldset>
         <p id="site-form-error" class="field-error" hidden></p>
         <div class="dialog-actions">
           <button type="button" class="button button-ghost" data-close data-i18n="action.cancel">Vazgeç</button>
