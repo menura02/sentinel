@@ -464,4 +464,4 @@ dialog::backdrop {
 .api-options { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 0.75rem; }
 .api-options summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .api-options[open] summary { margin-bottom: 0.5rem; }
-.api-options textarea { width: 100%; font-family: var(--font-mono); }
+.api-options textarea { width: 100%; font-family: var(--font-mono); font-variant-ligatures: none; }

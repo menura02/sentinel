@@ -32,7 +32,7 @@ const CAUSES = {
 
 const TEXT = {
   tr: {
-    down: (p) => [`🔴 ÇÖKTÜ: ${p.site_name}`, p.site_url, `Neden: ${cause('tr', p.cause)}`],
+    down: (p) => [`🔴 ÇÖKTÜ: ${p.site_name}`, p.site_url, `Neden: ${cause('tr', p.cause)}`, secondLocation('tr', p.second_location)],
     recovered: (p) => [`🟢 DÜZELDİ: ${p.site_name}`, p.site_url, `Kesinti süresi: ${duration('tr', p.closed_at - p.opened_at)}`],
     still_down: (p) => [`🔴 HÂLÂ ÇÖKÜK: ${p.site_name}`, p.site_url, `${duration('tr', p.closed_at - p.opened_at)} süredir erişilemiyor.`],
     keyword: (p) => [
@@ -112,7 +112,7 @@ const TEXT = {
     integration: (p) => integrationAlert('tr', p),
   },
   en: {
-    down: (p) => [`🔴 DOWN: ${p.site_name}`, p.site_url, `Cause: ${cause('en', p.cause)}`],
+    down: (p) => [`🔴 DOWN: ${p.site_name}`, p.site_url, `Cause: ${cause('en', p.cause)}`, secondLocation('en', p.second_location)],
     recovered: (p) => [`🟢 RECOVERED: ${p.site_name}`, p.site_url, `Downtime: ${duration('en', p.closed_at - p.opened_at)}`],
     still_down: (p) => [`🔴 STILL DOWN: ${p.site_name}`, p.site_url, `Unreachable for ${duration('en', p.closed_at - p.opened_at)}.`],
     keyword: (p) => [
@@ -236,6 +236,20 @@ export function renderAlert(type, payload, language) {
     return { subject: `[Sentinel] ${SUBJECTS[lang][type]} ${payload.month}:${name}`, text: lines.join('\n') };
   }
   return { subject: `[Sentinel] ${SUBJECTS[lang][type]}:${name}`.replace(/:$/, ''), text: lines.join('\n') };
+}
+
+/**
+ * The line about the second-location confirmation of a down alert, or null.
+ * @param {Language} lang
+ * @param {{ verdict: string, where?: string[] } | null | undefined} s
+ */
+function secondLocation(lang, s) {
+  if (!s) return null;
+  const where = (s.where ?? []).join('; ');
+  if (s.verdict === 'down') {
+    return lang === 'tr' ? `Başka konumdan da erişilemedi${where ? `: ${where}` : ''}.` : `Also unreachable from elsewhere${where ? `: ${where}` : ''}.`;
+  }
+  return lang === 'tr' ? 'İkinci konumdan doğrulama yapılamadı.' : 'Could not confirm from a second location.';
 }
 
 /**

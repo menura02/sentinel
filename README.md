@@ -142,7 +142,7 @@ Sites in maintenance mode are still checked, but no alerts are sent for them.
 False alarms teach people to ignore alerts, so Sentinel uses three layers:
 
 1. **Immediate retry:** a failed request is retried a few seconds later before it counts as a failure.
-2. **Failure confirmation:** an incident opens only after 2 consecutive failed checks.
+2. **Failure confirmation:** an incident opens only after 2 consecutive failed checks (and, if enabled, after a second location fails too; see below).
 3. **Recovery confirmation:** an incident closes only after 2 consecutive successful checks, so a site that flaps up and down does not produce a stream of "down / recovered" messages.
 
 ### Watching the worker
@@ -152,7 +152,11 @@ A monitor that stops is worse than none, because silence looks like good news. S
 - **Dashboard warning:** every tick records its time. If the last tick is more than 5 minutes old, the dashboard shows a red banner; if a background job failed in the last 24 hours, it shows a yellow one with the error. A failing job never stops the checks or their alerts: its error is logged and the job is retried on the next tick.
 - **Outside dead man's switch** *(optional)*: set the worker secret `WATCHDOG_URL` to the ping URL of an outside check, for example a free [healthchecks.io](https://healthchecks.io) check with a 1-minute period. Sentinel requests the URL at the end of every tick, and `<url>/fail` after a tick in which a job failed. If the pings stop, that service alerts you, even when Cloudflare, the worker or your alert channels are down. The ping uses one of the subrequests kept in reserve.
 
-**Known limitation, multi-location checks:** the most effective defence against false alarms is to confirm an outage from several regions. Cloudflare's free plan does not let us choose where a cron invocation runs, so Sentinel checks from a single location. For short intervals, the retry and confirmation layers absorb most network blips.
+**Second-location confirmation** *(optional, off by default)*: Cloudflare's free plan does not let us choose where a cron invocation runs, so Sentinel's own checks come from a single location. The most effective defence against false alarms is to confirm an outage from somewhere else, so Sentinel can ask [Globalping](https://globalping.io), a free, open network of measurement probes. Turn it on in the dashboard's **Second-location confirmation** section.
+
+- When a failure is about to open a down incident, two Globalping probes elsewhere in the world request the same URL with the same method. If either gets an answer that counts as up (a status below 400, or one of the site's expected statuses), the incident does not open: the failure is logged as a local problem and the next failed check asks again. If both fail, the down alert names where they were (`Also unreachable from elsewhere: Berlin, DE`). If Globalping cannot answer, the outage is confirmed as usual.
+- Only `GET` and `HEAD` checks without custom headers, a body or an Authorization secret are confirmed this way, because the request is repeated by a third party. The site's address is sent to Globalping.
+- Each confirmation uses up to four subrequests (one to start the measurement, up to three to read it), and at most two run per tick, only when the checks leave enough of the budget for them and the alerts. Without a token Globalping allows 250 tests an hour per IP; set the worker secret `GLOBALPING_TOKEN` (from a free Globalping account) for 500. Each confirmation uses two tests.
 
 ### Script change detection
 
@@ -247,7 +251,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 - **SSL expiry:** Cloudflare Workers cannot read a remote site's TLS certificate directly. Sentinel looks up the latest certificate in public Certificate Transparency logs ([crt.sh](https://crt.sh)) once a day. Sites on `*.pages.dev` are skipped because Cloudflare renews their certificates automatically.
 - **Subrequest limit:** on the free plan, one Worker invocation can make at most 50 outbound requests. Sentinel caps the number of due sites per tick and spreads daily jobs across ticks: broken-link scanning, for example, covers **one** site per tick (up to 20 links).
 - **Email:** alerts are sent with Cloudflare's `send_email` binding, which delivers only to addresses verified in Email Routing. This requires a domain with Email Routing enabled in your Cloudflare account. Per-site email channels must also be verified there.
-- **Single location:** see [Alert reliability](#alert-reliability).
+- **Single location:** Sentinel's own checks run from one location; outages can optionally be confirmed from elsewhere (see [Alert reliability](#alert-reliability)).
 
 ### Security
 
@@ -495,7 +499,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Webhook, Slack and Discord channels
 - [x] TCP port monitors
 - [x] API checks: method, headers, body, expected status and JSON assertions
-- [ ] Second-location confirmation before a down alert
+- [x] Second-location confirmation before a down alert
 
 ## License
 
@@ -546,7 +550,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 ### Bilinen sınırlar
 
-- **Tek konumdan kontrol:** Ücretsiz planda cron'un hangi bölgede çalışacağı seçilemez. Yanlış alarmları yeniden deneme ve onay katmanları azaltır.
+- **Tek konumdan kontrol:** Ücretsiz planda cron'un hangi bölgede çalışacağı seçilemez. Yanlış alarmları yeniden deneme ve onay katmanları azaltır; istersen kesintiler, ücretsiz Globalping ağı üzerinden başka konumlardan da doğrulanır (varsayılan olarak kapalı).
 - **Sunucu içi dosyalar:** Sentinel dışarıdan baktığı için sunucudaki dosyaları göremez. Sunucu tarafı dosya bütünlüğü izlemenin ve zararlı yazılım temizliğinin yerini tutmaz.
 - **Google Safe Browsing:** Yalnızca ticari olmayan kullanım için ücretsizdir. Müşteri sitelerini ücretli izliyorsan bu ticari kullanım sayılabilir. Bu yüzden özellik varsayılan olarak kapalıdır.
 

@@ -372,5 +372,8 @@
   "error.invalid_check_secret": "CHECK_ ile başlayan, büyük harf, rakam ya da alt çizgiden oluşan bir ad kullan.",
   "error.invalid_status": "200 gibi kodlar, 200-299 gibi aralıklar ya da 2xx gibi sınıflar kullan, virgülle ayır.",
   "error.invalid_assertions": "status == ok ya da count > 0 gibi en fazla 10 satır yaz.",
-  "error.body_not_allowed": "Yalnızca POST, PUT, PATCH ve DELETE isteklerinin gövdesi olabilir."
+  "error.body_not_allowed": "Yalnızca POST, PUT, PATCH ve DELETE isteklerinin gövdesi olabilir.",
+  "second.heading": "İkinci konumdan doğrulama",
+  "second.label": "Kesinti uyarısından önce başka konumlardan doğrula",
+  "second.hint": "Kesinti uyarısından önce, ücretsiz ve herkese açık bir ölçüm ağı olan Globalping'in iki noktası siteye dünyanın başka yerlerinden istek gönderir. Biri siteye ulaşırsa uyarı bir sonraki başarısız kontrole kadar bekler. Sitenin adresi Globalping'e gönderilir. Yalnızca başlık, gövde ya da kimlik bilgisi içermeyen GET ve HEAD kontrolleri bu şekilde doğrulanır. Saatlik sınırı artırmak için GLOBALPING_TOKEN worker sırrını tanımla."
 }

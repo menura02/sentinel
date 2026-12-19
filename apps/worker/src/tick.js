@@ -27,6 +27,7 @@ import { fetchPage } from '../../../packages/core/checks/page.js';
 import { requestOptions } from '../../../packages/core/checks/api.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { healthStatus } from '../../../packages/core/status.js';
+import { isEligible, MAX_PER_TICK as MAX_SECOND_OPINIONS, REQUESTS_PER_CONFIRMATION, secondOpinion } from '../../../packages/core/second-location.js';
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
 import { pingWatchdog, recordTick } from '../../../packages/core/watchdog.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
@@ -190,8 +191,11 @@ async function checkDueSites(env, tickTime, now, sleep) {
   const outcomes = await Promise.all(
     sites.map((site) => checkSite(site, env, thresholds, sleep, site.scripts_scanned_at == null ? null : (baselines.get(site.id) ?? []))),
   );
+  const requestsSoFar = outcomes.reduce((n, o) => n + o.requests, 0);
+  const confirmations = await confirmElsewhere(env, sites, outcomes, settings, thresholds, requestsSoFar, sleep, now);
   const finishedAt = now();
   await saveCheckResults(env.DB, outcomes.map((o) => o.row), tickTime, finishedAt);
+  if (confirmations.events.length > 0) await env.DB.batch(confirmations.events);
   const scans = outcomes.flatMap((o) =>
     o.scripts.domains ? scanStatements(env.DB, o.row.siteId, o.scripts.domains, o.scripts.first_scan, finishedAt) : [],
   );
@@ -216,7 +220,8 @@ async function checkDueSites(env, tickTime, now, sleep) {
     const siteId = o.row.siteId;
     const down = find(siteId, 'down');
     if (down?.incidentId && down.action === 'open') {
-      alerts.push({ dedupKey: `down:${down.incidentId}`, type: 'down', siteId, incidentId: down.incidentId, payload: { cause: o.row.error } });
+      const payload = { cause: o.row.error, ...(o.secondLocation ? { second_location: o.secondLocation } : {}) };
+      alerts.push({ dedupKey: `down:${down.incidentId}`, type: 'down', siteId, incidentId: down.incidentId, payload });
     }
     if (down?.incidentId && down.action === 'close') {
       alerts.push({
@@ -250,7 +255,56 @@ async function checkDueSites(env, tickTime, now, sleep) {
     return { siteId, findings: o.findings, transition: o.transition, incidentId: down?.incidentId ?? null };
   });
 
-  return { results, alerts, requests: outcomes.reduce((n, o) => n + o.requests, 0) };
+  return { results, alerts, requests: requestsSoFar + confirmations.requests };
+}
+
+/**
+ * Second-location confirmation (README "Alert reliability"): before a down
+ * incident opens, Globalping probes request the site too. When one of them
+ * gets an answer that counts as up, the incident does not open on this check;
+ * the failure count stays one short of confirmation, so the next failed check
+ * asks again. Only as many sites as the subrequest budget allows are asked,
+ * keeping room for the down alerts; the rest are confirmed as usual.
+ * @param {Record<string, any> & { DB: D1Database }} env
+ * @param {import('../../../packages/core/db.js').DueSite[]} sites
+ * @param {any[]} outcomes  per-site outcomes, changed in place
+ * @param {Record<string, string>} settings
+ * @param {{ failConfirm: number }} thresholds
+ * @param {number} used  subrequests used by the checks
+ * @param {(ms: number) => Promise<void>} sleep
+ * @param {() => number} now
+ */
+async function confirmElsewhere(env, sites, outcomes, settings, thresholds, used, sleep, now) {
+  /** @type {D1PreparedStatement[]} */
+  const events = [];
+  let requests = 0;
+  if (settings.second_location !== '1') return { events, requests };
+  const available = SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used;
+  const slots = Math.min(MAX_SECOND_OPINIONS, Math.floor(available / REQUESTS_PER_CONFIRMATION));
+  let asked = 0;
+  for (let i = 0; i < outcomes.length && asked < slots; i++) {
+    const o = outcomes[i];
+    const site = sites[i];
+    if (o.transition !== 'down' || !isEligible(site)) continue;
+    asked++;
+    const opinion = await secondOpinion(site, env, { sleep });
+    requests += opinion.requests;
+    const where = opinion.probes.map((p) => [p.city, p.country].filter(Boolean).join(', ')).filter(Boolean);
+    if (opinion.verdict === 'up') {
+      o.transition = null;
+      o.row.failures = Math.max(0, thresholds.failConfirm - 1);
+      o.row.status = healthStatus({ downOpen: false, successes: 0, previous: site.status });
+      events.push(
+        env.DB.prepare(
+          `INSERT INTO events (ts, site_id, type, dedup_key, status, detail) VALUES (?1, ?2, 'second_location', ?3, 'suppressed', ?4)
+           ON CONFLICT (dedup_key) DO NOTHING`,
+        ).bind(now(), site.id, `second_location:${site.id}:${now()}`, JSON.stringify({ cause: o.row.error, probes: opinion.probes })),
+      );
+    } else {
+      o.secondLocation = { verdict: opinion.verdict, where };
+    }
+  }
+  return { events, requests };
 }
 
 /**

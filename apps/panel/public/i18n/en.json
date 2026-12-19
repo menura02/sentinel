@@ -372,5 +372,8 @@
   "error.invalid_check_secret": "Use CHECK_ followed by capital letters, digits or underscores.",
   "error.invalid_status": "Use codes such as 200, ranges such as 200-299, classes such as 2xx, separated by commas.",
   "error.invalid_assertions": "Write up to 10 lines such as status == ok or count > 0.",
-  "error.body_not_allowed": "Only POST, PUT, PATCH and DELETE requests can have a body."
+  "error.body_not_allowed": "Only POST, PUT, PATCH and DELETE requests can have a body.",
+  "second.heading": "Second-location confirmation",
+  "second.label": "Confirm outages from other locations before alerting",
+  "second.hint": "Before a down alert, two probes of Globalping, a free public measurement network, request the site from elsewhere in the world. If one of them reaches it, the alert waits for the next failed check. The site's address is sent to Globalping. Only GET and HEAD checks without headers, a body or credentials are confirmed this way. For a higher hourly limit, set the worker secret GLOBALPING_TOKEN."
 }
