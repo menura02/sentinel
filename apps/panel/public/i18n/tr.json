@@ -267,5 +267,8 @@
   "int.hibpBreaches": "{n} sızıntı, {addresses} adres: {names}",
   "int.hibpClean": "Bilinen sızıntılarda adres yok",
   "lookalike.list": "Yeni kaydedilen benzer alan adları",
-  "lookalike.tag": "Benzer ad"
+  "lookalike.tag": "Benzer ad",
+  "export.label": "CSV indir:",
+  "export.uptime": "Saatlik uptime ve yanıt süresi (30 gün)",
+  "export.incidents": "Olaylar (30 gün)"
 }

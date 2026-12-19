@@ -267,5 +267,8 @@
   "int.hibpBreaches": "{n} breaches, {addresses} addresses: {names}",
   "int.hibpClean": "No addresses in known breaches",
   "lookalike.list": "Newly registered lookalike domains",
-  "lookalike.tag": "Lookalike"
+  "lookalike.tag": "Lookalike",
+  "export.label": "Download CSV:",
+  "export.uptime": "Hourly uptime and response time (30 days)",
+  "export.incidents": "Incidents (30 days)"
 }
