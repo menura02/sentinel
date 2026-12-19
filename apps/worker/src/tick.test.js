@@ -542,6 +542,57 @@ describe('worker watchdog', () => {
   });
 });
 
+describe('API checks', () => {
+  function addApiSite(fields) {
+    const id = addSite('https://api.example/health', 1);
+    const sets = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
+    db.raw.prepare(`UPDATE sites SET ${sets} WHERE id = ?`).run(...Object.values(fields), id);
+    return id;
+  }
+
+  it('sends the method, headers, body and the Authorization secret, and checks the JSON', async () => {
+    addApiSite({
+      http_method: 'POST',
+      request_headers: '{"X-Tenant":"acme"}',
+      request_body: '{"ping":true}',
+      auth_secret: 'CHECK_API',
+      expected_status: '200',
+      json_assertions: '[{"path":"status","op":"==","value":"ok"}]',
+    });
+    const fetchMock = vi.fn(async () => Response.json({ status: 'degraded' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick({ DB: db, CHECK_API: 'Bearer s3cret' }, t0, { sleep: async () => {}, dailyJobs: false });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.example/health');
+    expect(init).toMatchObject({ method: 'POST', body: '{"ping":true}' });
+    expect(init.headers).toMatchObject({ 'X-Tenant': 'acme', Authorization: 'Bearer s3cret', 'Content-Type': 'application/json' });
+    expect(fetchMock).toHaveBeenCalledTimes(2); // the failed assertion is retried like any failure
+    expect(db.raw.prepare('SELECT ok, error FROM checks').get()).toEqual({ ok: 0, error: 'assertion:status' });
+  });
+
+  it('fails without a request when the Authorization secret is missing', async () => {
+    addApiSite({ auth_secret: 'CHECK_API' });
+    const fetchMock = vi.fn(async () => new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick({ DB: db }, t0, { sleep: async () => {}, dailyJobs: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.raw.prepare('SELECT ok, error FROM checks').get()).toEqual({ ok: 0, error: 'missing_secret' });
+  });
+
+  it('does not read a body for HEAD requests', async () => {
+    addApiSite({ http_method: 'HEAD' });
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await runTick({ DB: db }, t0, { sleep: async () => {}, dailyJobs: false });
+    expect(fetchMock.mock.calls[0][1].method).toBe('HEAD');
+    expect(db.raw.prepare('SELECT ok FROM checks').get().ok).toBe(1);
+  });
+
+  it('refuses an auth secret name outside CHECK_ in the database', () => {
+    expect(() => addApiSite({ auth_secret: 'TELEGRAM_BOT_TOKEN' })).toThrow();
+  });
+});
+
 describe('heartbeats', () => {
   it('sends a late alert on the tick after the deadline', async () => {
     db.raw.prepare("INSERT INTO heartbeats (name, token_hash, interval_min, grace_min, created_at) VALUES ('Backup', ?, 5, 0, ?)").run('a'.repeat(64), t0);

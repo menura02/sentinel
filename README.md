@@ -13,6 +13,7 @@ Sentinel does more than check whether your sites are up. It looks at them from t
 ### Availability
 - **Uptime & response time** with a per-site interval: 1, 5, 15, 30 or 60 minutes
 - **Keyword check:** catches error pages that still return HTTP 200
+- **API checks:** any method, custom headers and body, an `Authorization` header from a secret, the status codes that count as up, and assertions on values in a JSON response
 - **SSL expiry:** warns 14 days before a certificate expires
 - **Broken links:** scans same-origin links on each homepage once a day
 - **Heartbeat monitoring:** your own jobs (backups, cron scripts) ping Sentinel; if a ping is late, you get an alert
@@ -115,6 +116,7 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 | **Still down** | the site is still down 30 minutes after the first alert, then every 2 hours (configurable) |
 | **Slow** | response time is above 1,500 ms for 3 consecutive checks |
 | **Keyword** | the expected word is missing, or an error word appears |
+| **API check failed** | counts as **Down**: the status is not one of the expected codes, the response is not JSON, or a JSON assertion does not hold |
 | **Header lost** | a security header present in the previous check is missing |
 | **New script domain** | the page loads a script from a domain not in its approved list |
 | **Weak cookie** | a cookie is missing `Secure`, `HttpOnly` or `SameSite` |
@@ -167,6 +169,21 @@ curl -fsS https://<your-dashboard>/hb/<token>/fail   # report an explicit failur
 
 You set the expected interval and a grace period. If no ping arrives in time, Sentinel alerts you.
 
+### API checks
+
+A site can also be a JSON API or a health endpoint. Open **API check** in the site form:
+
+| Option | What it does |
+|---|---|
+| Method | `GET` (default), `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS` |
+| Request headers | up to 10 `Name: value` lines. `Authorization`, `Cookie`, `Host`, `User-Agent` and `CF-*` headers cannot be set here. |
+| Authorization secret | the name of a worker secret starting with `CHECK_`; its value (for example `Bearer …`) is sent as the `Authorization` header. Only the name is stored. If the secret is not set, the check fails without a request. |
+| Request body | sent with `POST`, `PUT`, `PATCH` and `DELETE`, as `application/json` unless a `Content-Type` header is given. It is stored in the database, so never put a secret in it. |
+| Expected status | codes, ranges and classes such as `200`, `200-299,304` or `2xx`. Empty means any status below 400. |
+| JSON assertions | up to 10 lines of `path operator value`, for example `status == ok`, `data.items[0].id exists` or `queue.size < 100`. Operators: `==`, `!=`, `contains` (text or array element), `exists`, `!exists`, `<`, `>` (numbers). Values are compared as text; numbers, `true`, `false` and `null` as their JSON form. |
+
+A failed API check is a failed uptime check: it is retried once, confirmed and alerted like any outage, and its cause names the first assertion that failed (`assertion:data.status`). The other checks still read the same response, so the keyword check also works on API responses. A failing request is retried once, so a `POST` may be sent twice in one tick: point API checks only at endpoints where that is harmless.
+
 ### TCP port monitors
 
 Some services do not speak HTTP: mail servers, databases, SSH, game servers. A port monitor opens a TCP connection to `host:port` at its own interval (1, 5, 15, 30 or 60 minutes) through the Workers [TCP socket API](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) and closes it as soon as it is established. With **TLS** on, the TLS handshake must succeed too (TLS 1.2 or later, with a certificate from a public CA), which suits ports such as 465, 993 and 995.
@@ -207,7 +224,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 
 | Table | Contents |
 |---|---|
-| `sites` | Name, URL, interval, keyword, maintenance flag, active/paused, notification channels |
+| `sites` | Name, URL, interval, keyword, maintenance flag, active/paused, notification channels, API check options (method, headers, body, auth secret name, expected status, JSON assertions) |
 | `checks` | One row per check: timestamp, ok, status code, response time, error. Kept for 30 days. |
 | `site_state` | Latest state: consecutive failures/successes, SSL expiry, headers, cookies, broken links |
 | `script_baseline` | Approved script and iframe domains per site |
@@ -477,7 +494,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Worker watchdog: a dashboard warning when ticks stop, plus an optional external ping
 - [x] Webhook, Slack and Discord channels
 - [x] TCP port monitors
-- [ ] API checks: method, headers, body, expected status and JSON assertions
+- [x] API checks: method, headers, body, expected status and JSON assertions
 - [ ] Second-location confirmation before a down alert
 
 ## License
@@ -494,7 +511,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 ### Özellikler
 
-**Erişilebilirlik:** Çalışma durumu ve yanıt süresi, anahtar kelime kontrolü, SSL bitiş tarihi, kırık linkler, heartbeat izleme (yedekleme gibi görevlerin "ben çalıştım" sinyali), TCP port izleme (e-posta, veritabanı, SSH gibi HTTP dışı servisler).
+**Erişilebilirlik:** Çalışma durumu ve yanıt süresi, anahtar kelime kontrolü, API kontrolü (yöntem, başlık, gövde, beklenen durum kodu, JSON doğrulaması), SSL bitiş tarihi, kırık linkler, heartbeat izleme (yedekleme gibi görevlerin "ben çalıştım" sinyali), TCP port izleme (e-posta, veritabanı, SSH gibi HTTP dışı servisler).
 
 **Güvenlik:** 6 güvenlik başlığı, script değişikliği izleme (sayfaya yeni bir alan adından script eklenirse uyarı), HTTP'den HTTPS'e yönlendirme, çerez bayrakları (`Secure`, `HttpOnly`, `SameSite`), sürüm sızıntısı (`Server`, `X-Powered-By`), isteğe bağlı Google Safe Browsing.
 

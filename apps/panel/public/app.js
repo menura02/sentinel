@@ -532,6 +532,15 @@ async function openSiteDialog(site = null) {
   form.elements.namedItem('interval_min').value = String(site?.interval_min ?? 5);
   form.elements.namedItem('keyword').value = site?.keyword ?? '';
   form.elements.namedItem('error_keyword').value = site?.error_keyword ?? '';
+  form.elements.namedItem('http_method').value = site?.http_method ?? 'GET';
+  form.elements.namedItem('expected_status').value = site?.expected_status ?? '';
+  form.elements.namedItem('request_headers').value = site?.request_headers ?? '';
+  form.elements.namedItem('auth_secret').value = site?.auth_secret ?? '';
+  form.elements.namedItem('request_body').value = site?.request_body ?? '';
+  form.elements.namedItem('json_assertions').value = site?.json_assertions ?? '';
+  // Open the API options when the site uses any of them.
+  /** @type {HTMLDetailsElement} */ ($('site-api')).open = Boolean(site && (site.http_method !== 'GET' || site.expected_status
+    || site.request_headers || site.auth_secret || site.request_body || site.json_assertions));
   const chosen = new Set(site?.channel_ids ?? []);
   $('site-channels').replaceChildren(
     ...(channels.length === 0
@@ -565,6 +574,8 @@ function renderShareChecks(share) {
   );
 }
 
+const API_FIELDS = ['http_method', 'expected_status', 'request_headers', 'auth_secret', 'request_body', 'json_assertions'];
+
 async function submitSite(event) {
   event.preventDefault();
   const form = /** @type {HTMLFormElement} */ (event.target);
@@ -576,12 +587,20 @@ async function submitSite(event) {
     keyword: String(data.get('keyword') ?? ''),
     error_keyword: String(data.get('error_keyword') ?? ''),
     channel_ids: data.getAll('channel_ids').map(Number),
+    http_method: String(data.get('http_method') ?? 'GET'),
+    expected_status: String(data.get('expected_status') ?? ''),
+    request_headers: String(data.get('request_headers') ?? ''),
+    auth_secret: String(data.get('auth_secret') ?? '').trim().toUpperCase(),
+    request_body: String(data.get('request_body') ?? ''),
+    json_assertions: String(data.get('json_assertions') ?? ''),
   };
   const result = editingId === null
     ? await api('/sites', { method: 'POST', body })
     : await api(`/sites/${editingId}`, { method: 'PUT', body });
   if (result.status === 422) {
-    showFieldErrors('site', result.data.fields ?? {}, { interval_min: 'interval_min' });
+    const fields = result.data.fields ?? {};
+    if (API_FIELDS.some((f) => f in fields)) /** @type {HTMLDetailsElement} */ ($('site-api')).open = true;
+    showFieldErrors('site', fields, { interval_min: 'interval_min' });
     return;
   }
   if (!result.ok) {

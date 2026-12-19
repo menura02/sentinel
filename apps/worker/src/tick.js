@@ -24,6 +24,7 @@ import { runPortJob } from '../../../packages/core/port-job.js';
 import { runScreenshotJob } from '../../../packages/core/screenshots.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
+import { requestOptions } from '../../../packages/core/checks/api.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { healthStatus } from '../../../packages/core/status.js';
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
@@ -262,14 +263,16 @@ async function checkDueSites(env, tickTime, now, sleep) {
  * @param {string[] | null} baseline  known script domains, or null before the first scan
  */
 async function checkSite(site, env, thresholds, sleep, baseline) {
-  // The body is always read: the script check needs it on every page.
-  const readBody = true;
-  let page = await fetchPage(site.url, { readBody });
+  const { missingSecret, ...request } = requestOptions(site, env);
+  // The body is always read (the script check needs it on every page), except
+  // for HEAD requests, which have none.
+  const fetchOptions = { readBody: request.method !== 'HEAD', ...request };
+  let page = missingSecret ? noRequest('missing_secret') : await fetchPage(site.url, fetchOptions);
   let uptime = await uptimeCheck(site, env, { page });
-  let requests = 1;
-  if (!uptime.ok) {
+  let requests = missingSecret ? 0 : 1;
+  if (!uptime.ok && !missingSecret) {
     await sleep(RETRY_DELAY_MS);
-    page = await fetchPage(site.url, { readBody });
+    page = await fetchPage(site.url, fetchOptions);
     uptime = await uptimeCheck(site, env, { page });
     requests = 2;
   }
@@ -322,6 +325,15 @@ async function checkSite(site, env, thresholds, sleep, baseline) {
     keywordReason: keyword.findings[0]?.reason ?? null,
     requests,
   };
+}
+
+/**
+ * A page for a check that sent no request, failing with the given code.
+ * @param {string} code
+ * @returns {import('../../../packages/core/checks/page.js').Page}
+ */
+function noRequest(code) {
+  return { status: null, responseMs: 0, fetchError: code, headers: null, body: null, finalUrl: null };
 }
 
 /**

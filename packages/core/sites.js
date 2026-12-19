@@ -3,6 +3,7 @@
  */
 import { compareVersions } from './security/cms.js';
 import { CHECK_INTERVALS } from './db.js';
+import { AUTH_SECRET, BODY_METHODS, formatAssertionLines, formatHeaderLines, HTTP_METHODS, MAX_BODY, parseAssertionLines, parseHeaderLines, parseStatusSpec } from './checks/api.js';
 import { displayStatus } from './status.js';
 
 const MAX_NAME = 200;
@@ -19,6 +20,12 @@ const MAX_KEYWORD = 200;
  * @property {boolean} active
  * @property {boolean} maintenance
  * @property {number[]} channel_ids  channels for this site's alerts; empty means the default channels
+ * @property {string} http_method
+ * @property {string | null} request_headers   JSON object (the API takes and returns "Name: value" lines)
+ * @property {string | null} request_body
+ * @property {string | null} auth_secret       name of the secret sent as the Authorization header
+ * @property {string | null} expected_status
+ * @property {string | null} json_assertions   JSON array (the API takes and returns one assertion per line)
  */
 
 /**
@@ -74,7 +81,52 @@ export function validateSiteInput(body, options = {}) {
     else value.channel_ids = [...new Set(/** @type {number[]} */ (ids))];
   }
 
+  validateApiFields(body, has, value, errors);
+
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, value };
+}
+
+/**
+ * The API check fields. A body is kept only for methods that send one.
+ * @param {Record<string, unknown>} body
+ * @param {(key: string) => boolean} has
+ * @param {Partial<SiteInput>} value
+ * @param {Record<string, string>} errors
+ */
+function validateApiFields(body, has, value, errors) {
+  if (has('http_method')) {
+    const method = typeof body.http_method === 'string' ? body.http_method.trim().toUpperCase() : '';
+    if (!HTTP_METHODS.includes(/** @type {any} */ (method))) errors.http_method = 'invalid';
+    else value.http_method = method;
+  }
+  if (has('request_headers')) {
+    const parsed = parseHeaderLines(body.request_headers);
+    if (!parsed.ok) errors.request_headers = parsed.error;
+    else value.request_headers = parsed.value ? JSON.stringify(parsed.value) : null;
+  }
+  if (has('request_body')) {
+    if (body.request_body === null || body.request_body === '') value.request_body = null;
+    else if (typeof body.request_body !== 'string') errors.request_body = 'invalid';
+    else if (body.request_body.length > MAX_BODY) errors.request_body = 'too_long';
+    else value.request_body = body.request_body;
+  }
+  if (value.request_body && value.http_method && !BODY_METHODS.has(value.http_method)) errors.request_body = 'body_not_allowed';
+  if (has('auth_secret')) {
+    const name = typeof body.auth_secret === 'string' ? body.auth_secret.trim() : body.auth_secret;
+    if (name === null || name === '') value.auth_secret = null;
+    else if (typeof name !== 'string' || !AUTH_SECRET.test(name)) errors.auth_secret = 'invalid_check_secret';
+    else value.auth_secret = name;
+  }
+  if (has('expected_status')) {
+    const parsed = parseStatusSpec(body.expected_status);
+    if (!parsed.ok) errors.expected_status = parsed.error;
+    else value.expected_status = parsed.value;
+  }
+  if (has('json_assertions')) {
+    const parsed = parseAssertionLines(body.json_assertions);
+    if (!parsed.ok) errors.json_assertions = parsed.error;
+    else value.json_assertions = parsed.value ? JSON.stringify(parsed.value) : null;
+  }
 }
 
 /**
@@ -105,6 +157,7 @@ export async function listSites(db) {
   const { results } = await db
     .prepare(
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
+              s.http_method, s.request_headers, s.request_body, s.auth_secret, s.expected_status, s.json_assertions,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
@@ -140,6 +193,7 @@ export async function getSite(db, id) {
   const row = await db
     .prepare(
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
+              s.http_method, s.request_headers, s.request_body, s.auth_secret, s.expected_status, s.json_assertions,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
@@ -176,8 +230,9 @@ export async function getSite(db, id) {
 export async function createSite(db, input, now) {
   const row = await db
     .prepare(
-      `INSERT INTO sites (name, url, interval_min, keyword, error_keyword, maintenance, active, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+      `INSERT INTO sites (name, url, interval_min, keyword, error_keyword, maintenance, active, created_at, updated_at,
+                          http_method, request_headers, request_body, auth_secret, expected_status, json_assertions)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
        RETURNING id`,
     )
     .bind(
@@ -189,6 +244,12 @@ export async function createSite(db, input, now) {
       input.maintenance ? 1 : 0,
       input.active === false ? 0 : 1,
       now,
+      input.http_method ?? 'GET',
+      input.request_headers ?? null,
+      input.request_body ?? null,
+      input.auth_secret ?? null,
+      input.expected_status ?? null,
+      input.json_assertions ?? null,
     )
     .first();
   if (input.channel_ids) await setSiteChannels(db, Number(row.id), input.channel_ids);
@@ -204,7 +265,8 @@ export async function createSite(db, input, now) {
  * @param {number} now
  */
 export async function updateSite(db, id, input, now) {
-  const columns = ['name', 'url', 'interval_min', 'keyword', 'error_keyword', 'maintenance', 'active'];
+  const columns = ['name', 'url', 'interval_min', 'keyword', 'error_keyword', 'maintenance', 'active',
+    'http_method', 'request_headers', 'request_body', 'auth_secret', 'expected_status', 'json_assertions'];
   const sets = [];
   const params = [id, now];
   for (const column of columns) {
@@ -217,6 +279,10 @@ export async function updateSite(db, id, input, now) {
   const result = await db.prepare(`UPDATE sites SET ${[...sets, 'updated_at = ?2'].join(', ')} WHERE id = ?1`).bind(...params).run();
   if (result.meta.changes === 0) return null;
   if (input.channel_ids) await setSiteChannels(db, id, input.channel_ids);
+  // A body only makes sense for methods that send one.
+  if ('http_method' in input && !BODY_METHODS.has(String(input.http_method))) {
+    await db.prepare('UPDATE sites SET request_body = NULL WHERE id = ?1').bind(id).run();
+  }
   if ('url' in input || 'interval_min' in input || input.active === true) {
     await db.prepare('UPDATE site_state SET next_check_at = NULL WHERE site_id = ?1').bind(id).run();
   }
@@ -272,6 +338,12 @@ function toApiSite(row) {
     interval_min: row.interval_min,
     keyword: row.keyword,
     error_keyword: row.error_keyword,
+    http_method: row.http_method ?? 'GET',
+    request_headers: formatHeaderLines(parse(row.request_headers)),
+    request_body: row.request_body ?? null,
+    auth_secret: row.auth_secret ?? null,
+    expected_status: row.expected_status ?? null,
+    json_assertions: formatAssertionLines(parse(row.json_assertions)),
     maintenance: row.maintenance === 1,
     active: row.active === 1,
     status: displayStatus(row, row.health),
