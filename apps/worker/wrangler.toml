@@ -41,4 +41,5 @@ enabled = true
 #   BREVO_API_KEY        a dedicated Brevo API key (any BREVO_* name)
 #   HIBP_API_KEY         a Have I Been Pwned API key (any HIBP_* name)
 #   GOOGLE_SAFE_BROWSING_KEY  a Google API key for Safe Browsing or Web Risk (any GOOGLE_* name)
+# Screenshot on failure (optional): CF_ACCOUNT_ID and CF_BROWSER_TOKEN
 #   GSC_SERVICE_ACCOUNT  a Google service account JSON key (any GSC_* name)

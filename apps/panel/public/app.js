@@ -1016,6 +1016,7 @@ function renderDetail() {
           incident.cause && h('span', { class: 'num muted', text: incident.cause }),
         ]),
         h('p', { class: 'muted', text: t('detail.incidentTime', { from: formatTime(incident.opened_at), duration: formatDuration(incident.duration_ms) }) }),
+        incident.has_screenshot && h('a', { href: `/api/incidents/${incident.id}/screenshot`, target: '_blank', rel: 'noopener', text: t('detail.screenshot') }),
       ]),
     ),
   );

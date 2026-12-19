@@ -14,6 +14,7 @@ import * as dnsRoute from './sites/[id]/dns.js';
 import * as certsRoute from './sites/[id]/certs.js';
 import * as spamRoute from './settings/spam-keywords.js';
 import * as exportRoute from './sites/[id]/export.js';
+import * as screenshotRoute from './incidents/[id]/screenshot.js';
 import * as integrationsRoute from './integrations/index.js';
 import * as integrationRoute from './integrations/[id]/index.js';
 import * as heartbeatsRoute from './heartbeats/index.js';
@@ -312,6 +313,17 @@ describe('sites and channels API', () => {
     expect((await call(exportRoute.onRequestGet, { params: { id: '1' }, url: url('type=uptime&days=31') })).status).toBe(400);
     expect((await call(exportRoute.onRequestGet, { params: { id: '9' }, url: url('type=uptime') })).status).toBe(404);
     expect((await call(exportRoute.onRequestGet, { params: { id: '1' }, auth: false, url: url('type=uptime') })).status).toBe(401);
+  });
+
+  it('serves incident screenshots', async () => {
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    db.raw.prepare("INSERT INTO incidents (site_id, kind, opened_at) VALUES (1, 'down', 0)").run();
+    db.raw.prepare("INSERT INTO screenshots (incident_id, site_id, taken_at, content_type, image) VALUES (1, 1, 0, 'image/jpeg', ?)").run(new Uint8Array([1, 2, 3]));
+    const ok = await call(screenshotRoute.onRequestGet, { params: { id: '1' } });
+    expect(ok.headers.get('Content-Type')).toBe('image/jpeg');
+    expect([...new Uint8Array(await ok.arrayBuffer())]).toEqual([1, 2, 3]);
+    expect((await call(screenshotRoute.onRequestGet, { params: { id: '2' } })).status).toBe(404);
+    expect((await call(screenshotRoute.onRequestGet, { params: { id: '1' }, auth: false })).status).toBe(401);
   });
 
   it('adds, lists and removes channels without exposing secret values', async () => {

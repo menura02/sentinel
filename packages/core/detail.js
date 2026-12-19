@@ -76,7 +76,8 @@ export async function getSiteDetail(db, siteId, now, tzOffsetMin = 0) {
       .bind(siteId, since30d, offset),
     db
       .prepare(
-        `SELECT id, kind, cause, opened_at, closed_at
+        `SELECT id, kind, cause, opened_at, closed_at,
+                EXISTS (SELECT 1 FROM screenshots x WHERE x.incident_id = incidents.id AND x.image IS NOT NULL) AS has_screenshot
            FROM incidents
           WHERE site_id = ?1 AND (closed_at IS NULL OR closed_at >= ?2)
           ORDER BY opened_at DESC
@@ -124,6 +125,7 @@ export async function getSiteDetail(db, siteId, now, tzOffsetMin = 0) {
       opened_at: r.opened_at,
       closed_at: r.closed_at ?? null,
       duration_ms: (r.closed_at ?? now) - r.opened_at,
+      has_screenshot: Number(r.has_screenshot) === 1,
     })),
   };
 }
