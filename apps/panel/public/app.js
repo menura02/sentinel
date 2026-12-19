@@ -21,6 +21,15 @@ let channels = [];
 let heartbeats = [];
 /** @type {any[]} */
 let integrations = [];
+/** @type {any[]} */
+let customers = [];
+/** What customers may see; a site's name and status are always shown. Defaults match the server's. */
+const SHARE_KEYS = ['uptime', 'response', 'incidents', 'ssl', 'domain', 'grade', 'findings', 'report'];
+const SHARE_DEFAULTS = { uptime: true, response: true, incidents: true, ssl: true, domain: true, grade: false, findings: false, report: false };
+/** @type {Record<string, boolean> | null} share flags of the site being edited, as loaded */
+let editingShare = null;
+/** @type {number | null} id of the customer whose sites are being edited */
+let editingCustomer = null;
 /** @type {number | null} id of the site being edited, null when adding */
 let editingId = null;
 
@@ -104,8 +113,8 @@ async function api(path, options = {}) {
 }
 
 async function load() {
-  const [s, c, b, i] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations')]);
-  if (!s.ok || !c.ok || !b.ok || !i.ok) {
+  const [s, c, b, i, u] = await Promise.all([api('/sites'), api('/channels'), api('/heartbeats'), api('/integrations'), api('/customers')]);
+  if (!s.ok || !c.ok || !b.ok || !i.ok || !u.ok) {
     $('sites-message').textContent = t('sites.loadError');
     $('sites-message').hidden = false;
     return;
@@ -114,6 +123,7 @@ async function load() {
   channels = c.data.channels;
   heartbeats = b.data.heartbeats;
   integrations = i.data.integrations;
+  customers = u.data.customers;
   render();
 }
 
@@ -147,6 +157,7 @@ function render() {
   renderHeartbeats();
   renderIntegrations();
   renderChannels();
+  renderCustomers();
   if (detail) renderDetail();
 }
 
@@ -406,7 +417,7 @@ function fillIntervalOptions() {
 }
 
 /** @param {any | null} site */
-function openSiteDialog(site = null) {
+async function openSiteDialog(site = null) {
   editingId = site ? site.id : null;
   const form = /** @type {HTMLFormElement} */ ($('site-form'));
   form.reset();
@@ -428,7 +439,27 @@ function openSiteDialog(site = null) {
             h('span', { text: `${channel.name} · ${t(`channels.${channel.type}`)}` }),
           ]))),
   );
+  editingShare = null;
+  renderShareChecks(SHARE_DEFAULTS);
   /** @type {HTMLDialogElement} */ ($('site-dialog')).showModal();
+  if (site) {
+    const result = await api(`/sites/${site.id}/share`);
+    if (result.ok && editingId === site.id) {
+      editingShare = result.data.share;
+      renderShareChecks(editingShare);
+    }
+  }
+}
+
+/** @param {Record<string, boolean>} share */
+function renderShareChecks(share) {
+  $('site-share').replaceChildren(
+    ...SHARE_KEYS.map((key) =>
+      h('label', { class: 'check' }, [
+        h('input', { type: 'checkbox', name: 'share', value: key, checked: share[key] }),
+        h('span', { text: t(`share.${key}`) }),
+      ])),
+  );
 }
 
 async function submitSite(event) {
@@ -454,6 +485,19 @@ async function submitSite(event) {
     $('site-form-error').textContent = t('error.generic');
     $('site-form-error').hidden = false;
     return;
+  }
+  const chosen = new Set(data.getAll('share').map(String));
+  const share = Object.fromEntries(SHARE_KEYS.map((key) => [key, chosen.has(key)]));
+  const before = editingShare ?? SHARE_DEFAULTS;
+  if (SHARE_KEYS.some((key) => share[key] !== before[key])) {
+    const siteId = editingId ?? result.data.site?.id;
+    const saved = siteId ? await api(`/sites/${siteId}/share`, { method: 'PUT', body: share }) : { ok: false };
+    if (!saved.ok) {
+      $('site-form-error').textContent = t('error.generic');
+      $('site-form-error').hidden = false;
+      editingId = siteId ?? editingId;
+      return;
+    }
   }
   /** @type {HTMLDialogElement} */ ($('site-dialog')).close();
   toast(t('toast.saved'));
@@ -732,6 +776,114 @@ async function testChannel(channel) {
 async function confirmDeleteChannel(channel) {
   if (!(await confirmAction(t('deleteChannel.title', { name: channel.name }), t('deleteChannel.body')))) return;
   const result = await api(`/channels/${channel.id}`, { method: 'DELETE' });
+  toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
+  await load();
+}
+
+
+/* ---------- customers ---------- */
+
+/**
+ * @param {string} hostId
+ * @param {string} name
+ * @param {number[]} chosen
+ */
+function renderSiteChecks(hostId, name, chosen) {
+  const set = new Set(chosen);
+  $(hostId).replaceChildren(
+    ...(sites.length === 0
+      ? [h('p', { class: 'muted', text: t('customers.noSites') })]
+      : sites.map((site) =>
+          h('label', { class: 'check' }, [
+            h('input', { type: 'checkbox', name, value: String(site.id), checked: set.has(site.id) }),
+            h('span', { text: site.name }),
+          ]))),
+  );
+}
+
+function renderCustomers() {
+  const list = $('customer-list');
+  const message = $('customers-message');
+  message.hidden = customers.length > 0;
+  message.textContent = t('customers.empty');
+  const names = new Map(sites.map((s) => [s.id, s.name]));
+  list.replaceChildren(
+    ...customers.map((customer) =>
+      h('li', { class: 'channel' }, [
+        h('div', { class: 'channel-info' }, [
+          h('strong', { text: customer.label }),
+          h('code', { class: 'mono', text: customer.email_hint }),
+          h('span', {
+            class: 'muted',
+            text: customer.site_ids.length
+              ? customer.site_ids.map((id) => names.get(id) ?? `#${id}`).join(', ')
+              : t('customers.noAssigned'),
+          }),
+        ]),
+        h('div', { class: 'site-actions' }, [
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('customers.editSites'), onclick: () => openCustomerSites(customer) }),
+          h('button', { type: 'button', class: 'button button-ghost button-small', text: t('action.delete'), onclick: () => confirmDeleteCustomer(customer) }),
+        ]),
+      ])),
+  );
+  // Keep the add form's ticks across refreshes.
+  const form = /** @type {HTMLFormElement} */ ($('customer-form'));
+  const ticked = new FormData(form).getAll('site_ids').map(Number);
+  renderSiteChecks('customer-sites', 'site_ids', ticked);
+}
+
+async function submitCustomer(event) {
+  event.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (event.target);
+  const data = new FormData(form);
+  const body = {
+    label: String(data.get('label') ?? ''),
+    email: String(data.get('email') ?? '').trim(),
+    site_ids: data.getAll('site_ids').map(Number),
+  };
+  const result = await api('/customers', { method: 'POST', body });
+  if (result.status === 422) {
+    showFieldErrors('customer', result.data.fields ?? {});
+    return;
+  }
+  showFieldErrors('customer', {});
+  if (!result.ok) {
+    toast(t('error.generic'));
+    return;
+  }
+  form.reset();
+  toast(t('toast.saved'));
+  await load();
+}
+
+/** @param {any} customer */
+function openCustomerSites(customer) {
+  editingCustomer = customer.id;
+  $('customer-sites-title').textContent = t('customers.editTitle', { name: customer.label });
+  $('customer-sites-error').hidden = true;
+  renderSiteChecks('customer-sites-edit', 'site_ids', customer.site_ids);
+  /** @type {HTMLDialogElement} */ ($('customer-sites-dialog')).showModal();
+}
+
+async function submitCustomerSites(event) {
+  event.preventDefault();
+  if (editingCustomer === null) return;
+  const data = new FormData(/** @type {HTMLFormElement} */ (event.target));
+  const result = await api(`/customers/${editingCustomer}`, { method: 'PUT', body: { site_ids: data.getAll('site_ids').map(Number) } });
+  if (!result.ok) {
+    $('customer-sites-error').textContent = t('error.generic');
+    $('customer-sites-error').hidden = false;
+    return;
+  }
+  /** @type {HTMLDialogElement} */ ($('customer-sites-dialog')).close();
+  toast(t('toast.saved'));
+  await load();
+}
+
+/** @param {any} customer */
+async function confirmDeleteCustomer(customer) {
+  if (!(await confirmAction(t('customers.deleteTitle', { name: customer.label }), t('customers.deleteBody')))) return;
+  const result = await api(`/customers/${customer.id}`, { method: 'DELETE' });
   toast(t(result.ok ? 'toast.deleted' : 'error.generic'));
   await load();
 }
@@ -1063,6 +1215,9 @@ $('add-site').addEventListener('click', () => openSiteDialog(null));
 $('site-form').addEventListener('submit', submitSite);
 $('site-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('site-dialog')).close());
 $('channel-form').addEventListener('submit', submitChannel);
+$('customer-form').addEventListener('submit', submitCustomer);
+$('customer-sites-form').addEventListener('submit', submitCustomerSites);
+$('customer-sites-dialog').querySelector('[data-close]').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('customer-sites-dialog')).close());
 $('hb-form').addEventListener('submit', submitHeartbeat);
 $('int-form').addEventListener('submit', submitIntegration);
 $('spam-form').addEventListener('submit', submitSpamKeywords);

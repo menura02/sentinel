@@ -23,11 +23,12 @@ export function resetKeyCache() {
  * @param {Request} request
  * @param {{ ACCESS_TEAM_DOMAIN?: string, ACCESS_AUD?: string }} env
  * @param {number} [now]  epoch ms
+ * @param {string} [audience]  the Access application's audience tag; the dashboard's (ACCESS_AUD) by default
  * @returns {Promise<{ ok: true, email: string | null } | { ok: false, error: string }>}
  */
-export async function verifyAccess(request, env, now = Date.now()) {
+export async function verifyAccess(request, env, now = Date.now(), audience = env.ACCESS_AUD) {
   const team = normalizeTeamDomain(env.ACCESS_TEAM_DOMAIN);
-  const aud = (env.ACCESS_AUD ?? '').trim();
+  const aud = (audience ?? '').trim();
   if (!team || !aud) return { ok: false, error: 'access_not_configured' };
 
   const token = request.headers.get('Cf-Access-Jwt-Assertion');

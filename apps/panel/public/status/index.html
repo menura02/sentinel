@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("color-scheme")??"light dark"}catch(e){}</script>
+    <title>Sentinel</title>
+    <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/status/status.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="app.skip">İçeriğe geç</a>
+    <header class="topbar">
+      <h1 class="brand"><span data-i18n="app.title">Sentinel</span> <span id="customer-name" class="muted"></span></h1>
+      <div class="topbar-controls">
+        <label class="lang">
+          <span class="visually-hidden" data-i18n="lang.label">Dil</span>
+          <select id="lang-select">
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button type="button" id="theme-toggle" class="button button-ghost">
+          <span class="when-light" data-i18n="theme.toDark">Koyu tema</span>
+          <span class="when-dark" data-i18n="theme.toLight">Açık tema</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section id="detail-view" class="panel detail" aria-labelledby="detail-heading" hidden>
+        <a href="#" class="back-link" data-i18n="detail.back">← Tüm siteler</a>
+        <div class="site-head">
+          <h2 id="detail-heading" class="detail-title" tabindex="-1"></h2>
+          <span id="detail-status" class="badge"></span>
+        </div>
+        <p id="detail-message" class="muted" hidden></p>
+        <dl id="detail-stats" class="stats"></dl>
+
+        <figure id="response-figure" class="chart-figure">
+          <figcaption>
+            <h3 data-i18n="detail.responseHeading">Yanıt süresi, son 24 saat</h3>
+            <p id="response-summary" class="muted"></p>
+          </figcaption>
+          <div id="response-chart" class="chart-host"></div>
+        </figure>
+
+        <figure id="uptime-figure" class="chart-figure">
+          <figcaption>
+            <h3 data-i18n="detail.uptimeHeading">Çalışma oranı, son 30 gün</h3>
+            <p id="uptime-summary" class="muted"></p>
+          </figcaption>
+          <div id="uptime-chart" class="chart-host"></div>
+          <div class="bar-axis muted"><span id="uptime-first"></span><span data-i18n="detail.today">Bugün</span></div>
+          <ul class="legend" id="uptime-legend"></ul>
+        </figure>
+
+        <section id="incidents-section" aria-labelledby="incidents-heading">
+          <h3 id="incidents-heading" data-i18n="detail.incidentsHeading">Olaylar, son 30 gün</h3>
+          <p id="incidents-empty" class="muted" data-i18n="detail.noIncidents" hidden>Son 30 günde olay yok.</p>
+          <ol id="incident-list" class="timeline"></ol>
+        </section>
+
+        <section id="report-section" aria-labelledby="report-heading" hidden>
+          <h3 id="report-heading" data-i18n="statusPage.reportHeading">Geçen ayın raporu</h3>
+          <p id="report-summary" class="muted"></p>
+          <dl id="report-stats" class="stats"></dl>
+        </section>
+      </section>
+
+      <section id="overview" class="panel" aria-labelledby="sites-heading">
+        <div class="panel-head">
+          <h2 id="sites-heading" data-i18n="statusPage.heading">Sitelerinizin durumu</h2>
+        </div>
+        <p id="sites-message" class="muted" data-i18n="sites.loading">Yükleniyor…</p>
+        <ul id="site-list" class="site-list"></ul>
+      </section>
+    </main>
+  </body>
+</html>

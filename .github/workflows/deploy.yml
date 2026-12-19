@@ -6,7 +6,7 @@
 #   CLOUDFLARE_API_TOKEN     token with Workers Scripts, D1, Cloudflare Pages: Edit
 #   CLOUDFLARE_ACCOUNT_ID
 #   SENTINEL_WORKER_SECRETS  optional JSON, e.g. {"TELEGRAM_BOT_TOKEN":"…","ALERT_EMAIL_FROM":"…","ALERT_TELEGRAM_OPS":"…"}
-#   SENTINEL_PANEL_SECRETS   optional JSON, e.g. {"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"…"}
+#   SENTINEL_PANEL_SECRETS   optional JSON, e.g. {"ACCESS_TEAM_DOMAIN":"https://<team>.cloudflareaccess.com","ACCESS_AUD":"…","STATUS_ACCESS_AUD":"…"}
 name: Deploy
 
 on:

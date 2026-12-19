@@ -2,6 +2,7 @@
  * Helpers for the dashboard's JSON API (Pages Functions).
  */
 import { verifyAccess } from './access.js';
+import { findCustomer } from './customers.js';
 
 /**
  * @param {unknown} body
@@ -28,6 +29,30 @@ export function withAccess(handler) {
     if (!auth.ok) return json({ error: 'unauthorized' }, 401);
     try {
       return await handler(context);
+    } catch {
+      return json({ error: 'internal_error' }, 500);
+    }
+  };
+}
+
+/**
+ * Wraps a status page API handler. The status page is a separate Cloudflare
+ * Access application with its own audience tag (STATUS_ACCESS_AUD), so a
+ * customer's token is never accepted by the dashboard API and the other way
+ * round. The verified email must belong to a customer; the handler gets it as
+ * context.customer.
+ * @template {{ request: Request, env: any }} C
+ * @param {(context: C & { customer: { id: number, label: string } }) => Promise<Response>} handler
+ * @returns {(context: C) => Promise<Response>}
+ */
+export function withCustomer(handler) {
+  return async (context) => {
+    const auth = await verifyAccess(context.request, context.env, Date.now(), context.env.STATUS_ACCESS_AUD);
+    if (!auth.ok) return json({ error: 'unauthorized' }, 401);
+    try {
+      const customer = await findCustomer(context.env.DB, auth.email);
+      if (!customer) return json({ error: 'no_access' }, 403);
+      return await handler({ ...context, customer });
     } catch {
       return json({ error: 'internal_error' }, 500);
     }

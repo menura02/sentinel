@@ -5,6 +5,7 @@ Sentinel is a self-hosted website health and security monitor that runs entirely
 ## Stack
 - **Dashboard:** Cloudflare Pages. Static files in `apps/panel/public/` (plain HTML, CSS, JavaScript; **no framework, no build step**). JSON API in `apps/panel/functions/api/` (Pages Functions).
 - **Heartbeat endpoint:** `apps/panel/functions/hb/[[token]].js`, the only route outside Cloudflare Access.
+- **Customer status page:** static page in `apps/panel/public/status/`, API in `apps/panel/functions/status/api/`. It sits behind its own Cloudflare Access application (audience `STATUS_ACCESS_AUD`) and returns only the signed-in customer's sites and only the fields their share settings allow.
 - **Cron Worker:** `apps/worker/`, one cron trigger every minute (`* * * * *`), no public route (`workers_dev = false`).
 - **Shared code:** `packages/core/` (checks, security, alerts, notify, integrations, reports, db). Import it with relative paths; Wrangler bundles it.
 - **Database:** Cloudflare D1. Schema changes only through numbered files in `migrations/`.
@@ -21,7 +22,7 @@ Sentinel is a self-hosted website health and security monitor that runs entirely
 2. **Secrets never reach the browser or the repo.** Tokens, API keys and email addresses live in Wrangler secrets. No API response sent to the dashboard may include them. Never commit `.dev.vars` or `.env`.
 3. **Never store the content of exposed files.** The exposed file scan records only the path and whether it matched the file's signature.
 4. **Render user data with `textContent`**, never `innerHTML`.
-5. **Verify the Cloudflare Access JWT** in every `/api/*` handler, even though Access already protects the route.
+5. **Verify the Cloudflare Access JWT** in every `/api/*` handler (`withAccess`) and every `/status/api/*` handler (`withCustomer`, against `STATUS_ACCESS_AUD`), even though Access already protects the route. Customer emails are stored only as SHA-256 hashes plus a masked hint.
 6. **Heartbeat tokens:** 32 random bytes, stored only as SHA-256 hashes, compared in constant time.
 7. **Only `http://` and `https://` URLs** may be added as sites.
 8. **Every check module** exports `check(site, env) → { ok, metrics, findings }`. Every integration exports `check(config, env) → { status, metrics, alerts }`.

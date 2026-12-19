@@ -1,5 +1,5 @@
 # Sentinel dashboard (Cloudflare Pages: static UI + Pages Functions API).
-# Everything except /hb/* sits behind Cloudflare Access.
+# Everything except /hb/* sits behind Cloudflare Access; /status has its own Access application.
 name = "sentinel-panel"
 pages_build_output_dir = "public"
 compatibility_date = "2025-12-01"
@@ -21,3 +21,4 @@ service = "sentinel-worker"
 # Expected secrets:
 #   ACCESS_TEAM_DOMAIN   e.g. https://<team>.cloudflareaccess.com
 #   ACCESS_AUD           Access application audience tag
+#   STATUS_ACCESS_AUD    audience tag of the customer status page's Access application (optional)
