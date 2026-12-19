@@ -1,6 +1,13 @@
-# Tests every pull request and push. Deploys to Cloudflare when run by hand
+# Checks every pull request and push. Deploys to Cloudflare when run by hand
 # (Actions → Deploy → Run workflow), and on every push to main once the
-# repository variable SENTINEL_AUTO_DEPLOY is set to "true".
+# repository variable SENTINEL_AUTO_DEPLOY is set to "true". A deploy runs only
+# after every check has passed.
+#
+# Checks (none need Cloudflare credentials):
+#   test        Vitest with coverage floors (vitest.config.js) on Node 22 and 24
+#   build       bundles the worker and the Pages Functions, checks the worker size
+#   migrations  applies every migration to a local D1 database with wrangler
+#   rules       no secret files tracked, no second cron trigger, scripts parse
 #
 # Repository secrets used by the deploy job:
 #   CLOUDFLARE_API_TOKEN     token with Workers Scripts, D1, Cloudflare Pages: Edit
@@ -22,9 +29,47 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  WRANGLER_SEND_METRICS: 'false'
+  WRANGLER_HIDE_BANNER: 'true'
+
 jobs:
   test:
+    name: test (node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Tests with coverage
+        run: npx vitest run --coverage
+      - name: Coverage summary
+        if: always() && matrix.node == 22 && hashFiles('coverage/coverage-summary.json') != ''
+        run: |
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            const rows = ["statements", "branches", "functions", "lines"].map((k) => `| ${k} | ${t[k].pct}% | ${t[k].covered}/${t[k].total} |`);
+            console.log(["### Coverage", "", "| | % | covered |", "|---|---|---|", ...rows].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage report
+        if: always() && matrix.node == 22 && hashFiles('coverage/index.html') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -32,13 +77,68 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx vitest run
+      - name: Bundle the worker and the Pages Functions
+        run: npm run build:check
+
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply every migration to a local D1 database
+        working-directory: apps/worker
+        run: npx wrangler d1 migrations apply sentinel --local --persist-to "$RUNNER_TEMP/d1"
+      - name: Apply them again (nothing left to apply)
+        working-directory: apps/worker
+        run: npx wrangler d1 migrations apply sentinel --local --persist-to "$RUNNER_TEMP/d1" | tee "$RUNNER_TEMP/again.txt" && grep -q "No migrations to apply" "$RUNNER_TEMP/again.txt"
+
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: No secret files are tracked
+        run: |
+          if git ls-files | grep -E '(^|/)(\.dev\.vars|\.env)(\..+)?$'; then
+            echo "::error::Secret files must never be committed. Remove them and rotate their values."
+            exit 1
+          fi
+      - name: Exactly one cron trigger
+        run: |
+          count=$(grep -cE '^crons\s*=' apps/worker/wrangler.toml)
+          if [ "$count" != 1 ] || ! grep -qE '^crons\s*=\s*\["\* \* \* \* \*"\]$' apps/worker/wrangler.toml; then
+            echo '::error file=apps/worker/wrangler.toml::The worker must have exactly one cron trigger: crons = ["* * * * *"].'
+            exit 1
+          fi
+      - name: Every script parses
+        run: |
+          status=0
+          for f in $(git ls-files '*.js' '*.mjs'); do
+            node --check "$f" || { echo "::error file=$f::syntax error"; status=1; }
+          done
+          exit $status
+      - name: Every JSON file parses
+        run: |
+          status=0
+          for f in $(git ls-files '*.json'); do
+            node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" || { echo "::error file=$f::invalid JSON"; status=1; }
+          done
+          exit $status
 
   deploy:
-    needs: test
+    needs: [test, build, migrations, rules]
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.SENTINEL_AUTO_DEPLOY == 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -61,5 +161,4 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SENTINEL_WORKER_SECRETS: ${{ secrets.SENTINEL_WORKER_SECRETS }}
           SENTINEL_PANEL_SECRETS: ${{ secrets.SENTINEL_PANEL_SECRETS }}
-          WRANGLER_SEND_METRICS: 'false'
         run: npm run setup

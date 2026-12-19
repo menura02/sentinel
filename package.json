@@ -11,12 +11,15 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "build:check": "node scripts/build-check.mjs",
     "dev:panel": "wrangler pages dev apps/panel/public --cwd apps/panel",
     "dev:worker": "wrangler dev --test-scheduled --cwd apps/worker",
     "db:migrate:local": "wrangler d1 migrations apply sentinel --local --cwd apps/worker",
     "setup": "node scripts/setup.mjs"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.176.0"
   }

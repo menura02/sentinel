@@ -439,6 +439,19 @@ npm run setup
 
 `npm run setup` does the same steps as the workflow and writes the database id into both `wrangler.toml` files. Secrets can be passed the same way, for example `SENTINEL_WORKER_SECRETS='{"TELEGRAM_BOT_TOKEN":"…"}' npm run setup`, or set one by one with `npx wrangler secret put <NAME>` in `apps/worker` and `npx wrangler pages secret put <NAME> --project-name sentinel-panel`.
 
+#### Checks before every deploy
+
+Every pull request and push runs these checks; a deploy starts only when all of them pass. None of them needs Cloudflare credentials, and each can be run locally:
+
+| Check | Locally | What it does |
+|---|---|---|
+| test | `npm run test:coverage` | Vitest on Node 22 and 24, with coverage floors set in `vitest.config.js`. The HTML report is attached to each run. |
+| build | `npm run build:check` | Bundles the worker and the Pages Functions like a deploy would, and fails if the worker is over the Free plan's 3 MiB limit. |
+| migrations | `npx wrangler d1 migrations apply sentinel --local` in `apps/worker` | Applies every migration to a real local D1 database. |
+| rules | | No `.env` or `.dev.vars` file tracked, exactly one cron trigger, every script and JSON file parses. |
+
+Dependabot opens weekly pull requests for the workflow actions and the dev tools.
+
 ### 5. Protect the dashboard with Cloudflare Access
 
 Until this is done, every `/api` request is refused, so the dashboard shows nothing.

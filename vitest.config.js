@@ -12,5 +12,13 @@ export default defineConfig({
     include: ['packages/**/*.test.js', 'apps/**/*.test.js', 'test/**/*.test.js', 'scripts/**/*.test.js'],
     restoreMocks: true,
     unstubGlobals: true,
+    coverage: {
+      provider: 'v8',
+      include: ['packages/**/*.js', 'apps/**/*.js', 'scripts/**/*.mjs'],
+      exclude: ['**/*.test.js', 'apps/panel/public/**', 'scripts/build-check.mjs'],
+      reporter: ['text-summary', 'json-summary', 'html'],
+      // The CI fails when coverage falls below these floors. Raise them as tests are added.
+      thresholds: { statements: 95, branches: 90, functions: 93, lines: 97 },
+    },
   },
 });
