@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../../test/d1.js';
 import worker from './index.js';
-import { MAX_SITES_PER_TICK, runTick } from './tick.js';
+import { MAX_SITES_PER_TICK, RETRY_DELAY_MS, runTick } from './tick.js';
 
 const MINUTE = 60_000;
 const t0 = Date.UTC(2026, 0, 1, 12, 3, 0);
@@ -17,6 +17,9 @@ function addSite(url, interval = 5, active = 1) {
   );
 }
 
+/** Runs a tick without waiting for the retry delay. */
+const tick = (t, opts = {}) => runTick({ DB: db }, t, { sleep: async () => {}, ...opts });
+
 beforeEach(() => {
   db = createTestD1();
 });
@@ -29,14 +32,14 @@ describe('runTick', () => {
     const fetchMock = vi.fn(async (url) => new Response('', { status: url.includes('down') ? 503 : 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await runTick({ DB: db }, t0, { now: () => t0 + 500 });
+    const result = await tick(t0, { now: () => t0 + 500 });
 
     expect(result).toMatchObject({ checked: 2, pruned: 0 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const checks = db.raw.prepare('SELECT site_id, ok, status_code, error FROM checks ORDER BY site_id').all();
+    expect(fetchMock).toHaveBeenCalledTimes(3); // the failed site is retried once
+    const checks = db.raw.prepare('SELECT site_id, ok, status_code, retried, error FROM checks ORDER BY site_id').all();
     expect(checks).toEqual([
-      { site_id: up, ok: 1, status_code: 200, error: null },
-      { site_id: down, ok: 0, status_code: 503, error: 'http_503' },
+      { site_id: up, ok: 1, status_code: 200, retried: 0, error: null },
+      { site_id: down, ok: 0, status_code: 503, retried: 1, error: 'http_503' },
     ]);
     const next = db.raw.prepare('SELECT site_id, next_check_at FROM site_state ORDER BY site_id').all();
     expect(next).toEqual([
@@ -52,7 +55,7 @@ describe('runTick', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const checkedPerTick = [];
-    for (let m = 0; m < 10; m++) checkedPerTick.push((await runTick({ DB: db }, t0 + m * MINUTE)).checked);
+    for (let m = 0; m < 10; m++) checkedPerTick.push((await tick(t0 + m * MINUTE)).checked);
 
     // The 1-minute site every tick; the 5-minute site on ticks 0 and 5.
     expect(checkedPerTick).toEqual([2, 1, 1, 1, 1, 2, 1, 1, 1, 1]);
@@ -63,15 +66,15 @@ describe('runTick', () => {
     const fetchMock = vi.fn(async () => new Response('ok'));
     vi.stubGlobal('fetch', fetchMock);
 
-    expect((await runTick({ DB: db }, t0)).checked).toBe(MAX_SITES_PER_TICK);
-    expect((await runTick({ DB: db }, t0 + MINUTE)).checked).toBe(5);
+    expect((await tick(t0)).checked).toBe(MAX_SITES_PER_TICK);
+    expect((await tick(t0 + MINUTE)).checked).toBe(5);
     expect(fetchMock).toHaveBeenCalledTimes(MAX_SITES_PER_TICK + 5);
   });
 
   it('does nothing when no site is due', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await runTick({ DB: db }, t0)).toEqual({ checked: 0, pruned: 0, results: [] });
+    expect(await tick(t0)).toEqual({ checked: 0, pruned: 0, results: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -80,8 +83,8 @@ describe('runTick', () => {
     db.raw.prepare('INSERT INTO checks (site_id, ts, ok) VALUES (?, ?, 1)').run(id, t0 - 40 * 24 * 60 * MINUTE);
     const onTheHour = Date.UTC(2026, 0, 1, 13, 0, 0);
 
-    expect((await runTick({ DB: db }, onTheHour - MINUTE)).pruned).toBe(0);
-    expect((await runTick({ DB: db }, onTheHour)).pruned).toBe(1);
+    expect((await tick(onTheHour - MINUTE)).pruned).toBe(0);
+    expect((await tick(onTheHour)).pruned).toBe(1);
   });
 });
 
@@ -95,7 +98,7 @@ describe('keyword and security headers', () => {
     const fetchMock = vi.fn(async () => html('Welcome home'));
     vi.stubGlobal('fetch', fetchMock);
 
-    await runTick({ DB: db }, t0);
+    await tick(t0);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const state = db.raw.prepare('SELECT site_id, keyword_ok FROM site_state ORDER BY site_id').all();
@@ -107,9 +110,9 @@ describe('keyword and security headers', () => {
     db.raw.prepare("UPDATE sites SET keyword = 'Welcome', error_keyword = 'database error' WHERE id = ?").run(id);
     vi.stubGlobal('fetch', vi.fn(async () => html('Database Error: too many connections')));
 
-    const { results } = await runTick({ DB: db }, t0);
+    const { results } = await tick(t0);
 
-    expect(results).toEqual([{ siteId: id, findings: [
+    expect(results).toEqual([{ siteId: id, transition: null, incidentId: null, findings: [
       { type: 'keyword', reason: 'missing' },
       { type: 'keyword', reason: 'error_word' },
     ] }]);
@@ -123,14 +126,14 @@ describe('keyword and security headers', () => {
     const responses = [html('', full), html('', { 'X-Frame-Options': 'DENY' })];
     vi.stubGlobal('fetch', vi.fn(async () => responses.shift()));
 
-    const first = await runTick({ DB: db }, t0);
+    const first = await tick(t0);
     expect(first.results[0].findings).toEqual([]);
     expect(JSON.parse(db.raw.prepare('SELECT headers FROM site_state').get().headers)).toEqual([
       'Strict-Transport-Security', 'X-Frame-Options',
     ]);
 
-    const second = await runTick({ DB: db }, t0 + MINUTE);
-    expect(second.results).toEqual([{ siteId: id, findings: [{ type: 'header_lost', header: 'Strict-Transport-Security' }] }]);
+    const second = await tick(t0 + MINUTE);
+    expect(second.results[0]).toMatchObject({ siteId: id, findings: [{ type: 'header_lost', header: 'Strict-Transport-Security' }] });
     expect(JSON.parse(db.raw.prepare('SELECT headers FROM site_state').get().headers)).toEqual(['X-Frame-Options']);
   });
 
@@ -143,12 +146,103 @@ describe('keyword and security headers', () => {
     ];
     vi.stubGlobal('fetch', vi.fn(async () => responses.shift()));
 
-    await runTick({ DB: db }, t0);
-    const down = await runTick({ DB: db }, t0 + MINUTE);
+    await tick(t0);
+    const down = await tick(t0 + MINUTE);
     expect(down.results[0].findings).toEqual([]);
     expect(db.raw.prepare('SELECT headers FROM site_state').get().headers).toBe('["X-Frame-Options"]');
-    const back = await runTick({ DB: db }, t0 + 2 * MINUTE);
+    const back = await tick(t0 + 2 * MINUTE);
     expect(back.results[0].findings).toEqual([]);
+  });
+});
+
+describe('retry and confirmation', () => {
+  /** A fetch mock that serves the given statuses in order (0 = network error). */
+  function serve(...statuses) {
+    const fetchMock = vi.fn(async () => {
+      const status = statuses.shift();
+      if (status === undefined) throw new Error('unexpected request');
+      if (status === 0) throw new TypeError('fetch failed');
+      return new Response('', { status });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+  const incidents = () => db.raw.prepare('SELECT site_id, kind, cause, opened_at, closed_at FROM incidents').all();
+  const state = () => db.raw.prepare('SELECT consecutive_failures AS f, consecutive_successes AS s FROM site_state').get();
+
+  it('retries a failed request once after a delay and counts the retry\'s result', async () => {
+    addSite('https://a.example', 1);
+    const fetchMock = serve(0, 200);
+    const sleep = vi.fn(async () => {});
+
+    await tick(t0, { sleep });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(RETRY_DELAY_MS);
+    expect(db.raw.prepare('SELECT ok, retried FROM checks').get()).toEqual({ ok: 1, retried: 1 });
+    expect(state()).toEqual({ f: 0, s: 1 });
+  });
+
+  it('does not retry a successful request', async () => {
+    addSite('https://a.example', 1);
+    const sleep = vi.fn(async () => {});
+    serve(200);
+    await tick(t0, { sleep });
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('opens a down incident only after two consecutive failed checks', async () => {
+    const id = addSite('https://a.example', 1);
+    serve(500, 500, 0, 0);
+
+    const first = await tick(t0, { now: () => t0 + 1000 });
+    expect(first.results[0].transition).toBeNull();
+    expect(incidents()).toEqual([]);
+    expect(state()).toEqual({ f: 1, s: 0 });
+
+    const second = await tick(t0 + MINUTE, { now: () => t0 + MINUTE + 1000 });
+    expect(second.results[0]).toMatchObject({ transition: 'down', incidentId: expect.any(Number) });
+    expect(incidents()).toEqual([{ site_id: id, kind: 'down', cause: 'network', opened_at: t0 + MINUTE + 1000, closed_at: null }]);
+  });
+
+  it('does not open an incident for a single failure between successes', async () => {
+    addSite('https://a.example', 1);
+    serve(200, 500, 500, 200, 200);
+    for (let m = 0; m < 3; m++) {
+      const { results } = await tick(t0 + m * MINUTE);
+      expect(results[0].transition).toBeNull();
+    }
+    expect(incidents()).toEqual([]);
+  });
+
+  it('closes the incident only after two consecutive successful checks', async () => {
+    addSite('https://a.example', 1);
+    // down, down (opens), up, down, up, up (closes)
+    serve(500, 500, 500, 500, 200, 500, 500, 200, 200);
+    const transitions = [];
+    for (let m = 0; m < 6; m++) transitions.push((await tick(t0 + m * MINUTE, { now: () => t0 + m * MINUTE })).results[0].transition);
+
+    expect(transitions).toEqual([null, 'down', null, null, null, 'recovered']);
+    const [incident] = incidents();
+    expect(incident).toMatchObject({ opened_at: t0 + MINUTE, closed_at: t0 + 5 * MINUTE });
+  });
+
+  it('does not open a second incident while one is open', async () => {
+    addSite('https://a.example', 1);
+    serve(...Array(10).fill(500));
+    const transitions = [];
+    for (let m = 0; m < 5; m++) transitions.push((await tick(t0 + m * MINUTE)).results[0].transition);
+    expect(transitions).toEqual([null, 'down', null, null, null]);
+    expect(incidents()).toHaveLength(1);
+  });
+
+  it('uses the confirmation counts from settings', async () => {
+    addSite('https://a.example', 1);
+    db.raw.prepare("UPDATE settings SET value = '3' WHERE key = 'fail_confirm_count'").run();
+    serve(...Array(6).fill(500));
+    const transitions = [];
+    for (let m = 0; m < 3; m++) transitions.push((await tick(t0 + m * MINUTE)).results[0].transition);
+    expect(transitions).toEqual([null, null, 'down']);
   });
 });
 

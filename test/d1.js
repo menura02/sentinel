@@ -41,8 +41,13 @@ class Statement {
   }
 
   runSync() {
-    const info = this.db.prepare(this.sql).run(...this.params);
-    return { success: true, meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
+    const stmt = this.db.prepare(this.sql);
+    if (/^\s*SELECT\b|\bRETURNING\b/i.test(this.sql)) {
+      const results = stmt.all(...this.params);
+      return { success: true, results, meta: { changes: results.length } };
+    }
+    const info = stmt.run(...this.params);
+    return { success: true, results: [], meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
   }
 }
 

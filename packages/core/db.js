@@ -22,6 +22,9 @@ const DAY = 24 * 60 * MINUTE;
  * @property {string | null} error_keyword
  * @property {number} maintenance
  * @property {string | null} headers  JSON list of security headers seen in the last check (site_state.headers)
+ * @property {number} consecutive_failures
+ * @property {number} consecutive_successes
+ * @property {number} down_open  1 when a down incident is open for the site
  */
 
 /**
@@ -36,7 +39,11 @@ const DAY = 24 * 60 * MINUTE;
 export async function listDueSites(db, now, limit) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers,
+              COALESCE(st.consecutive_failures, 0)  AS consecutive_failures,
+              COALESCE(st.consecutive_successes, 0) AS consecutive_successes,
+              EXISTS (SELECT 1 FROM incidents i
+                       WHERE i.site_id = s.id AND i.kind = 'down' AND i.closed_at IS NULL) AS down_open
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.active = 1
@@ -70,6 +77,8 @@ export function nextCheckAt(intervalMin, tickTime) {
  * @property {string | null} error
  * @property {boolean | null} [keywordOk]  keyword check result, or null when not evaluated
  * @property {string[] | null} [headers]   security headers present, or null to keep the previous list
+ * @property {number} [failures]   consecutive failed checks including this one
+ * @property {number} [successes]  consecutive successful checks including this one
  */
 
 /**
@@ -87,8 +96,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
   );
   const upsertState = db.prepare(
     `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error,
-                             keyword_ok, headers, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?2)
+                             keyword_ok, headers, consecutive_failures, consecutive_successes, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?2)
      ON CONFLICT (site_id) DO UPDATE SET
        last_check_at    = excluded.last_check_at,
        next_check_at    = excluded.next_check_at,
@@ -97,6 +106,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
        last_error       = excluded.last_error,
        keyword_ok       = excluded.keyword_ok,
        headers          = COALESCE(excluded.headers, site_state.headers),
+       consecutive_failures  = excluded.consecutive_failures,
+       consecutive_successes = excluded.consecutive_successes,
        updated_at       = excluded.updated_at`,
   );
   const statements = rows.flatMap((r) => [
@@ -110,9 +121,32 @@ export async function saveCheckResults(db, rows, tickTime, now) {
       r.error,
       r.keywordOk == null ? null : r.keywordOk ? 1 : 0,
       r.headers ? JSON.stringify(r.headers) : null,
+      r.failures ?? (r.ok ? 0 : 1),
+      r.successes ?? (r.ok ? 1 : 0),
     ),
   ]);
   await db.batch(statements);
+}
+
+/**
+ * Reads all settings as a key/value map.
+ * @param {D1Database} db
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function getSettings(db) {
+  const { results } = await db.prepare('SELECT key, value FROM settings').all();
+  return Object.fromEntries(results.map((r) => [r.key, r.value]));
+}
+
+/**
+ * Parses a positive integer setting, falling back to a default when it is missing or invalid.
+ * @param {Record<string, string>} settings
+ * @param {string} key
+ * @param {number} fallback
+ */
+export function intSetting(settings, key, fallback) {
+  const n = Number.parseInt(String(settings[key] ?? ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 /**
