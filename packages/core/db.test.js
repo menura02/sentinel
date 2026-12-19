@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CHECK_INTERVALS, SITE_STATUSES } from './db.js';
 
 const initSql = readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8');
+const outboxSql = readFileSync(new URL('../../migrations/0002_outbox.sql', import.meta.url), 'utf8');
 
 /** @type {DatabaseSync} */
 let db;
@@ -83,5 +84,15 @@ describe('0001_init.sql', () => {
     db.prepare('DELETE FROM sites WHERE id = ?').run(id);
     expect(db.prepare('SELECT COUNT(*) AS n FROM checks').get().n).toBe(0);
     expect(db.prepare('SELECT COUNT(*) AS n FROM site_state').get().n).toBe(0);
+  });
+});
+
+describe('0002_outbox.sql', () => {
+  it('adds the outbox with a unique dedup key', () => {
+    db.exec(outboxSql);
+    const insert = db.prepare("INSERT INTO outbox (created_at, dedup_key, type, payload, next_attempt_at) VALUES (?, ?, 'down', '{}', ?)");
+    insert.run(now, 'down:1', now);
+    expect(() => insert.run(now, 'down:1', now)).toThrow(/UNIQUE/);
+    expect(() => db.prepare("INSERT INTO outbox (created_at, dedup_key, type, payload, next_attempt_at) VALUES (?, 'x', 'bogus', '{}', ?)").run(now, now)).toThrow(/CHECK/);
   });
 });

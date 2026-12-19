@@ -1,0 +1,106 @@
+/**
+ * Alert message texts in Turkish and English. Alerts are sent in the language set
+ * in settings.language. Messages are plain text: site names and URLs are never
+ * interpreted as markup by Telegram or email clients.
+ */
+
+/** @typedef {'tr' | 'en'} Language */
+
+/**
+ * @typedef {object} AlertPayload
+ * @property {string} site_name
+ * @property {string} site_url
+ * @property {string | null} [cause]       short error code, e.g. http_503, timeout, network
+ * @property {number} [opened_at]          epoch ms
+ * @property {number} [closed_at]          epoch ms
+ * @property {number} [reminder_count]
+ * @property {'missing' | 'error_word'} [reason]
+ * @property {string} [header]
+ */
+
+const CAUSES = {
+  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası' },
+  en: { timeout: 'timeout', network: 'connection error' },
+};
+
+const TEXT = {
+  tr: {
+    down: (p) => [`🔴 ÇÖKTÜ: ${p.site_name}`, p.site_url, `Neden: ${cause('tr', p.cause)}`],
+    recovered: (p) => [`🟢 DÜZELDİ: ${p.site_name}`, p.site_url, `Kesinti süresi: ${duration('tr', p.closed_at - p.opened_at)}`],
+    still_down: (p) => [`🔴 HÂLÂ ÇÖKÜK: ${p.site_name}`, p.site_url, `${duration('tr', p.closed_at - p.opened_at)} süredir erişilemiyor.`],
+    keyword: (p) => [
+      `🟠 ANAHTAR KELİME: ${p.site_name}`,
+      p.site_url,
+      p.reason === 'error_word' ? 'Sayfada hata kelimesi görüldü.' : 'Beklenen kelime sayfada yok.',
+    ],
+    header_lost: (p) => [`🟠 GÜVENLİK BAŞLIĞI KAYBOLDU: ${p.site_name}`, p.site_url, `Başlık: ${p.header}`],
+    test: () => ['✅ Sentinel test bildirimi', 'Bu kanal çalışıyor.'],
+  },
+  en: {
+    down: (p) => [`🔴 DOWN: ${p.site_name}`, p.site_url, `Cause: ${cause('en', p.cause)}`],
+    recovered: (p) => [`🟢 RECOVERED: ${p.site_name}`, p.site_url, `Downtime: ${duration('en', p.closed_at - p.opened_at)}`],
+    still_down: (p) => [`🔴 STILL DOWN: ${p.site_name}`, p.site_url, `Unreachable for ${duration('en', p.closed_at - p.opened_at)}.`],
+    keyword: (p) => [
+      `🟠 KEYWORD: ${p.site_name}`,
+      p.site_url,
+      p.reason === 'error_word' ? 'An error word appeared on the page.' : 'The expected word is missing from the page.',
+    ],
+    header_lost: (p) => [`🟠 SECURITY HEADER LOST: ${p.site_name}`, p.site_url, `Header: ${p.header}`],
+    test: () => ['✅ Sentinel test notification', 'This channel works.'],
+  },
+};
+
+const SUBJECTS = {
+  tr: { down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime', header_lost: 'Güvenlik başlığı kayboldu', test: 'Test bildirimi' },
+  en: { down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword', header_lost: 'Security header lost', test: 'Test notification' },
+};
+
+/**
+ * @param {string | null | undefined} language
+ * @returns {Language}
+ */
+export function normalizeLanguage(language) {
+  return language === 'en' ? 'en' : 'tr';
+}
+
+/**
+ * Builds the message for an alert.
+ * @param {keyof typeof SUBJECTS.en} type
+ * @param {AlertPayload | Record<string, never>} payload
+ * @param {string | null | undefined} language
+ * @returns {{ subject: string, text: string }}
+ */
+export function renderAlert(type, payload, language) {
+  const lang = normalizeLanguage(language);
+  const lines = TEXT[lang][type](/** @type {any} */ (payload));
+  const name = 'site_name' in payload && payload.site_name ? ` ${payload.site_name}` : '';
+  return { subject: `[Sentinel] ${SUBJECTS[lang][type]}:${name}`.replace(/:$/, ''), text: lines.join('\n') };
+}
+
+/**
+ * @param {Language} lang
+ * @param {string | null | undefined} code
+ */
+function cause(lang, code) {
+  if (!code) return '?';
+  if (code.startsWith('http_')) return `HTTP ${code.slice(5)}`;
+  return CAUSES[lang][code] ?? code;
+}
+
+/**
+ * Formats a duration as minutes, hours and days.
+ * @param {Language} lang
+ * @param {number} ms
+ */
+export function duration(lang, ms) {
+  const totalMin = Math.max(0, Math.round(ms / 60_000));
+  const d = Math.floor(totalMin / 1440);
+  const h = Math.floor((totalMin % 1440) / 60);
+  const m = totalMin % 60;
+  const units = lang === 'tr' ? ['g', 'sa', 'dk'] : ['d', 'h', 'min'];
+  const parts = [];
+  if (d) parts.push(`${d} ${units[0]}`);
+  if (h) parts.push(`${h} ${units[1]}`);
+  if (m || parts.length === 0) parts.push(`${m} ${units[2]}`);
+  return parts.join(' ');
+}

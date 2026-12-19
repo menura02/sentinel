@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestD1 } from '../../../test/d1.js';
+import { backoff, BATCH_SIZE, drainOutbox, enqueueAlerts, MAX_ATTEMPTS, sendTestMessage } from './outbox.js';
+
+const t0 = Date.UTC(2026, 0, 1);
+/** @type {ReturnType<typeof createTestD1>} */
+let db;
+let env;
+let siteId;
+
+function addChannel(type, secretName, enabled = 1) {
+  return Number(db.raw.prepare('INSERT INTO channels (type, name, secret_name, enabled, created_at) VALUES (?, ?, ?, ?, 0)').run(type, secretName, secretName, enabled).lastInsertRowid);
+}
+const alert = (key = 'down:1', type = 'down', payload = { cause: 'timeout' }) => ({ dedupKey: key, type, siteId, payload });
+const events = () => db.raw.prepare('SELECT channel_id, type, dedup_key, status, detail FROM events ORDER BY id').all();
+const outbox = () => db.raw.prepare('SELECT dedup_key, attempts, next_attempt_at FROM outbox ORDER BY id').all();
+
+beforeEach(() => {
+  db = createTestD1();
+  siteId = Number(db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('Shop', 'https://shop.example', 0, 0)").run().lastInsertRowid);
+  env = {
+    DB: db,
+    TELEGRAM_BOT_TOKEN: 'tok',
+    ALERT_TELEGRAM_OPS: '42',
+    ALERT_EMAIL_FROM: 'sentinel@x.example',
+    ALERT_EMAIL_OPS: 'ops@x.example',
+    EMAIL: { send: vi.fn(async () => ({ messageId: 'm' })) },
+  };
+});
+
+describe('enqueueAlerts', () => {
+  it('queues an alert only once per dedup key', async () => {
+    await enqueueAlerts(db, [alert(), alert()], t0);
+    await enqueueAlerts(db, [alert()], t0 + 1);
+    expect(outbox()).toEqual([{ dedup_key: 'down:1', attempts: 0, next_attempt_at: t0 }]);
+  });
+});
+
+describe('drainOutbox', () => {
+  it('sends to every enabled channel in the configured language and logs each delivery', async () => {
+    const tg = addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const mail = addChannel('email', 'ALERT_EMAIL_OPS');
+    addChannel('email', 'ALERT_EMAIL_OFF', 0);
+    db.raw.prepare("UPDATE settings SET value = 'en' WHERE key = 'language'").run();
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await enqueueAlerts(db, [alert()], t0);
+
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 2, failed: 0, deferred: 0 });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).text).toBe('🔴 DOWN: Shop\nhttps://shop.example\nCause: timeout');
+    expect(env.EMAIL.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'ops@x.example', subject: '[Sentinel] Down: Shop' }));
+    expect(events()).toEqual([
+      { channel_id: tg, type: 'down', dedup_key: `down:1:${tg}`, status: 'sent', detail: null },
+      { channel_id: mail, type: 'down', dedup_key: `down:1:${mail}`, status: 'sent', detail: null },
+    ]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it('never sends the same alert twice, even if it is queued again', async () => {
+    addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await enqueueAlerts(db, [alert()], t0);
+    await drainOutbox(env, t0, 10);
+    await enqueueAlerts(db, [alert()], t0 + 1);
+    await drainOutbox(env, t0 + 1, 10);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(outbox()).toEqual([]);
+  });
+
+  it('keeps alerts that do not fit the budget for the next tick', async () => {
+    addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    addChannel('email', 'ALERT_EMAIL_OPS');
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await enqueueAlerts(db, [alert('down:1'), alert('down:2'), alert('down:3')], t0);
+
+    expect(await drainOutbox(env, t0, 1)).toEqual({ sent: 4, failed: 0, deferred: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(env.EMAIL.send).toHaveBeenCalledTimes(3);
+    expect(outbox().map((o) => o.dedup_key)).toEqual(['down:2', 'down:3']);
+
+    expect(await drainOutbox(env, t0 + 60_000, 10)).toEqual({ sent: 2, failed: 0, deferred: 0 });
+    expect(env.EMAIL.send).toHaveBeenCalledTimes(3);
+    expect(outbox()).toEqual([]);
+  });
+
+  it('retries temporary failures with backoff, then logs them as failed', async () => {
+    const tg = addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 502 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await enqueueAlerts(db, [alert()], t0);
+
+    let now = t0;
+    for (let i = 0; i < MAX_ATTEMPTS - 1; i++) {
+      expect(await drainOutbox(env, now, 10)).toEqual({ sent: 0, failed: 0, deferred: 0 });
+      const [item] = outbox();
+      expect(item.attempts).toBe(i + 1);
+      expect(item.next_attempt_at).toBe(now + backoff(i));
+      expect(await drainOutbox(env, item.next_attempt_at - 1, 10)).toEqual({ sent: 0, failed: 0, deferred: 0 });
+      now = item.next_attempt_at;
+    }
+    expect(await drainOutbox(env, now, 10)).toEqual({ sent: 0, failed: 1, deferred: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+    expect(events()).toEqual([{ channel_id: tg, type: 'down', dedup_key: `down:1:${tg}`, status: 'failed', detail: '{"error":"telegram_http_502"}' }]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it('does not retry a channel that already succeeded when another one fails', async () => {
+    addChannel('email', 'ALERT_EMAIL_OPS');
+    addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    const responses = [new Response('', { status: 500 }), new Response('{}')];
+    vi.stubGlobal('fetch', vi.fn(async () => responses.shift()));
+    await enqueueAlerts(db, [alert()], t0);
+
+    await drainOutbox(env, t0, 10);
+    await drainOutbox(env, t0 + backoff(0), 10);
+    expect(env.EMAIL.send).toHaveBeenCalledTimes(1);
+    expect(events().map((e) => e.status)).toEqual(['sent', 'sent']);
+    expect(outbox()).toEqual([]);
+  });
+
+  it('logs a missing secret as failed at once, without the secret name or value', async () => {
+    addChannel('telegram', 'ALERT_TELEGRAM_MISSING');
+    vi.stubGlobal('fetch', vi.fn());
+    await enqueueAlerts(db, [alert()], t0);
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 1, deferred: 0 });
+    expect(events()[0].detail).toBe('{"error":"missing_secret"}');
+  });
+
+  it('records alerts as suppressed when no channel is configured', async () => {
+    await enqueueAlerts(db, [alert()], t0);
+    await drainOutbox(env, t0, 10);
+    expect(events()).toEqual([{ channel_id: null, type: 'down', dedup_key: 'down:1:none', status: 'suppressed', detail: '{"reason":"no_channel"}' }]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it(`handles at most ${BATCH_SIZE} items per call`, async () => {
+    addChannel('email', 'ALERT_EMAIL_OPS');
+    await enqueueAlerts(db, Array.from({ length: BATCH_SIZE + 3 }, (_, i) => alert(`down:${i}`)), t0);
+    await drainOutbox(env, t0, 0);
+    expect(outbox()).toHaveLength(3);
+  });
+
+  it('does nothing when the outbox is empty', async () => {
+    expect(await drainOutbox(env, t0, 10)).toEqual({ sent: 0, failed: 0, deferred: 0 });
+  });
+});
+
+describe('sendTestMessage', () => {
+  it('sends a test message and logs it', async () => {
+    const id = addChannel('email', 'ALERT_EMAIL_OPS');
+    expect(await sendTestMessage(env, id, t0)).toEqual({ ok: true });
+    expect(env.EMAIL.send).toHaveBeenCalledWith(expect.objectContaining({ subject: '[Sentinel] Test bildirimi' }));
+    expect(events()).toEqual([{ channel_id: id, type: 'test', dedup_key: `test:${id}:${t0}`, status: 'sent', detail: null }]);
+  });
+
+  it('reports failures and unknown channels', async () => {
+    const id = addChannel('telegram', 'ALERT_TELEGRAM_OPS');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 400 })));
+    expect(await sendTestMessage(env, id, t0)).toEqual({ ok: false, error: 'telegram_http_400' });
+    expect(await sendTestMessage(env, 999, t0)).toEqual({ ok: false, error: 'not_found' });
+  });
+});

@@ -24,7 +24,8 @@ const DAY = 24 * 60 * MINUTE;
  * @property {string | null} headers  JSON list of security headers seen in the last check (site_state.headers)
  * @property {number} consecutive_failures
  * @property {number} consecutive_successes
- * @property {number} down_open  1 when a down incident is open for the site
+ * @property {number} down_open     1 when a down incident is open for the site
+ * @property {number} keyword_open  1 when a keyword incident is open for the site
  */
 
 /**
@@ -43,7 +44,9 @@ export async function listDueSites(db, now, limit) {
               COALESCE(st.consecutive_failures, 0)  AS consecutive_failures,
               COALESCE(st.consecutive_successes, 0) AS consecutive_successes,
               EXISTS (SELECT 1 FROM incidents i
-                       WHERE i.site_id = s.id AND i.kind = 'down' AND i.closed_at IS NULL) AS down_open
+                       WHERE i.site_id = s.id AND i.kind = 'down' AND i.closed_at IS NULL) AS down_open,
+              EXISTS (SELECT 1 FROM incidents i
+                       WHERE i.site_id = s.id AND i.kind = 'keyword' AND i.closed_at IS NULL) AS keyword_open
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.active = 1
