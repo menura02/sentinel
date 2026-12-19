@@ -192,6 +192,11 @@ function renderSites() {
       const days = Math.floor((site.ssl_not_after - Date.now()) / 864e5);
       details.push(meta_(t('site.ssl'), days < 0 ? t('site.sslExpired') : t('site.sslDays', { n: days, date: formatDate(site.ssl_not_after) })));
     }
+    if (site.cms?.version) {
+      details.push(meta_(t('site.cms'), site.cms.outdated
+        ? t('site.cmsBehind', { name: site.cms.name, version: site.cms.version, latest: site.cms.latest })
+        : `${site.cms.name} ${site.cms.version}`, true));
+    }
     if (site.links_checked != null) {
       const broken = site.broken_links ?? [];
       details.push(meta_(t('site.links'), broken.length ? t('site.linksBroken', { broken: broken.length, n: site.links_checked }) : t('site.linksOk', { n: site.links_checked })));

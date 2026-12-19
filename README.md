@@ -245,6 +245,8 @@ The check runs once a day per site (up to four requests). "Differ markedly" mean
 ### CMS version check
 If a page announces a WordPress version (for example, in its `generator` meta tag), Sentinel compares it with the latest release from the WordPress.org API and alerts when the site is behind. A site that hides its version is not penalised.
 
+The check runs once a day per site (the homepage, plus at most one WordPress.org request a day: the latest release is cached in `settings`). An outdated version is a high-weight finding for the security grade, alerts once, and is resolved after the update. The site card shows the detected version next to the latest release.
+
 ### Lookalike domain watch
 Sentinel generates typo and lookalike variants of your domain (swapped and missing letters, homoglyphs such as `l` → `1`, other TLDs) and checks which are registered. Because a domain can have hundreds of variants, Sentinel checks a slice each day and covers the full list over a week. Newly registered variants trigger an alert.
 
@@ -391,7 +393,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] Security score (A–F) and `security.txt` check
 - [x] SEO spam and cloaking detection
 - [x] Subdomain takeover check
-- [ ] CMS version check
+- [x] CMS version check
 - [ ] Have I Been Pwned integration
 - [ ] Lookalike domain watch
 
