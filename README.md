@@ -159,6 +159,8 @@ You set the expected interval and a grace period. If no ping arrives in time, Se
 
 The Safe Browsing API is free but licensed for **non-commercial use only**. For commercial use, Google offers the separate Web Risk API. Monitoring client sites for a fee may count as commercial use, so this check is **off by default**. Enable it only if your use is non-commercial, or configure Web Risk instead.
 
+To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboard with the name of a Wrangler secret that holds the Google API key (`GOOGLE_*`). Safe Browsing (API v5 `urls:search`) checks up to 50 active sites in one request a day; Web Risk (`uris:search`) asks once per URL, so it checks up to 10 sites per integration a day. A flagged site gets one alert and a critical finding that caps its security grade at F until Google no longer lists it.
+
 ### Data model (D1)
 
 | Table | Contents |
@@ -403,7 +405,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 **Later**
 - [ ] Public status page and README status badge
 - [ ] Screenshot on failure via Cloudflare Browser Rendering (pending a check of its free-plan limits)
-- [ ] Google Safe Browsing / Web Risk (optional)
+- [x] Google Safe Browsing / Web Risk (optional)
 - [x] CSV export
 
 ## License

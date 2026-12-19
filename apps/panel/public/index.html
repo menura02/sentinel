@@ -144,6 +144,7 @@
                 <option value="brevo" data-i18n="int.type.brevo">Brevo</option>
                 <option value="gsc" data-i18n="int.type.gsc">Google Search Console</option>
                 <option value="hibp" data-i18n="int.type.hibp">Have I Been Pwned</option>
+                <option value="safe_browsing" data-i18n="int.type.safe_browsing">Google Safe Browsing / Web Risk</option>
               </select>
             </div>
             <div class="field" id="int-secret-field" hidden>
@@ -151,6 +152,15 @@
               <input id="int-secret" name="secret_name" class="mono" maxlength="64" autocomplete="off" placeholder="BREVO_API_KEY" aria-describedby="int-secret-hint int-secret_name-error">
               <p id="int-secret-hint" class="hint" data-i18n="int.secretHint"></p>
               <p id="int-secret_name-error" class="field-error" hidden></p>
+            </div>
+            <div class="field" id="int-api-field" hidden>
+              <label for="int-api" data-i18n="int.api">Google API</label>
+              <select id="int-api" name="api" aria-describedby="int-api-hint int-api-error">
+                <option value="safebrowsing" data-i18n="int.api.safebrowsing">Safe Browsing (ticari olmayan kullanım)</option>
+                <option value="webrisk" data-i18n="int.api.webrisk">Web Risk (ticari kullanım)</option>
+              </select>
+              <p id="int-api-hint" class="hint" data-i18n="int.apiHint"></p>
+              <p id="int-api-error" class="field-error" hidden></p>
             </div>
             <div class="field" id="int-property-field" hidden>
               <label for="int-property" data-i18n="int.property">Search Console mülkü</label>

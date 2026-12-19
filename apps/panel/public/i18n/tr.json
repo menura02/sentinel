@@ -270,5 +270,13 @@
   "lookalike.tag": "Benzer ad",
   "export.label": "CSV indir:",
   "export.uptime": "Saatlik uptime ve yanıt süresi (30 gün)",
-  "export.incidents": "Olaylar (30 gün)"
+  "export.incidents": "Olaylar (30 gün)",
+  "int.type.safe_browsing": "Google Safe Browsing / Web Risk",
+  "int.api": "Google API",
+  "int.api.safebrowsing": "Safe Browsing (ticari olmayan kullanım)",
+  "int.api.webrisk": "Web Risk (ticari kullanım)",
+  "int.apiHint": "Safe Browsing yalnızca ticari olmayan kullanım için ücretsizdir. Müşteri sitelerini ücretli izliyorsan Web Risk'i seç. Web Risk, entegrasyon başına günde en fazla 10 siteyi kontrol eder.",
+  "int.secretHintGoogle": "Google API anahtarını worker'a sır olarak ekle: npx wrangler secret put GOOGLE_SAFE_BROWSING_KEY. Ad GOOGLE_ ile başlamalı. Tüm etkin siteleri kontrol etmek için siteyi boş bırak.",
+  "int.unsafeSites": "Güvenli değil olarak işaretli: {names}",
+  "int.safeChecked": "{n} site kontrol edildi, işaretli yok"
 }

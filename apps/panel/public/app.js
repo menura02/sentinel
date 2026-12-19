@@ -765,6 +765,11 @@ function integrationSummary(item) {
       sitemapErrors ? t('int.gscSitemapErrors', { n: sitemapErrors }) : null,
     ].filter(Boolean).join(' · ');
   }
+  if (item.type === 'safe_browsing') {
+    return (m.flagged ?? []).length
+      ? t('int.unsafeSites', { names: m.flagged.map((f) => f.site).join(', ') })
+      : t('int.safeChecked', { n: m.checked ?? 0 });
+  }
   if (item.type === 'hibp') {
     const names = Object.keys(m.breaches ?? {});
     return names.length ? t('int.hibpBreaches', { n: names.length, addresses: m.addresses, names: names.slice(0, 5).join(', ') }) : t('int.hibpClean');
@@ -811,12 +816,13 @@ function renderIntegrations() {
 function toggleSelectors() {
   const type = /** @type {HTMLSelectElement} */ ($('int-type')).value;
   $('int-selectors-field').hidden = type !== 'email_dns';
-  $('int-secret-field').hidden = type !== 'brevo' && type !== 'gsc' && type !== 'hibp';
-  /** @type {HTMLInputElement} */ ($('int-secret')).placeholder = { gsc: 'GSC_SERVICE_ACCOUNT', hibp: 'HIBP_API_KEY' }[type] ?? 'BREVO_API_KEY';
-  $('int-secret-hint').textContent = t({ gsc: 'int.secretHintGsc', hibp: 'int.secretHintHibp' }[type] ?? 'int.secretHint');
+  $('int-secret-field').hidden = !['brevo', 'gsc', 'hibp', 'safe_browsing'].includes(type);
+  /** @type {HTMLInputElement} */ ($('int-secret')).placeholder = { gsc: 'GSC_SERVICE_ACCOUNT', hibp: 'HIBP_API_KEY', safe_browsing: 'GOOGLE_SAFE_BROWSING_KEY' }[type] ?? 'BREVO_API_KEY';
+  $('int-secret-hint').textContent = t({ gsc: 'int.secretHintGsc', hibp: 'int.secretHintHibp', safe_browsing: 'int.secretHintGoogle' }[type] ?? 'int.secretHint');
+  $('int-api-field').hidden = type !== 'safe_browsing';
   $('int-credits-field').hidden = type !== 'brevo';
   for (const id of ['int-property-field', 'int-pages-field', 'int-drop-field']) $(id).hidden = type !== 'gsc';
-  $('int-domain-field').hidden = type === 'gsc';
+  $('int-domain-field').hidden = type === 'gsc' || type === 'safe_browsing';
   $('int-domain-hint').hidden = type !== 'brevo';
   /** @type {HTMLInputElement} */ ($('int-domain')).required = type === 'email_dns' || type === 'domain_expiry' || type === 'hibp';
 }
@@ -831,8 +837,12 @@ async function submitIntegration(event) {
   /** @type {Record<string, unknown>} */
   const config = { domain: String(data.get('domain') ?? '').trim() };
   if (type === 'email_dns' && String(data.get('dkim_selectors') ?? '').trim()) config.dkim_selectors = String(data.get('dkim_selectors'));
-  if (type === 'brevo' || type === 'gsc' || type === 'hibp') config.secret_name = String(data.get('secret_name') ?? '').trim().toUpperCase();
+  if (['brevo', 'gsc', 'hibp', 'safe_browsing'].includes(type)) config.secret_name = String(data.get('secret_name') ?? '').trim().toUpperCase();
   if (type === 'brevo') config.min_credits = String(data.get('min_credits') ?? '');
+  if (type === 'safe_browsing') {
+    delete config.domain;
+    config.api = String(data.get('api') ?? 'safebrowsing');
+  }
   if (type === 'gsc') {
     delete config.domain;
     config.property = String(data.get('property') ?? '').trim();

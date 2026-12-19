@@ -341,7 +341,7 @@ function monthlyReport(lang, p) {
 
 const INTEGRATION = {
   tr: {
-    names: { email_dns: 'E-posta DNS', domain_expiry: 'Alan adı', brevo: 'Brevo', gsc: 'Search Console', hibp: 'Have I Been Pwned' },
+    names: { email_dns: 'E-posta DNS', domain_expiry: 'Alan adı', brevo: 'Brevo', gsc: 'Search Console', hibp: 'Have I Been Pwned', safe_browsing: 'Google Safe Browsing' },
     codes: {
       spf_missing: () => 'SPF kaydı yok. Alan adın adına sahte e-posta gönderilebilir.',
       spf_multiple: () => 'Birden fazla SPF kaydı var. SPF bu durumda geçersiz sayılır.',
@@ -351,6 +351,7 @@ const INTEGRATION = {
       dkim_missing: (p) => `DKIM anahtarı bulunamadı (seçici: ${p.selector}).`,
       domain_expiring: (p) => (Number(p.days) < 0 ? 'Alan adının kaydı sona erdi.' : `Alan adının kaydı ${p.days} gün içinde sona eriyor.`),
       credits_low: (p) => `Brevo e-posta kredisi azaldı: ${p.credits} kaldı.`,
+      flagged_unsafe: (p) => `Google "${p.site}" sitesini güvenli değil olarak işaretledi (${p.threats}). Ziyaretçiler uyarı görüyor olabilir; site ele geçirilmiş olabilir.`,
       hibp_breach: (p) => `Alan adındaki ${p.count} e-posta adresi "${p.breach}" veri sızıntısında yer alıyor. Bu adreslerin parolalarını değiştirt ve iki adımlı doğrulamayı aç.`,
       brevo_unverified: (p) => `Brevo gönderici alan adı doğrulanmamış: ${p.domain}`,
       brevo_unauthenticated: (p) => `Brevo gönderici alan adının kimlik doğrulaması (DKIM/DMARC) tamamlanmamış: ${p.domain}`,
@@ -362,7 +363,7 @@ const INTEGRATION = {
     },
   },
   en: {
-    names: { email_dns: 'Email DNS', domain_expiry: 'Domain', brevo: 'Brevo', gsc: 'Search Console', hibp: 'Have I Been Pwned' },
+    names: { email_dns: 'Email DNS', domain_expiry: 'Domain', brevo: 'Brevo', gsc: 'Search Console', hibp: 'Have I Been Pwned', safe_browsing: 'Google Safe Browsing' },
     codes: {
       spf_missing: () => 'No SPF record. Anyone can send email that claims to be from your domain.',
       spf_multiple: () => 'More than one SPF record. SPF treats this as invalid.',
@@ -372,6 +373,7 @@ const INTEGRATION = {
       dkim_missing: (p) => `No DKIM key found (selector: ${p.selector}).`,
       domain_expiring: (p) => (Number(p.days) < 0 ? 'The domain registration has expired.' : `The domain registration expires in ${p.days} days.`),
       credits_low: (p) => `Brevo email credits are running low: ${p.credits} left.`,
+      flagged_unsafe: (p) => `Google flags "${p.site}" as unsafe (${p.threats}). Visitors may see a warning; the site may have been hacked.`,
       hibp_breach: (p) => `${p.count} email addresses on the domain appear in the "${p.breach}" data breach. Have their passwords changed and turn on two-step verification.`,
       brevo_unverified: (p) => `Brevo sender domain is not verified: ${p.domain}`,
       brevo_unauthenticated: (p) => `Brevo sender domain is not authenticated (DKIM/DMARC): ${p.domain}`,
