@@ -762,6 +762,10 @@ function integrationSummary(item) {
       sitemapErrors ? t('int.gscSitemapErrors', { n: sitemapErrors }) : null,
     ].filter(Boolean).join(' · ');
   }
+  if (item.type === 'hibp') {
+    const names = Object.keys(m.breaches ?? {});
+    return names.length ? t('int.hibpBreaches', { n: names.length, addresses: m.addresses, names: names.slice(0, 5).join(', ') }) : t('int.hibpClean');
+  }
   if (item.type === 'brevo') {
     return [
       m.credits == null ? null : t('int.credits', { n: Math.floor(m.credits) }),
@@ -804,14 +808,14 @@ function renderIntegrations() {
 function toggleSelectors() {
   const type = /** @type {HTMLSelectElement} */ ($('int-type')).value;
   $('int-selectors-field').hidden = type !== 'email_dns';
-  $('int-secret-field').hidden = type !== 'brevo' && type !== 'gsc';
-  /** @type {HTMLInputElement} */ ($('int-secret')).placeholder = type === 'gsc' ? 'GSC_SERVICE_ACCOUNT' : 'BREVO_API_KEY';
-  $('int-secret-hint').textContent = t(type === 'gsc' ? 'int.secretHintGsc' : 'int.secretHint');
+  $('int-secret-field').hidden = type !== 'brevo' && type !== 'gsc' && type !== 'hibp';
+  /** @type {HTMLInputElement} */ ($('int-secret')).placeholder = { gsc: 'GSC_SERVICE_ACCOUNT', hibp: 'HIBP_API_KEY' }[type] ?? 'BREVO_API_KEY';
+  $('int-secret-hint').textContent = t({ gsc: 'int.secretHintGsc', hibp: 'int.secretHintHibp' }[type] ?? 'int.secretHint');
   $('int-credits-field').hidden = type !== 'brevo';
   for (const id of ['int-property-field', 'int-pages-field', 'int-drop-field']) $(id).hidden = type !== 'gsc';
   $('int-domain-field').hidden = type === 'gsc';
   $('int-domain-hint').hidden = type !== 'brevo';
-  /** @type {HTMLInputElement} */ ($('int-domain')).required = type === 'email_dns' || type === 'domain_expiry';
+  /** @type {HTMLInputElement} */ ($('int-domain')).required = type === 'email_dns' || type === 'domain_expiry' || type === 'hibp';
 }
 
 /** @param {SubmitEvent} event */
@@ -824,7 +828,7 @@ async function submitIntegration(event) {
   /** @type {Record<string, unknown>} */
   const config = { domain: String(data.get('domain') ?? '').trim() };
   if (type === 'email_dns' && String(data.get('dkim_selectors') ?? '').trim()) config.dkim_selectors = String(data.get('dkim_selectors'));
-  if (type === 'brevo' || type === 'gsc') config.secret_name = String(data.get('secret_name') ?? '').trim().toUpperCase();
+  if (type === 'brevo' || type === 'gsc' || type === 'hibp') config.secret_name = String(data.get('secret_name') ?? '').trim().toUpperCase();
   if (type === 'brevo') config.min_credits = String(data.get('min_credits') ?? '');
   if (type === 'gsc') {
     delete config.domain;

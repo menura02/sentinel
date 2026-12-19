@@ -278,7 +278,7 @@ Each integration is a module in `packages/core/integrations/` with the same shap
 | **Email DNS** | SPF, DKIM and DMARC records via DNS-over-HTTPS | None |
 | **Domain expiry** | Registration expiry date via RDAP | None |
 | **Google Safe Browsing** | Whether Google flags the URL as unsafe (optional) | Google API key |
-| **Have I Been Pwned** | Addresses on your domain that appear in new data breaches. Sentinel polls the unauthenticated latest-breach endpoint and queries the domain search API only when a new breach appears. | HIBP API key and a verified domain (paid subscription for larger domains) |
+| **Have I Been Pwned** | Addresses on your domain that appear in new data breaches. Sentinel polls the unauthenticated latest-breach endpoint and queries the domain search API only when a new breach appears. Only breach names and the number of affected addresses are kept, never the addresses; each breach alerts once. | HIBP API key and a verified domain (paid subscription for larger domains) |
 
 ## Design
 
@@ -394,7 +394,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 - [x] SEO spam and cloaking detection
 - [x] Subdomain takeover check
 - [x] CMS version check
-- [ ] Have I Been Pwned integration
+- [x] Have I Been Pwned integration
 - [ ] Lookalike domain watch
 
 **Later**

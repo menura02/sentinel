@@ -39,4 +39,5 @@ enabled = true
 #   ALERT_EMAIL_OPS
 # Integration credentials, named in the integration's settings:
 #   BREVO_API_KEY        a dedicated Brevo API key (any BREVO_* name)
+#   HIBP_API_KEY         a Have I Been Pwned API key (any HIBP_* name)
 #   GSC_SERVICE_ACCOUNT  a Google service account JSON key (any GSC_* name)

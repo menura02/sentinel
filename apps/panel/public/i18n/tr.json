@@ -261,5 +261,9 @@
   "takeover.list": "Ele geçirilebilir alt alan adları",
   "takeover.tag": "Ele geçirme riski",
   "site.cms": "CMS",
-  "site.cmsBehind": "{name} {version} (son sürüm {latest})"
+  "site.cmsBehind": "{name} {version} (son sürüm {latest})",
+  "int.type.hibp": "Have I Been Pwned",
+  "int.secretHintHibp": "HIBP API anahtarını worker'a sır olarak ekle: npx wrangler secret put HIBP_API_KEY. Ad HIBP_ ile başlamalı. Alan adının HIBP panelinde doğrulanmış olması gerekir.",
+  "int.hibpBreaches": "{n} sızıntı, {addresses} adres: {names}",
+  "int.hibpClean": "Bilinen sızıntılarda adres yok"
 }

@@ -10,6 +10,7 @@ import * as brevo from './brevo.js';
 import * as domainExpiry from './domain-expiry.js';
 import * as emailDns from './email-dns.js';
 import * as gsc from './gsc.js';
+import * as hibp from './hibp.js';
 import { normalizeDomain } from './doh.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -20,11 +21,12 @@ export const MODULES = {
   domain_expiry: domainExpiry,
   brevo,
   gsc,
+  hibp,
 };
 
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** Credential secrets must carry the integration's prefix, so a config can never point at another secret. */
-const SECRET_PREFIX = { brevo: 'BREVO_', gsc: 'GSC_' };
+const SECRET_PREFIX = { brevo: 'BREVO_', gsc: 'GSC_', hibp: 'HIBP_' };
 
 /**
  * @param {Record<string, unknown>} body
@@ -43,7 +45,7 @@ export function validateIntegrationInput(body) {
   /** @type {Record<string, any>} */
   const config = {};
   const raw = body.config && typeof body.config === 'object' && !Array.isArray(body.config) ? /** @type {Record<string, unknown>} */ (body.config) : {};
-  if (type === 'email_dns' || type === 'domain_expiry') {
+  if (type === 'email_dns' || type === 'domain_expiry' || type === 'hibp') {
     const domain = normalizeDomain(raw.domain);
     if (!domain) errors.domain = 'invalid_domain';
     else config.domain = domain;
@@ -191,7 +193,7 @@ export async function runIntegrationsJob(env, now, budget) {
   const integration = toApi(row);
   let result;
   try {
-    result = await module.check(integration.config, env, { now });
+    result = await module.check(integration.config, env, { now, previous: integration.metrics });
   } catch {
     result = { status: 'error', metrics: { error: 'integration_failed' }, alerts: [], requests: module.REQUESTS };
   }
