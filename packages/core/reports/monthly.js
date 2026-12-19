@@ -58,7 +58,7 @@ export function downtimeWithin(incidents, start, end) {
  */
 export async function buildReport(db, site, period) {
   const { start, end } = period;
-  const [incidents, stats, p95, state, pending] = await db.batch([
+  const [incidents, stats, p95, state, pending, score] = await db.batch([
     db
       .prepare(
         `SELECT kind, cause, opened_at, closed_at FROM incidents
@@ -88,6 +88,7 @@ export async function buildReport(db, site, period) {
       )
       .bind(site.id),
     db.prepare("SELECT COUNT(*) AS n FROM script_baseline WHERE site_id = ?1 AND status = 'pending'").bind(site.id),
+    db.prepare('SELECT grade, points FROM scores WHERE site_id = ?1 AND day < ?2 ORDER BY day DESC LIMIT 1').bind(site.id, new Date(end).toISOString().slice(0, 10)),
   ]);
 
   const rows = /** @type {{ kind: string, cause: string | null, opened_at: number, closed_at: number | null }[]} */ (incidents.results);
@@ -122,6 +123,7 @@ export async function buildReport(db, site, period) {
     avg_ms: stats.results[0]?.avg_ms ?? null,
     p95_ms: p95.results[0]?.p95 ?? null,
     security: {
+      grade: score.results[0] ? { grade: String(score.results[0].grade), points: Number(score.results[0].points) } : null,
       headers: Array.isArray(headers) ? headers.length : null,
       https_redirect: st.https_redirect_ok == null ? null : st.https_redirect_ok === 1,
       ssl_days: st.ssl_not_after == null ? null : Math.floor((st.ssl_not_after - end) / DAY),

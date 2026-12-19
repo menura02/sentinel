@@ -50,6 +50,7 @@ describe('buildReport', () => {
     db.raw.prepare('INSERT INTO checks (site_id, ts, ok, response_ms) VALUES (?, ?, 1, 9999)').run(siteId, end + MIN); // after the month
     db.raw.prepare(`UPDATE site_state SET headers = ?, cookies = ?, version_leaks = '[]', https_redirect_ok = 1, ssl_not_after = ?, broken_links = ? WHERE site_id = ?`)
       .run('["Strict-Transport-Security","X-Frame-Options"]', '[{"name":"a","secure":true,"httponly":false,"samesite":"Lax"}]', end + 40 * DAY, '[{"url":"https://shop.example/x","status":404}]', siteId);
+    db.raw.prepare("INSERT INTO scores (site_id, day, grade, points, issues) VALUES (?, '2026-11-30', 'C', 72, '[]'), (?, '2026-12-01', 'A', 95, '[]')").run(siteId, siteId);
 
     const report = await buildReport(db, { id: siteId, created_at: start - DAY }, previousMonth(now));
     expect(report).toEqual({
@@ -62,7 +63,7 @@ describe('buildReport', () => {
       checks: 20,
       avg_ms: 105,
       p95_ms: 190,
-      security: { headers: 2, https_redirect: true, ssl_days: 40, weak_cookies: 1, version_leaks: 0, broken_links: 1, scripts_pending: 0 },
+      security: { grade: { grade: 'C', points: 72 }, headers: 2, https_redirect: true, ssl_days: 40, weak_cookies: 1, version_leaks: 0, broken_links: 1, scripts_pending: 0 },
     });
   });
 
@@ -107,7 +108,7 @@ describe('report message', () => {
   const payload = {
     site_name: 'Shop', site_url: 'https://shop.example/', month: '2026-11', uptime: 99.58, downtime_ms: 3 * HOUR, incidents: 2, down_incidents: 1,
     incident_list: [{ opened_at: start + DAY, duration_ms: 3 * HOUR, cause: 'timeout' }], checks: 20, avg_ms: 105, p95_ms: 190,
-    security: { headers: 2, https_redirect: true, ssl_days: 40, weak_cookies: 1, version_leaks: 0, broken_links: 0, scripts_pending: 1 },
+    security: { grade: { grade: 'B', points: 85 }, headers: 2, https_redirect: true, ssl_days: 40, weak_cookies: 1, version_leaks: 0, broken_links: 0, scripts_pending: 1 },
   };
 
   it('renders in English', () => {
@@ -117,6 +118,7 @@ describe('report message', () => {
     expect(text).toContain('Incidents: 2 (1 outages)');
     expect(text).toContain('Response time: average 105 ms, p95 190 ms');
     expect(text).toMatch(/- 2 Nov, 00:00 UTC, 3 h.* \(timeout\)/);
+    expect(text).toContain('Security grade: B (85/100)');
     expect(text).toContain('Security headers: 2/6');
     expect(text).toContain('Broken links: none');
     expect(text).toContain('Script domains awaiting review: 1');

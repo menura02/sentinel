@@ -16,6 +16,7 @@ import { runMonthlyReportJob } from '../../../packages/core/reports/monthly.js';
 import { runIntegrationsJob } from '../../../packages/core/integrations/index.js';
 import { runDnsJob } from '../../../packages/core/dns.js';
 import { runCertWatchJob } from '../../../packages/core/certs.js';
+import { runScoreJob } from '../../../packages/core/score.js';
 import { check as scriptsCheck } from '../../../packages/core/checks/scripts.js';
 import { fetchPage } from '../../../packages/core/checks/page.js';
 import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
@@ -80,7 +81,7 @@ export async function runTick(env, tickTime, options = {}) {
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
   let used = requests;
   if (options.dailyJobs !== false) {
-    for (const job of [runHttpsRedirectJob, runSslJob, runCertWatchJob, runDnsJob, runExposedFilesJob, runBrokenLinksJob, runIntegrationsJob, runMonthlyReportJob]) {
+    for (const job of [runHttpsRedirectJob, runSslJob, runCertWatchJob, runDnsJob, runExposedFilesJob, runBrokenLinksJob, runIntegrationsJob, runScoreJob, runMonthlyReportJob]) {
       const result = await job(env, now(), SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used);
       used += result.requests;
       alerts.push(...result.alerts);

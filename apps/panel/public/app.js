@@ -201,6 +201,7 @@ function renderSites() {
     list.append(
       h('li', { class: 'site', 'aria-labelledby': titleId }, [
         h('div', { class: 'site-head' }, [
+          site.score && h('span', { class: `grade grade-${site.score.grade}`, title: t('score.title', { grade: site.score.grade, points: site.score.points }), 'aria-label': t('score.title', { grade: site.score.grade, points: site.score.points }), text: site.score.grade }),
           h('h3', { class: 'site-name', id: titleId }, [h('a', { href: `#/site/${site.id}`, text: site.name })]),
           h('span', { class: `badge badge-${site.status}`, text: t(`status.${site.status}`) }),
           h('span', { class: 'muted', text: t('site.interval', { n: site.interval_min }) }),
@@ -897,6 +898,17 @@ function renderDetail() {
   const url = /** @type {HTMLAnchorElement} */ ($('detail-url'));
   url.href = site.url;
   url.textContent = site.url;
+
+  const score = site.score;
+  $('score-summary').textContent = score ? t('score.summary', { grade: score.grade, points: score.points, day: formatDay(score.day) }) : t('score.none');
+  $('score-issues').replaceChildren(
+    ...(score?.issues ?? []).map((issue) =>
+      h('li', {}, [
+        h('span', { class: `badge weight-${issue.weight}`, text: t(`score.weight.${issue.weight}`) }),
+        ' ',
+        t(`score.issue.${issue.code}`, { detail: issue.detail ?? '' }),
+      ])),
+  );
 
   const answered = detail.response.filter((p) => p.avg_ms != null);
   const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);

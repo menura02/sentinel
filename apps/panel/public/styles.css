@@ -72,6 +72,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Elements with their own display value still honour the hidden attribute. */
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -145,6 +147,7 @@ main {
   display: grid;
   gap: 1.5rem;
   &:focus { outline: none; }
+  > #overview { display: grid; gap: 1.5rem; }
 }
 
 .panel {
@@ -301,6 +304,31 @@ dialog::backdrop {
 }
 
 .badge-review { background: var(--down-bg); color: var(--down); }
+
+.grade {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  flex: none;
+}
+.grade-A, .grade-B { background: var(--up-bg); color: var(--up); }
+.grade-C, .grade-D { background: var(--warn-bg); color: var(--warn); }
+.grade-F { background: var(--down-bg); color: var(--down); }
+.score-section { margin-block: 1.5rem; }
+.score-issues {
+  list-style: none;
+  margin: .5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: .375rem;
+}
+.weight-critical, .weight-high { background: var(--down-bg); color: var(--down); }
+.weight-medium { background: var(--warn-bg); color: var(--warn); }
+.weight-low { background: var(--neutral-bg); color: var(--text-muted); }
 .scripts-list {
   list-style: none;
   margin: 1rem 0 0;

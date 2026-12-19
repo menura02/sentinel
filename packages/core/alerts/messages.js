@@ -81,6 +81,11 @@ const TEXT = {
       p.more ? `ve ${p.more} alt alan adı daha` : null,
       'Bu sertifikaları sen ya da hizmet sağlayıcın almadıysan inceleyip panelden onayla.',
     ],
+    score_dropped: (p) => [
+      `🟠 GÜVENLİK NOTU DÜŞTÜ: ${p.site_name}`,
+      `${p.from} → ${p.to} (${p.points}/100)`,
+      ...(p.issues ?? []).map((i) => `- ${scoreIssue('tr', i)}`),
+    ],
     monthly_report: (p) => monthlyReport('tr', p),
     integration: (p) => integrationAlert('tr', p),
   },
@@ -134,6 +139,11 @@ const TEXT = {
       p.more ? `and ${p.more} more subdomains` : null,
       'If you or your provider did not request these certificates, review them and approve them in the dashboard.',
     ],
+    score_dropped: (p) => [
+      `🟠 SECURITY GRADE DROPPED: ${p.site_name}`,
+      `${p.from} → ${p.to} (${p.points}/100)`,
+      ...(p.issues ?? []).map((i) => `- ${scoreIssue('en', i)}`),
+    ],
     monthly_report: (p) => monthlyReport('en', p),
     integration: (p) => integrationAlert('en', p),
   },
@@ -144,13 +154,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', integration: 'Integration alert',
   },
 };
 
@@ -224,6 +234,7 @@ const REPORT = {
     outages: 'Kesintiler:',
     outage: (when, d, c) => `- ${when}, ${d}${c ? ` (${c})` : ''}`,
     security: 'GÜVENLİK',
+    grade: (g, pts) => `Güvenlik notu: ${g} (${pts}/100)`,
     headers: (n) => `Güvenlik başlıkları: ${n}/6`,
     https: (ok) => `HTTP'den HTTPS'e yönlendirme: ${ok ? 'var' : 'yok'}`,
     ssl: (days) => (days < 0 ? 'SSL sertifikası: süresi dolmuş' : `SSL sertifikası: ${days} gün kaldı`),
@@ -245,6 +256,7 @@ const REPORT = {
     outages: 'Outages:',
     outage: (when, d, c) => `- ${when}, ${d}${c ? ` (${c})` : ''}`,
     security: 'SECURITY',
+    grade: (g, pts) => `Security grade: ${g} (${pts}/100)`,
     headers: (n) => `Security headers: ${n}/6`,
     https: (ok) => `HTTP to HTTPS redirect: ${ok ? 'yes' : 'no'}`,
     ssl: (days) => (days < 0 ? 'SSL certificate: expired' : `SSL certificate: ${days} days left`),
@@ -275,6 +287,7 @@ function monthlyReport(lang, p) {
     for (const i of p.incident_list) lines.push(r.outage(when(i.opened_at), duration(lang, i.duration_ms), i.cause ? cause(lang, i.cause) : ''));
   }
   lines.push('', r.security);
+  if (s.grade) lines.push(r.grade(s.grade.grade, s.grade.points));
   if (s.headers != null) lines.push(r.headers(s.headers));
   if (s.https_redirect != null) lines.push(r.https(s.https_redirect));
   if (s.ssl_days != null) lines.push(r.ssl(s.ssl_days));
@@ -338,4 +351,48 @@ function integrationAlert(lang, p) {
   const name = t.names[p.integration] ?? p.integration;
   const text = t.codes[p.code]?.(p.params ?? {}) ?? p.code;
   return [`🟠 ${name.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}: ${p.label || p.site_name}`, text];
+}
+
+const SCORE_ISSUES = {
+  tr: {
+    exposed_file: (d) => `Herkese açık dosya: ${d}`,
+    takeover: (d) => `Ele geçirilebilir alt alan adı: ${d}`,
+    seo_spam: () => 'SEO spam ya da cloaking',
+    flagged_unsafe: () => 'Güvenli olmayan site olarak işaretli',
+    script_pending: (d) => `Onaylanmamış script alan adı: ${d}`,
+    no_https_redirect: () => "HTTP'den HTTPS'e yönlendirme yok",
+    header_missing: (d) => `Eksik başlık: ${d}`,
+    outdated_cms: (d) => `Güncel olmayan CMS: ${d}`,
+    cert_pending: (d) => `Onaylanmamış sertifika sağlayıcısı: ${d}`,
+    weak_cookie: (d) => `Zayıf çerez: ${d}`,
+    version_leak: (d) => `Sürüm bilgisi sızdıran başlık: ${d}`,
+    dmarc_weak: () => 'DMARC politikası zayıf ya da yok',
+    security_txt_missing: () => 'security.txt yok',
+    security_txt_expired: () => 'security.txt süresi dolmuş',
+  },
+  en: {
+    exposed_file: (d) => `Publicly reachable file: ${d}`,
+    takeover: (d) => `Subdomain open to takeover: ${d}`,
+    seo_spam: () => 'SEO spam or cloaking',
+    flagged_unsafe: () => 'Flagged as unsafe',
+    script_pending: (d) => `Unapproved script domains: ${d}`,
+    no_https_redirect: () => 'No HTTP to HTTPS redirect',
+    header_missing: (d) => `Missing header: ${d}`,
+    outdated_cms: (d) => `Outdated CMS: ${d}`,
+    cert_pending: (d) => `Unapproved certificate issuers: ${d}`,
+    weak_cookie: (d) => `Weak cookies: ${d}`,
+    version_leak: (d) => `Headers leaking versions: ${d}`,
+    dmarc_weak: () => 'DMARC policy weak or missing',
+    security_txt_missing: () => 'No security.txt',
+    security_txt_expired: () => 'security.txt expired',
+  },
+};
+
+/**
+ * @param {Language} lang
+ * @param {{ code: string, detail?: string }} issue
+ */
+export function scoreIssue(lang, issue) {
+  const text = SCORE_ISSUES[lang][issue.code];
+  return text ? text(issue.detail ?? '') : issue.code;
 }
