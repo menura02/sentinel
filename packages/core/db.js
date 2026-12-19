@@ -21,6 +21,7 @@ const DAY = 24 * 60 * MINUTE;
  * @property {string | null} keyword
  * @property {string | null} error_keyword
  * @property {number} maintenance
+ * @property {string | null} headers  JSON list of security headers seen in the last check (site_state.headers)
  */
 
 /**
@@ -35,7 +36,7 @@ const DAY = 24 * 60 * MINUTE;
 export async function listDueSites(db, now, limit) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, st.headers
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.active = 1
@@ -67,6 +68,8 @@ export function nextCheckAt(intervalMin, tickTime) {
  * @property {number} responseMs
  * @property {boolean} retried
  * @property {string | null} error
+ * @property {boolean | null} [keywordOk]  keyword check result, or null when not evaluated
+ * @property {string[] | null} [headers]   security headers present, or null to keep the previous list
  */
 
 /**
@@ -83,19 +86,31 @@ export async function saveCheckResults(db, rows, tickTime, now) {
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
   );
   const upsertState = db.prepare(
-    `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?2)
+    `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error,
+                             keyword_ok, headers, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?2)
      ON CONFLICT (site_id) DO UPDATE SET
        last_check_at    = excluded.last_check_at,
        next_check_at    = excluded.next_check_at,
        last_status_code = excluded.last_status_code,
        last_response_ms = excluded.last_response_ms,
        last_error       = excluded.last_error,
+       keyword_ok       = excluded.keyword_ok,
+       headers          = COALESCE(excluded.headers, site_state.headers),
        updated_at       = excluded.updated_at`,
   );
   const statements = rows.flatMap((r) => [
     insertCheck.bind(r.siteId, now, r.ok ? 1 : 0, r.statusCode, r.responseMs, r.retried ? 1 : 0, r.error),
-    upsertState.bind(r.siteId, now, nextCheckAt(r.intervalMin, tickTime), r.statusCode, r.responseMs, r.error),
+    upsertState.bind(
+      r.siteId,
+      now,
+      nextCheckAt(r.intervalMin, tickTime),
+      r.statusCode,
+      r.responseMs,
+      r.error,
+      r.keywordOk == null ? null : r.keywordOk ? 1 : 0,
+      r.headers ? JSON.stringify(r.headers) : null,
+    ),
   ]);
   await db.batch(statements);
 }

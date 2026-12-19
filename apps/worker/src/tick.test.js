@@ -31,7 +31,7 @@ describe('runTick', () => {
 
     const result = await runTick({ DB: db }, t0, { now: () => t0 + 500 });
 
-    expect(result).toEqual({ checked: 2, pruned: 0 });
+    expect(result).toMatchObject({ checked: 2, pruned: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const checks = db.raw.prepare('SELECT site_id, ok, status_code, error FROM checks ORDER BY site_id').all();
     expect(checks).toEqual([
@@ -71,7 +71,7 @@ describe('runTick', () => {
   it('does nothing when no site is due', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await runTick({ DB: db }, t0)).toEqual({ checked: 0, pruned: 0 });
+    expect(await runTick({ DB: db }, t0)).toEqual({ checked: 0, pruned: 0, results: [] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -82,6 +82,73 @@ describe('runTick', () => {
 
     expect((await runTick({ DB: db }, onTheHour - MINUTE)).pruned).toBe(0);
     expect((await runTick({ DB: db }, onTheHour)).pruned).toBe(1);
+  });
+});
+
+describe('keyword and security headers', () => {
+  const html = (body, headers = {}) => new Response(`<html><body>${body}</body></html>`, { headers });
+
+  it('reads the body only for sites with a keyword rule, with one request per site', async () => {
+    const withKw = addSite('https://kw.example');
+    const withoutKw = addSite('https://plain.example');
+    db.raw.prepare("UPDATE sites SET keyword = 'Welcome' WHERE id = ?").run(withKw);
+    const fetchMock = vi.fn(async () => html('Welcome home'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await runTick({ DB: db }, t0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const state = db.raw.prepare('SELECT site_id, keyword_ok FROM site_state ORDER BY site_id').all();
+    expect(state).toEqual([{ site_id: withKw, keyword_ok: 1 }, { site_id: withoutKw, keyword_ok: null }]);
+  });
+
+  it('reports a missing keyword on a 200 page without marking the check as failed', async () => {
+    const id = addSite('https://kw.example');
+    db.raw.prepare("UPDATE sites SET keyword = 'Welcome', error_keyword = 'database error' WHERE id = ?").run(id);
+    vi.stubGlobal('fetch', vi.fn(async () => html('Database Error: too many connections')));
+
+    const { results } = await runTick({ DB: db }, t0);
+
+    expect(results).toEqual([{ siteId: id, findings: [
+      { type: 'keyword', reason: 'missing' },
+      { type: 'keyword', reason: 'error_word' },
+    ] }]);
+    expect(db.raw.prepare('SELECT ok FROM checks').get().ok).toBe(1);
+    expect(db.raw.prepare('SELECT keyword_ok FROM site_state').get().keyword_ok).toBe(0);
+  });
+
+  it('stores security headers and reports one that disappears', async () => {
+    const id = addSite('https://h.example', 1);
+    const full = { 'Strict-Transport-Security': 'max-age=63072000', 'X-Frame-Options': 'DENY' };
+    const responses = [html('', full), html('', { 'X-Frame-Options': 'DENY' })];
+    vi.stubGlobal('fetch', vi.fn(async () => responses.shift()));
+
+    const first = await runTick({ DB: db }, t0);
+    expect(first.results[0].findings).toEqual([]);
+    expect(JSON.parse(db.raw.prepare('SELECT headers FROM site_state').get().headers)).toEqual([
+      'Strict-Transport-Security', 'X-Frame-Options',
+    ]);
+
+    const second = await runTick({ DB: db }, t0 + MINUTE);
+    expect(second.results).toEqual([{ siteId: id, findings: [{ type: 'header_lost', header: 'Strict-Transport-Security' }] }]);
+    expect(JSON.parse(db.raw.prepare('SELECT headers FROM site_state').get().headers)).toEqual(['X-Frame-Options']);
+  });
+
+  it('keeps the last known headers while the site is down', async () => {
+    addSite('https://h.example', 1);
+    const responses = [
+      html('', { 'X-Frame-Options': 'DENY' }),
+      new Response('bad gateway', { status: 502 }),
+      html('', { 'X-Frame-Options': 'DENY' }),
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => responses.shift()));
+
+    await runTick({ DB: db }, t0);
+    const down = await runTick({ DB: db }, t0 + MINUTE);
+    expect(down.results[0].findings).toEqual([]);
+    expect(db.raw.prepare('SELECT headers FROM site_state').get().headers).toBe('["X-Frame-Options"]');
+    const back = await runTick({ DB: db }, t0 + 2 * MINUTE);
+    expect(back.results[0].findings).toEqual([]);
   });
 });
 
