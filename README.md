@@ -1,0 +1,413 @@
+# Sentinel
+
+**Self-hosted website health and security monitor that runs entirely on Cloudflare's free tier.**
+
+Sentinel does more than check whether your sites are up. It looks at them from the outside, the way an attacker would, and watches for the signs of a compromise: new third-party scripts, changed DNS records, exposed `.git` and `.env` files, unexpected certificates, injected SEO spam. Each site gets an A–F security grade. It alerts you on Telegram and email, and every site has its own check interval (1, 5, 15, 30 or 60 minutes). The dashboard comes in English and Turkish, with light and dark themes.
+
+> 🇹🇷 Türkçe özet için [aşağıya](#türkçe) bakın.
+
+---
+
+## Features
+
+### Availability
+- **Uptime & response time** with a per-site interval: 1, 5, 15, 30 or 60 minutes
+- **Keyword check:** catches error pages that still return HTTP 200
+- **SSL expiry:** warns 14 days before a certificate expires
+- **Broken links:** scans same-origin links on each homepage once a day
+- **Heartbeat monitoring:** your own jobs (backups, cron scripts) ping Sentinel; if a ping is late, you get an alert
+
+### Security
+- **Security headers:** checks 6 common headers and alerts when one disappears
+- **Script change detection:** records which domains a page loads scripts from and alerts when a **new** one appears, a common first sign of a hacked site
+- **HTTPS redirect:** checks that `http://` redirects to `https://`
+- **Cookie flags:** checks `Secure`, `HttpOnly` and `SameSite` on cookies the site sets
+- **Version leaks:** flags headers like `Server: Apache/2.4.41` or `X-Powered-By` that reveal software versions
+- **Google Safe Browsing** *(optional, off by default)*: alerts if Google flags the site as unsafe. See [the usage note](#google-safe-browsing-usage-note).
+- **DNS change monitoring:** alerts when A, AAAA, NS or MX records change, an early sign of a hijacked domain
+- **Exposed file scan:** checks that files like `/.git/HEAD` and `/.env` are not publicly reachable
+- **Certificate and subdomain watch:** alerts on unexpected certificates and newly seen subdomains in Certificate Transparency logs
+- **Subdomain takeover check:** flags subdomains whose CNAME points to a deprovisioned service
+- **SEO spam and cloaking detection:** compares what visitors and search engines see, and looks for injected spam links
+- **CMS version check:** flags outdated WordPress core versions
+- **Lookalike domain watch:** finds registered typo and lookalike variants of your domain
+- **Security score:** an A–F grade per site that sums up all security checks
+
+See [Security monitoring](#security-monitoring) for how each check works.
+
+### Alerts
+- **Telegram and email**, with deduplication
+- **Few false alarms:** immediate retry, consecutive-failure confirmation and recovery confirmation (see [Alert reliability](#alert-reliability))
+- **Reminders:** "still down after 30 minutes" follow-ups, so a missed alert at night is caught by the next one
+- **Per-site channels:** send a client's alerts straight to that client's Telegram group or email address
+- **Maintenance mode:** silences alerts for a site while you work on it
+- **Test button:** send a test notification to each channel
+
+### Reporting and integrations
+- **Site detail page:** 24-hour response chart, 30-day uptime bars, p95 response time and an incident timeline
+- **Monthly client report:** uptime, incidents and security status per site, by email
+- **Integrations:** Google Search Console, Brevo, email DNS records (SPF, DKIM, DMARC) and domain expiry
+
+### Dashboard
+- **Light and dark themes:** follows your system setting by default, with a manual toggle
+- **English and Turkish**
+- **Private by default:** protected by Cloudflare Access
+- **No build step:** plain HTML, CSS and JavaScript
+
+## Architecture
+
+Sentinel has four parts. All of them live in one Cloudflare account.
+
+```mermaid
+flowchart TB
+    user([You · browser])
+    jobs([Your scheduled jobs])
+    sites([Monitored websites])
+    notify([Telegram + email])
+
+    subgraph cf [Your Cloudflare account]
+        access[Cloudflare Access<br/>email login]
+        panel[Dashboard · Cloudflare Pages<br/>static UI + Pages Functions API]
+        hb[Heartbeat endpoint<br/>/hb/:token]
+        worker[Cron Worker<br/>ticks every minute]
+        db[(D1 database)]
+    end
+
+    user --> access --> panel
+    jobs --> hb --> db
+    panel -- service binding<br/>“check now” --> worker
+    panel --> db
+    worker --> db
+    worker -- HTTP checks --> sites
+    worker -- alerts --> notify
+```
+
+| Part | Runs on | What it does |
+|---|---|---|
+| **Dashboard** | Cloudflare Pages | Static UI (`public/`) plus a JSON API (`functions/api/`) for managing sites and reading history. UI and API share one origin, so no CORS is needed. |
+| **Heartbeat endpoint** | Pages Functions | The **only** public route. Receives pings from your jobs at `/hb/<token>`. |
+| **Cron Worker** | Cloudflare Workers | Wakes up every minute, checks the sites that are due, evaluates alert rules and sends notifications. It has **no public URL**; the dashboard reaches it only through a service binding. |
+| **D1 database** | Cloudflare D1 | Single source of truth, shared by the dashboard and the worker. |
+| **Core package** | Shared code | Checks, alert rules, notifiers and integrations, imported by both the worker and the dashboard API. Wrangler bundles it on deploy. |
+
+### What happens on each tick
+
+The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single trigger that fires every minute. On each tick the worker picks the sites whose own interval has elapsed. Daily jobs (SSL, links, redirect check, integrations, reports) are spread across ticks on the same trigger.
+
+1. Load the active sites that are due, plus heartbeats whose deadline has passed.
+2. Send one request per site. From that single response, read the status code, response time, keyword, security headers, cookie flags, version headers and the list of script domains.
+3. If the request fails, **retry once after a few seconds** in the same invocation.
+4. Write the result to `checks` and update `site_state`.
+5. Evaluate the alert rules (below) and open or close incidents.
+6. Send notifications to the site's channels and log them in `events`, so the same alert is never sent twice.
+
+### Alert rules
+
+| Rule | Triggers when |
+|---|---|
+| **Down** | 2 consecutive checks fail, each after an immediate retry |
+| **Recovered** | 2 consecutive checks succeed; the alert includes total downtime |
+| **Still down** | the site is still down 30 minutes after the first alert, then every 2 hours (configurable) |
+| **Slow** | response time is above 1,500 ms for 3 consecutive checks |
+| **Keyword** | the expected word is missing, or an error word appears |
+| **Header lost** | a security header present in the previous check is missing |
+| **New script domain** | the page loads a script from a domain not in its approved list |
+| **Weak cookie** | a cookie is missing `Secure`, `HttpOnly` or `SameSite` |
+| **No HTTPS redirect** | `http://` does not redirect to `https://` (checked daily) |
+| **SSL expiring** | the certificate expires in 14 days or less (at most once a day) |
+| **Heartbeat late** | a ping has not arrived within its interval plus grace period |
+| **Flagged unsafe** | Google Safe Browsing lists the URL (only if enabled) |
+| **DNS changed** | an A, AAAA, NS or MX record differs from the approved set |
+| **Exposed file** | a sensitive file such as `/.git/HEAD` or `/.env` is publicly reachable |
+| **Unexpected certificate** | a certificate is issued by a CA you have not approved, or for a subdomain not seen before |
+| **Takeover risk** | a subdomain's CNAME points to a service that returns a known "unclaimed" fingerprint |
+| **SEO spam** | the page served to search engines differs markedly from the one served to visitors, or contains spam links |
+| **Outdated CMS** | the detected WordPress version is older than the latest release |
+| **Lookalike domain** | a newly registered domain resembles yours |
+| **Breach** | an address on your domain appears in a new data breach (HIBP integration) |
+| **Score dropped** | a site's security grade falls by one letter or more |
+
+Sites in maintenance mode are still checked, but no alerts are sent for them.
+
+### Alert reliability
+
+False alarms teach people to ignore alerts, so Sentinel uses three layers:
+
+1. **Immediate retry:** a failed request is retried a few seconds later before it counts as a failure.
+2. **Failure confirmation:** an incident opens only after 2 consecutive failed checks.
+3. **Recovery confirmation:** an incident closes only after 2 consecutive successful checks, so a site that flaps up and down does not produce a stream of "down / recovered" messages.
+
+**Known limitation, multi-location checks:** the most effective defence against false alarms is to confirm an outage from several regions. Cloudflare's free plan does not let us choose where a cron invocation runs, so Sentinel checks from a single location. For short intervals, the retry and confirmation layers absorb most network blips.
+
+### Script change detection
+
+Sentinel uses Cloudflare's `HTMLRewriter` to collect the domains of all `<script src>` and `<iframe src>` elements on the page. The first scan becomes the **approved list**. When a later scan finds a domain that is not on the list, Sentinel sends an alert and marks the site for review. In the dashboard you can **approve** the new domain (for example, after adding an analytics tool yourself) or keep it flagged.
+
+### Heartbeat monitoring
+
+Each heartbeat has a URL like `https://<your-dashboard>/hb/<token>`. Add a request to it at the end of your job:
+
+```bash
+curl -fsS https://<your-dashboard>/hb/<token>
+curl -fsS https://<your-dashboard>/hb/<token>/fail   # report an explicit failure
+```
+
+You set the expected interval and a grace period. If no ping arrives in time, Sentinel alerts you.
+
+### Google Safe Browsing usage note
+
+The Safe Browsing API is free but licensed for **non-commercial use only**. For commercial use, Google offers the separate Web Risk API. Monitoring client sites for a fee may count as commercial use, so this check is **off by default**. Enable it only if your use is non-commercial, or configure Web Risk instead.
+
+### Data model (D1)
+
+| Table | Contents |
+|---|---|
+| `sites` | Name, URL, interval, keyword, maintenance flag, active/paused, notification channels |
+| `checks` | One row per check: timestamp, ok, status code, response time, error. Kept for 30 days. |
+| `site_state` | Latest state: consecutive failures/successes, SSL expiry, headers, cookies, broken links |
+| `script_baseline` | Approved script and iframe domains per site |
+| `dns_baseline` | Approved DNS records per domain |
+| `cert_baseline` | Approved certificate issuers and known subdomains per domain |
+| `findings` | Security findings (exposed files, takeover risk, SEO spam, outdated CMS, lookalike domains) with first seen, last seen and resolved dates |
+| `scores` | Daily security grade per site, for trends and reports |
+| `incidents` | Opened and closed incidents with duration, used for timelines and reports |
+| `heartbeats` | Name, hashed token, interval, grace period, last ping |
+| `channels` | Telegram chats and email addresses that alerts can be routed to |
+| `events` | Alert history and deduplication |
+| `settings` | Language, theme, thresholds, reminder intervals |
+
+### Platform constraints and how Sentinel handles them
+
+- **SSL expiry:** Cloudflare Workers cannot read a remote site's TLS certificate directly. Sentinel looks up the latest certificate in public Certificate Transparency logs ([crt.sh](https://crt.sh)) once a day. Sites on `*.pages.dev` are skipped because Cloudflare renews their certificates automatically.
+- **Subrequest limit:** on the free plan, one Worker invocation can make at most 50 outbound requests. Sentinel caps the number of due sites per tick and spreads daily jobs across ticks: broken-link scanning, for example, covers **one** site per tick (up to 20 links).
+- **Email:** alerts are sent with Cloudflare's `send_email` binding, which delivers only to addresses verified in Email Routing. This requires a domain with Email Routing enabled in your Cloudflare account. Per-site email channels must also be verified there.
+- **Single location:** see [Alert reliability](#alert-reliability).
+
+### Security
+
+- **Access control:** the whole dashboard, API included, sits behind Cloudflare Access, so only your email can log in. The API also verifies the Access JWT itself, so it stays closed even if Access is misconfigured.
+- **One public route only:** `/hb/*` bypasses Access so your jobs can ping it. Tokens are 32 random bytes, stored only as SHA-256 hashes, and the endpoint accepts no request body and is rate-limited.
+- **No public worker:** the cron worker has no public route.
+- **Secrets stay out of the repo and out of the browser:** tokens, API keys and email addresses are stored as Cloudflare secrets and are never included in any API response sent to the dashboard.
+- **XSS-safe rendering:** user-supplied text (site names, URLs) is rendered with `textContent`, never as HTML.
+- **Hardened dashboard:** the dashboard sends its own security headers via `_headers`, so Sentinel passes its own checks.
+- **URL validation:** only `http://` and `https://` URLs can be added.
+
+## Security monitoring
+
+Sentinel looks at your sites from the outside, the way an attacker would. The checks below run once a day unless noted, and are spread across ticks to stay within the free plan's subrequest limit.
+
+> **Responsible use:** run these checks only against sites you own or have written permission to test. Exposed file scans and subdomain checks against other people's sites can be illegal.
+
+### DNS change monitoring
+Sentinel resolves the A, AAAA, NS and MX records of each domain through Cloudflare's DNS-over-HTTPS service and compares them with an **approved set**. A change to name servers or to the IP address is often the first sign that a domain has been hijacked. As with script domains, you can approve an intended change in the dashboard.
+
+### Exposed file scan
+Sentinel requests a short list of paths that should never be public:
+
+| Path | Why it matters |
+|---|---|
+| `/.git/HEAD`, `/.git/config` | the full source history, often with credentials |
+| `/.env` | database passwords and API keys |
+| `/wp-content/debug.log` | error logs with file paths and sometimes data |
+| `/.DS_Store` | a list of files in the folder |
+| `/phpinfo.php`, `/info.php` | full server configuration |
+| `backup.zip`, `db.sql` and similar | complete copies of the site or database |
+
+Sentinel checks only whether the response **looks like** the real file (for example, a `.git/HEAD` that starts with `ref:`). **It never stores the content**, because the content may itself be a secret. The alert names the path and tells you to block it and rotate any credentials it may have exposed.
+
+### Certificate and subdomain watch
+The daily Certificate Transparency lookup used for SSL expiry also reveals:
+- **Unexpected certificates:** a certificate from a CA that is not on the site's approved list (for example, a new issuer when the site always uses Let's Encrypt)
+- **New subdomains:** names that appear in certificates for the first time; these are added to the subdomain list for the takeover check
+
+CT monitoring does not catch lookalike domains such as `examp1e.com`. That is what the lookalike domain watch is for.
+
+### Subdomain takeover check
+For each known subdomain, Sentinel resolves its CNAME. If the target is a hosted service (GitHub Pages, cloud storage buckets, Heroku and others) and the response matches a known "this resource does not exist" fingerprint, the subdomain can be claimed by anyone. Sentinel flags it so you can delete the DNS record. The fingerprint list is based on the open-source [can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz) project.
+
+### SEO spam and cloaking detection
+Hacked sites often show spam only to search engines. Sentinel fetches the homepage twice, once as a regular browser and once with a search engine user agent, and alerts if:
+- the two versions differ markedly in text or links
+- either version redirects to an unrelated domain
+- the page contains hidden links or spam keywords from a configurable list, including a Turkish list for illegal betting and gambling spam, a common injection on hacked Turkish sites
+
+### CMS version check
+If a page announces a WordPress version (for example, in its `generator` meta tag), Sentinel compares it with the latest release from the WordPress.org API and alerts when the site is behind. A site that hides its version is not penalised.
+
+### Lookalike domain watch
+Sentinel generates typo and lookalike variants of your domain (swapped and missing letters, homoglyphs such as `l` → `1`, other TLDs) and checks which are registered. Because a domain can have hundreds of variants, Sentinel checks a slice each day and covers the full list over a week. Newly registered variants trigger an alert.
+
+### Security score
+Each site gets an **A–F grade** that sums up its security checks:
+
+| Weight | Checks |
+|---|---|
+| Critical | exposed files, takeover risk, SEO spam, flagged unsafe, unapproved script domain |
+| High | HTTPS redirect, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate |
+| Medium | other security headers, cookie flags, version leaks, DMARC policy |
+| Low | `security.txt` present |
+
+Any critical finding caps the grade at **F**. The grade appears on site cards, in the detail page and in monthly reports, and a drop of one letter or more triggers an alert.
+
+### What Sentinel cannot see
+Sentinel works from the outside. It cannot inspect files on your server, so it does not replace server-side file integrity monitoring or malware cleanup. Script change detection and SEO spam detection cover part of that gap from the outside.
+
+## Integrations
+
+Each integration is a module in `packages/core/integrations/` with the same shape: `check(config, env) → { status, metrics, alerts }`. Integrations run once a day and their credentials are stored as Cloudflare secrets.
+
+| Integration | What it watches | Credential |
+|---|---|---|
+| **Google Search Console** | Index status of key pages (URL Inspection API), sitemap errors, drops in clicks and impressions | Service account with read-only access to the property |
+| **Brevo** | Remaining email credits, sender domain verification and authentication | Dedicated Brevo API key |
+| **Email DNS** | SPF, DKIM and DMARC records via DNS-over-HTTPS | None |
+| **Domain expiry** | Registration expiry date via RDAP | None |
+| **Google Safe Browsing** | Whether Google flags the URL as unsafe (optional) | Google API key |
+| **Have I Been Pwned** | Addresses on your domain that appear in new data breaches. Sentinel polls the unauthenticated latest-breach endpoint and queries the domain search API only when a new breach appears. | HIBP API key and a verified domain (paid subscription for larger domains) |
+
+## Design
+
+- **Typeface:** [Public Sans](https://fonts.google.com/specimen/Public+Sans) for the interface, [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono) for numbers, URLs and header names. Both are free, open source and support Turkish characters.
+- **Themes:** light and dark, built on CSS custom properties. The dashboard follows `prefers-color-scheme` by default; a manual choice is remembered in the browser.
+- **Accessibility:** text meets WCAG AA contrast in both themes, all controls are real buttons and links reachable by keyboard, and every chart has a text description.
+
+## Project structure
+
+```
+sentinel/
+├── apps/
+│   ├── panel/                    # Cloudflare Pages project
+│   │   ├── public/               # index.html, app.js, styles.css, _headers
+│   │   │   └── i18n/             # tr.json, en.json
+│   │   ├── functions/
+│   │   │   ├── api/              # JSON API (behind Access)
+│   │   │   └── hb/[[token]].js   # heartbeat endpoint (public)
+│   │   └── wrangler.toml
+│   └── worker/                   # Cron Worker
+│       ├── src/index.js
+│       └── wrangler.toml
+├── packages/
+│   └── core/
+│       ├── checks/               # uptime, keyword, headers, cookies, redirect,
+│       │                         # scripts, tls, links, safebrowsing
+│       ├── security/             # dns, exposed-files, ct, takeover, seo-spam,
+│       │                         # cms, lookalike, score
+│       ├── alerts/               # rules, incidents, reminders
+│       ├── notify/               # telegram, email
+│       ├── integrations/         # gsc, brevo, dns, rdap
+│       ├── reports/              # monthly report
+│       └── db.js
+├── migrations/                   # D1 SQL migrations
+├── LICENSE
+└── README.md
+```
+
+## Free tier fit
+
+With a handful of sites, Sentinel uses a small fraction of the free limits. A one-minute tick is 1,440 invocations a day against a limit of 100,000 requests. Five sites at 5-minute intervals produce about 1,440 check rows a day against a free D1 limit of 100,000 writes. Waiting on network requests does not count toward Workers' CPU time.
+
+## Getting started
+
+> Setup instructions will be added with the first release. You will need a Cloudflare account, `wrangler`, a Telegram bot (via @BotFather) and a domain with Email Routing enabled.
+
+## Roadmap
+
+**v0.1: core monitoring and reliable alerts**
+- [ ] Uptime and response time with a per-site interval (1, 5, 15, 30 or 60 minutes)
+- [ ] Keyword check and security header check
+- [ ] Immediate retry, failure confirmation and recovery confirmation
+- [ ] "Still down" reminders
+- [ ] Telegram + email alerts with deduplication, and a test button for each channel
+- [ ] Site states: `UP`, `DOWN`, `MAINTENANCE`, `PAUSED`, `UNKNOWN`
+- [ ] Maintenance mode
+- [ ] Dashboard: add, edit, pause and remove sites; English and Turkish; light and dark themes
+
+**v0.2: security checks and history**
+- [ ] Script change detection with an approved-domain list
+- [ ] Cookie flags, version leak headers and HTTPS redirect checks
+- [ ] Heartbeat monitoring
+- [ ] SSL expiry via Certificate Transparency logs
+- [ ] Broken-link scanning
+- [ ] Site detail page: response chart, 30-day uptime bars, incident timeline
+- [ ] One-click setup: "Deploy to Cloudflare" button or GitHub Actions workflow
+
+**v0.3: clients and integrations**
+- [ ] Per-site notification channels
+- [ ] Monthly client report by email
+- [ ] Google Search Console, Brevo, email DNS records and domain expiry
+
+**v0.4: security monitoring**
+- [ ] DNS change monitoring
+- [ ] Exposed file scan
+- [ ] Certificate and subdomain watch
+- [ ] Security score (A–F) and `security.txt` check
+- [ ] SEO spam and cloaking detection
+- [ ] Subdomain takeover check
+- [ ] CMS version check
+- [ ] Have I Been Pwned integration
+- [ ] Lookalike domain watch
+
+**Later**
+- [ ] Public status page and README status badge
+- [ ] Screenshot on failure via Cloudflare Browser Rendering (pending a check of its free-plan limits)
+- [ ] Google Safe Browsing / Web Risk (optional)
+- [ ] CSV export
+
+## License
+
+Sentinel is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). If you run a modified version as a network service, you must make your source code available to its users. See [LICENSE](LICENSE).
+
+---
+
+## Türkçe
+
+**Sentinel**, tamamen Cloudflare'in ücretsiz katmanında çalışan, kendi hesabına kurduğun bir site sağlık ve güvenlik izleme aracıdır.
+
+Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretleri de izler: yeni eklenen yabancı script'ler, kaybolan güvenlik başlıkları, zayıflayan çerezler. Telegram ve e-posta ile haber verir. Her site için kontrol sıklığını ayrı seçebilirsin (1, 5, 15, 30 ya da 60 dakika). Panel Türkçe ve İngilizce, açık ve koyu temalıdır.
+
+### Özellikler
+
+**Erişilebilirlik:** Çalışma durumu ve yanıt süresi, anahtar kelime kontrolü, SSL bitiş tarihi, kırık linkler, heartbeat izleme (yedekleme gibi görevlerin "ben çalıştım" sinyali).
+
+**Güvenlik:** 6 güvenlik başlığı, script değişikliği izleme (sayfaya yeni bir alan adından script eklenirse uyarı), HTTP'den HTTPS'e yönlendirme, çerez bayrakları (`Secure`, `HttpOnly`, `SameSite`), sürüm sızıntısı (`Server`, `X-Powered-By`), isteğe bağlı Google Safe Browsing.
+
+**Güvenlik izleme:** Sentinel sitelerine dışarıdan, bir saldırganın bakacağı gibi bakar:
+- **DNS değişikliği:** A, AAAA, NS ya da MX kayıtları değişirse uyarı (alan adı ele geçirilmesinin ilk işareti)
+- **Açıkta kalmış dosyalar:** `/.git/HEAD`, `/.env`, `debug.log`, yedek dosyalar gibi yolların erişilebilir olup olmadığı. İçerik asla kaydedilmez.
+- **Sertifika ve alt alan adı:** Onaylanmamış bir kurumdan sertifika ya da ilk kez görülen bir alt alan adı çıkarsa uyarı
+- **Alt alan adı ele geçirme:** Kapatılmış bir servisi gösteren CNAME kayıtları
+- **SEO spam ve gizleme:** Arama motoruna ve ziyaretçiye farklı sayfa gösterilmesi, gizli linkler, yasa dışı bahis ve kumar spam'i için Türkçe kelime listesi
+- **CMS sürümü:** Eski WordPress sürümü
+- **Sahte alan adları:** Alan adının kayıtlı yazım hatası ve benzer harf varyasyonları
+- **Veri sızıntısı:** Alan adındaki e-posta adresleri yeni bir sızıntıda çıkarsa (Have I Been Pwned)
+- **Güvenlik puanı:** Tüm kontrolleri özetleyen A–F notu. Kritik bir bulgu notu doğrudan F'ye düşürür.
+
+> **Sorumlu kullanım:** Bu kontrolleri yalnızca sahibi olduğun ya da yazılı izin aldığın sitelerde çalıştır. Başkalarının sitelerinde açık dosya ve alt alan adı taraması yasa dışı olabilir.
+
+**Uyarılar:** Telegram ve e-posta; anında yeniden deneme, hata onayı ve düzelme onayıyla az yanlış alarm; "hâlâ çökük" hatırlatmaları; site başına bildirim kanalı; bakım modu; test bildirimi butonu.
+
+**Raporlama ve entegrasyonlar:** Site detay sayfası (24 saatlik yanıt grafiği, 30 günlük çalışma çubukları, olay zaman çizelgesi), aylık müşteri raporu, Google Search Console, Brevo, e-posta DNS kayıtları ve alan adı bitiş tarihi.
+
+**Panel:** Açık/koyu tema (varsayılan olarak sistem ayarını izler), Türkçe/İngilizce, Cloudflare Access ile korumalı, build adımı yok.
+
+### Mimari kısaca
+
+- **Panel (Cloudflare Pages):** Arayüz ve API aynı adreste çalışır, ikisi de Cloudflare Access arkasındadır.
+- **Heartbeat adresi:** Tek herkese açık yol. Token'lar yalnızca hash olarak saklanır.
+- **Cron Worker:** Dakikada bir uyanır, sırası gelen siteleri kontrol eder. Herkese açık bir adresi yoktur.
+- **D1 veritabanı:** Panel ve Worker'ın ortak veritabanı. Kontrol geçmişi 30 gün saklanır.
+
+### Bilinen sınırlar
+
+- **Tek konumdan kontrol:** Ücretsiz planda cron'un hangi bölgede çalışacağı seçilemez. Yanlış alarmları yeniden deneme ve onay katmanları azaltır.
+- **Sunucu içi dosyalar:** Sentinel dışarıdan baktığı için sunucudaki dosyaları göremez. Sunucu tarafı dosya bütünlüğü izlemenin ve zararlı yazılım temizliğinin yerini tutmaz.
+- **Google Safe Browsing:** Yalnızca ticari olmayan kullanım için ücretsizdir. Müşteri sitelerini ücretli izliyorsan bu ticari kullanım sayılabilir. Bu yüzden özellik varsayılan olarak kapalıdır.
+
+### Tasarım
+
+Arayüz fontu Public Sans, rakam ve adresler için JetBrains Mono. İkisi de ücretsiz ve Türkçe karakterleri destekler.
+
+### Lisans
+
+AGPL-3.0. Değiştirilmiş bir sürümü ağ üzerinden hizmet olarak sunarsan, kaynak kodunu kullanıcılarına açman gerekir.
