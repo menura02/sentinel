@@ -1,0 +1,18 @@
+# Weekly update pull requests for the workflow actions and the dev tools
+# (Vitest, Wrangler). Minor and patch updates are grouped into one pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        update-types: [minor, patch]
