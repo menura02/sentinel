@@ -1,0 +1,30 @@
+# Sentinel cron worker.
+# It has no public URL: the dashboard reaches it only through a service binding.
+name = "sentinel-worker"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+# No *.workers.dev address and no routes.
+workers_dev = false
+preview_urls = false
+
+# Free plan: 5 cron triggers per account. Sentinel uses exactly one.
+# Never add a second trigger; spread daily work across ticks instead.
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sentinel"
+# Replace with the id printed by `npx wrangler d1 create sentinel`.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../../migrations"
+
+[observability]
+enabled = true
+
+# Secrets are set with `npx wrangler secret put <NAME>` and never written here.
+# For local development put them in apps/worker/.dev.vars (git-ignored).
+# Expected secrets:
+#   TELEGRAM_BOT_TOKEN
+#   ALERT_EMAIL_FROM
