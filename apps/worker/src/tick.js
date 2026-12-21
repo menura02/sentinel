@@ -17,6 +17,7 @@ import { runIntegrationsJob } from '../../../packages/core/integrations/index.js
 import { runDnsJob } from '../../../packages/core/dns.js';
 import { runDnsblJob } from '../../../packages/core/dnsbl.js';
 import { runCertWatchJob } from '../../../packages/core/certs.js';
+import { runScriptFilesJob } from '../../../packages/core/script-files.js';
 import { runScoreJob } from '../../../packages/core/score.js';
 import { runTakeoverJob } from '../../../packages/core/takeover.js';
 import { runCmsJob } from '../../../packages/core/cms.js';
@@ -165,6 +166,7 @@ export const JOB_QUERIES = new Map(/** @type {[DailyJob, number][]} */ ([
   [runSslJob, 3],
   [runCertWatchJob, 4],
   [runTakeoverJob, 4],
+  [runScriptFilesJob, 4],
   [runDnsJob, 4],
   [runDnsblJob, 5],
   [runExposedFilesJob, 5],
@@ -188,6 +190,7 @@ export const DAILY_JOBS = [
   runSslJob,
   runCertWatchJob,
   runTakeoverJob,
+  runScriptFilesJob,
   runDnsJob,
   runDnsblJob,
   runExposedFilesJob,
