@@ -3,6 +3,7 @@
  * watch: a few subdomains per tick, the ones checked longest ago first.
  */
 import { check as takeoverCheck, REQUESTS } from './security/takeover.js';
+import { resolvedAlert } from './alerts/security-incidents.js';
 import { recordScans } from './findings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ export async function runTakeoverJob(env, now, budget) {
   const { results } = await db
     .prepare(
       `SELECT c.site_id, c.value AS subdomain FROM cert_baseline c JOIN sites s ON s.id = c.site_id
-        WHERE c.kind = 'subdomain' AND c.checked_at <= ?1 AND s.active = 1
+        WHERE c.kind = 'subdomain' AND c.checked_at <= ?1 AND s.active = 1 AND s.private_dns = 0
         ORDER BY c.checked_at
         LIMIT ?2`,
     )
@@ -45,9 +46,10 @@ export async function runTakeoverJob(env, now, budget) {
     if (metrics.checked) scans.push({ siteId, subdomain, found: findings, clean: findings.length ? [] : [subdomain] });
   }
 
-  const opened = await recordScans(db, 'takeover', scans, now, marks);
+  const outcome = await recordScans(db, 'takeover', scans, now, marks);
   scans.forEach(({ siteId, subdomain, found }, i) => {
-    if (opened[i].length) {
+    alerts.push(...resolvedAlert(siteId, outcome[i].resolved.map((subject) => ({ kind: 'takeover', subject })), `takeover:${subdomain}:${now}`));
+    if (outcome[i].opened.length) {
       const f = found[0];
       alerts.push({
         dedupKey: `takeover:${siteId}:${subdomain}:${now}`,

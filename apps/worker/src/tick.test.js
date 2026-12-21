@@ -50,6 +50,50 @@ describe('runTick', () => {
     ]);
   });
 
+  it('sends no request to a site whose name points into a private network', async () => {
+    const id = addSite('https://inside.example', 1);
+    db.raw.prepare('UPDATE sites SET private_dns = 1 WHERE id = ?').run(id);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    db.raw.prepare("INSERT INTO settings (key, value) VALUES ('second_location', '1') ON CONFLICT (key) DO UPDATE SET value = '1'").run();
+    await tick(t0);
+    await tick(t0 + MINUTE);
+    // No request, and the outage is not checked from a second location either.
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.raw.prepare('SELECT DISTINCT ok, error FROM checks').all()).toEqual([{ ok: 0, error: 'private_address' }]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM incidents WHERE kind = 'down'").get().n).toBe(1);
+  });
+
+  it('does not follow or retry a redirect into a private network', async () => {
+    addSite('https://moved.example', 1);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await tick(t0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(db.raw.prepare('SELECT ok, error FROM checks').all()).toEqual([{ ok: 0, error: 'blocked_address' }]);
+  });
+
+  it('stays within the request limit when every site redirects, and still checks them all', async () => {
+    for (let i = 0; i < 20; i++) addSite(`https://s${i}.example`, 60);
+    const fetchMock = vi.fn(async (url) => {
+      const { origin, pathname } = new URL(url);
+      const hop = Number(pathname.slice(1) || 0);
+      return hop < 5 ? new Response(null, { status: 302, headers: { location: `${origin}/${hop + 1}` } }) : new Response('ok');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    let ticks = 0;
+    const checked = () => Number(db.raw.prepare('SELECT COUNT(DISTINCT site_id) AS n FROM checks').get().n);
+    while (checked() < 20 && ticks < 25) {
+      fetchMock.mockClear();
+      const before = checked();
+      await tick(t0 + ticks++ * MINUTE);
+      expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
+      expect(checked()).toBeGreaterThan(before);
+    }
+    expect(checked()).toBe(20);
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM checks WHERE ok = 0').get().n).toBe(0);
+  });
+
   it('respects each site\'s interval across ticks', async () => {
     addSite('https://one.example', 1);
     addSite('https://five.example', 5);
@@ -316,6 +360,7 @@ describe('alerts', () => {
     expect(subjects(email)).toEqual([
       '[Sentinel] Anahtar kelime: s',
       '[Sentinel] Güvenlik başlığı kayboldu: s',
+      '[Sentinel] Çözüldü: s',
       '[Sentinel] Anahtar kelime: s',
     ]);
     const incidents = db.raw.prepare("SELECT closed_at IS NULL AS open FROM incidents WHERE kind = 'keyword' ORDER BY id").all();

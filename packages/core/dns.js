@@ -5,8 +5,14 @@
  * is pending and alerts at once. A and AAAA records of large hosts rotate
  * within a pool, so a new address is approved on its own while at least one
  * current address of that type is already approved; only a complete change
- * of addresses waits for approval and alerts.
+ * of addresses waits for approval and alerts. A pending record that is gone
+ * again is reported as resolved.
+ *
+ * The same lookup guards against a name that points into a private network:
+ * while it does, the site is not requested (sites.private_dns).
  */
+import { closeIncident, openIncident, resolvedAlert, reviewAndClose } from './alerts/security-incidents.js';
+import { isPublicAddress } from './net/address.js';
 import { check as dnsCheck, REQUESTS } from './security/dns.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -74,21 +80,36 @@ export async function runDnsJob(env, now, budget) {
      VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6) ON CONFLICT DO NOTHING`,
   );
   const touch = db.prepare('UPDATE dns_baseline SET last_seen = ?4 WHERE site_id = ?1 AND type = ?2 AND value = ?3');
-  await db.batch([
+  const current = new Set(Object.entries(metrics.records).flatMap(([type, values]) => values.map((v) => `${type} ${v}`)));
+  const gone = baseline.filter((b) => b.status === 'pending' && !current.has(`${b.type} ${b.value}`)).map((b) => ({ type: String(b.type), value: String(b.value) }));
+  const forget = db.prepare("DELETE FROM dns_baseline WHERE site_id = ?1 AND type = ?2 AND value = ?3 AND status = 'pending'");
+  const internal = [...(metrics.records.A ?? []), ...(metrics.records.AAAA ?? [])].filter((ip) => !isPublicAddress(ip));
+  const siteId = Number(site.id);
+  const [guard] = await db.batch([
+    internal.length ? openIncident(db, siteId, 'private_address', '', now) : closeIncident(db, siteId, 'private_address', '', now),
+    db.prepare('UPDATE sites SET private_dns = ?2 WHERE id = ?1 AND private_dns <> ?2').bind(siteId, internal.length ? 1 : 0),
+    ...pending.map((r) => openIncident(db, siteId, 'dns_record', `${r.type} ${r.value}`, now)),
+    ...gone.flatMap((r) => [forget.bind(siteId, r.type, r.value), closeIncident(db, siteId, 'dns_record', `${r.type} ${r.value}`, now)]),
     ...approve.map((r) => insert.bind(site.id, r.type, r.value, 'approved', now, now)),
     ...pending.map((r) => insert.bind(site.id, r.type, r.value, 'pending', now, null)),
     ...seen.map((r) => touch.bind(site.id, r.type, r.value, now)),
     markChecked,
   ]);
 
+  /** @type {import('./alerts/outbox.js').Alert[]} */
   const alerts = pending.length
     ? [{
         dedupKey: `dns_changed:${site.id}:${now}`,
         type: /** @type {const} */ ('dns_changed'),
-        siteId: site.id,
-        payload: { host: metrics.host, changes: pending.slice(0, 10).map((r) => `${r.type} ${r.value}`) },
+        siteId,
+        payload: /** @type {any} */ ({ host: metrics.host, changes: pending.slice(0, 10).map((r) => `${r.type} ${r.value}`) }),
       }]
     : [];
+  const resolved = gone.map((r) => ({ kind: 'dns_record', subject: `${r.type} ${r.value}` }));
+  if (guard.results.length && internal.length) {
+    alerts.push({ dedupKey: `private_address:${siteId}:${now}`, type: 'private_address', siteId, payload: /** @type {any} */ ({ host: metrics.host, addresses: internal.slice(0, 5) }) });
+  } else if (guard.results.length) resolved.push({ kind: 'private_address', subject: '' });
+  alerts.push(...resolvedAlert(siteId, resolved, `dns:${now}`));
   return { requests: metrics.requests, alerts };
 }
 
@@ -119,6 +140,5 @@ export async function reviewDnsRecord(db, siteId, type, value, action, now) {
     action === 'approve'
       ? db.prepare("UPDATE dns_baseline SET status = 'approved', approved_at = ?4 WHERE site_id = ?1 AND type = ?2 AND value = ?3").bind(siteId, type, value, now)
       : db.prepare('DELETE FROM dns_baseline WHERE site_id = ?1 AND type = ?2 AND value = ?3').bind(siteId, type, value);
-  const result = await statement.run();
-  return result.meta.changes > 0;
+  return reviewAndClose(db, statement, closeIncident(db, siteId, 'dns_record', `${type} ${value}`, now));
 }

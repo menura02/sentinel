@@ -119,6 +119,38 @@ describe('runDnsJob', () => {
     expect((await runDnsJob({ DB: db }, t0 + 2 * DAY, 20)).alerts).toEqual([]);
   });
 
+  it('reports a pending record that is gone, and alerts again if it returns', async () => {
+    const id = addSite('https://www.shop.example/');
+    const hijacked = { ...ZONE, 'shop.example NS': ['ns1.host.example.', 'ns2.host.example.', 'ns1.evil.example.'] };
+    vi.stubGlobal('fetch', doh(ZONE));
+    await runDnsJob({ DB: db }, t0, 20);
+    vi.stubGlobal('fetch', doh(hijacked));
+    await runDnsJob({ DB: db }, t0 + DAY, 20);
+    vi.stubGlobal('fetch', doh(ZONE));
+    expect((await runDnsJob({ DB: db }, t0 + 2 * DAY, 20)).alerts).toEqual([
+      { dedupKey: `resolved:${id}:dns:${t0 + 2 * DAY}`, type: 'resolved', siteId: id, payload: { items: [{ kind: 'dns_record', subject: 'NS ns1.evil.example' }], more: 0 } },
+    ]);
+    expect(records(id).filter((r) => r.endsWith('pending'))).toEqual([]);
+    vi.stubGlobal('fetch', doh(hijacked));
+    expect((await runDnsJob({ DB: db }, t0 + 3 * DAY, 20)).alerts).toMatchObject([{ type: 'dns_changed' }]);
+  });
+
+  it('stops requests to a site whose name points into a private network, and says when it is over', async () => {
+    const id = addSite('https://www.shop.example/');
+    const flag = () => db.raw.prepare('SELECT private_dns AS p FROM sites WHERE id = ?').get(id).p;
+    vi.stubGlobal('fetch', doh(ZONE));
+    await runDnsJob({ DB: db }, t0, 20);
+    expect(flag()).toBe(0);
+    vi.stubGlobal('fetch', doh({ ...ZONE, 'www.shop.example A': ['192.0.2.1', '10.0.0.5'] }));
+    const { alerts } = await runDnsJob({ DB: db }, t0 + DAY, 20);
+    expect(alerts).toEqual([{ dedupKey: `private_address:${id}:${t0 + DAY}`, type: 'private_address', siteId: id, payload: { host: 'www.shop.example', addresses: ['10.0.0.5'] } }]);
+    expect(flag()).toBe(1);
+    expect((await runDnsJob({ DB: db }, t0 + 2 * DAY, 20)).alerts).toEqual([]);
+    vi.stubGlobal('fetch', doh(ZONE));
+    expect((await runDnsJob({ DB: db }, t0 + 3 * DAY, 20)).alerts).toMatchObject([{ type: 'resolved', payload: { items: [{ kind: 'private_address' }] } }]);
+    expect(flag()).toBe(0);
+  });
+
   it('retries a failed lookup after six hours and keeps the baseline', async () => {
     const id = addSite('https://www.shop.example/');
     vi.stubGlobal('fetch', doh({ 'www.shop.example A': 2 }));

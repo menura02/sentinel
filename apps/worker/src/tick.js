@@ -32,6 +32,9 @@ import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { healthStatus } from '../../../packages/core/status.js';
 import { isEligible, MAX_PER_TICK as MAX_SECOND_OPINIONS, REQUESTS_PER_CONFIRMATION, secondOpinion } from '../../../packages/core/second-location.js';
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
+import { MAX_REDIRECTS } from '../../../packages/core/net/safe-fetch.js';
+import { pageIncidents } from '../../../packages/core/page-incidents.js';
+import { resolvedAlert } from '../../../packages/core/alerts/security-incidents.js';
 import { pingWatchdog, recordTick } from '../../../packages/core/watchdog.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
 import { countQueries, QUERY_LIMIT } from '../../../packages/core/query-budget.js';
@@ -52,10 +55,14 @@ const QUERY_RESERVE = 12;
 /**
  * Most sites checked in one tick. Each site needs one request and at most one
  * retry (40 in total), which leaves room for notifications; alerts that do not
- * fit wait in the outbox for the next tick. Sites that do not fit are picked up
- * first on the next tick, because the most overdue go first.
+ * fit wait in the outbox for the next tick. Redirects cost extra requests (see
+ * requestPool). Sites that do not fit are picked up first on the next tick,
+ * because the most overdue go first.
  */
 export const MAX_SITES_PER_TICK = 20;
+
+/** Check errors that mean the site leads into a private network. */
+const PRIVATE_ERRORS = new Set(['private_address', 'blocked_address']);
 
 /** How long to wait before retrying a failed request (docs/monitoring.md: "a few seconds"). */
 export const RETRY_DELAY_MS = 3_000;
@@ -243,18 +250,29 @@ async function checkDueSites(env, tickTime, now, sleep) {
     recoverConfirm: intSetting(settings, 'recover_confirm_count', 2),
   };
 
-  const baselines = await loadBaselines(env.DB, sites.filter((s) => s.scripts_scanned_at != null).map((s) => s.id));
-  const outcomes = await Promise.all(
-    sites.map((site) => checkSite(site, env, thresholds, sleep, site.scripts_scanned_at == null ? null : (baselines.get(site.id) ?? []))),
+  const known = await loadBaselines(env.DB, sites.map((s) => s.id));
+  const pool = requestPool(SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE, sites.length);
+  const checked = await Promise.all(
+    sites.map((site, i) => checkSite(site, env, thresholds, sleep, site.scripts_scanned_at == null ? null : (known.domains.get(site.id) ?? []), pool.forSite(i))),
   );
-  const requestsSoFar = outcomes.reduce((n, o) => n + o.requests, 0);
-  const confirmations = await confirmElsewhere(env, sites, outcomes, settings, thresholds, requestsSoFar, sleep, now);
+  // A site whose redirects did not fit the budget has no result: it stays due and goes first on the next tick.
+  const outcomes = checked.filter((o) => o !== null);
+  if (outcomes.length === 0) return { results: [], alerts: [], requests: pool.used() };
+  const requestsSoFar = pool.used();
+  const confirmations = await confirmElsewhere(env, sites.filter((_, i) => checked[i] !== null), outcomes, settings, thresholds, requestsSoFar, sleep, now);
   const finishedAt = now();
   await saveCheckResults(env.DB, outcomes.map((o) => o.row), tickTime, finishedAt);
   if (confirmations.events.length > 0) await env.DB.batch(confirmations.events);
   const scans = outcomes.flatMap((o) =>
     o.scripts.domains ? scanStatements(env.DB, o.row.siteId, o.scripts.domains, o.scripts.first_scan, finishedAt) : [],
   );
+  const problems = new Map(
+    outcomes.map((o) => {
+      const page = { headers: o.row.headers, cookies: o.row.cookies, domains: o.scripts.domains };
+      return [o.row.siteId, pageIncidents(env.DB, o.row.siteId, page, o.findings, known.incidents.get(o.row.siteId) ?? [], finishedAt)];
+    }),
+  );
+  for (const p of problems.values()) scans.push(...p.statements);
   if (scans.length > 0) await env.DB.batch(scans);
 
   /** @type {import('../../../packages/core/alerts/incidents.js').IncidentChange[]} */
@@ -292,7 +310,12 @@ async function checkDueSites(env, tickTime, now, sleep) {
     if (keyword?.incidentId && keyword.action === 'open') {
       alerts.push({ dedupKey: `keyword:${keyword.incidentId}`, type: 'keyword', siteId, incidentId: keyword.incidentId, payload: { reason: o.keywordReason } });
     }
-    for (const f of o.findings) {
+    if (keyword?.incidentId && keyword.action === 'close' && o.row.keywordOk === true) {
+      alerts.push(...resolvedAlert(siteId, [{ kind: 'keyword', subject: '' }], `keyword:${keyword.incidentId}`));
+    }
+    const { findings, resolved } = /** @type {ReturnType<typeof pageIncidents>} */ (problems.get(siteId));
+    alerts.push(...resolvedAlert(siteId, resolved, `page:${tickTime}`));
+    for (const f of findings) {
       if (f.type === 'header_lost') {
         alerts.push({ dedupKey: `header_lost:${siteId}:${f.header}:${tickTime}`, type: 'header_lost', siteId, payload: { header: String(f.header) } });
       }
@@ -341,7 +364,8 @@ async function confirmElsewhere(env, sites, outcomes, settings, thresholds, used
   for (let i = 0; i < outcomes.length && asked < slots; i++) {
     const o = outcomes[i];
     const site = sites[i];
-    if (o.transition !== 'down' || !isEligible(site)) continue;
+    // An address refused here must not be requested by someone else either.
+    if (o.transition !== 'down' || !isEligible(site) || PRIVATE_ERRORS.has(o.row.error)) continue;
     asked++;
     const opinion = await secondOpinion(site, env, { sleep });
     requests += opinion.requests;
@@ -364,6 +388,39 @@ async function confirmElsewhere(env, sites, outcomes, settings, thresholds, used
 }
 
 /**
+ * Shares the tick's requests among the sites checked in parallel. The first
+ * site, the most overdue one, always has room for its redirects, so sites
+ * with long redirect chains cannot keep each other from ever being checked.
+ * @param {number} total
+ * @param {number} siteCount
+ */
+export function requestPool(total, siteCount) {
+  let left = total;
+  let reserved = siteCount > 1 ? MAX_REDIRECTS : 0;
+  return {
+    used: () => total - left,
+    /** @param {number} index  position in the list of due sites */
+    forSite: (index) => ({
+      /**
+       * @param {boolean} retry
+       * @returns {(redirect: boolean) => boolean}  takes one request, or answers false when none is left
+       */
+      take: (retry) => (redirect) => {
+        if (left <= 0) return false;
+        if (index > 0 && (redirect || retry) && left <= reserved) return false;
+        if (index === 0 && redirect && !retry) reserved = Math.max(0, reserved - 1);
+        left--;
+        return true;
+      },
+      /** Gives up what the first site did not need. */
+      firstAttemptDone: () => {
+        if (index === 0) reserved = 0;
+      },
+    }),
+  };
+}
+
+/**
  * Fetches the page once (plus one retry if it fails) and runs every
  * per-request check on that response.
  * @param {import('../../../packages/core/db.js').DueSite} site
@@ -371,20 +428,30 @@ async function confirmElsewhere(env, sites, outcomes, settings, thresholds, used
  * @param {{ failConfirm: number, recoverConfirm: number }} thresholds
  * @param {(ms: number) => Promise<void>} sleep
  * @param {string[] | null} baseline  known script domains, or null before the first scan
+ * @param {ReturnType<ReturnType<typeof requestPool>['forSite']>} budget
+ * @returns  the outcome, or null when the request budget did not reach
  */
-async function checkSite(site, env, thresholds, sleep, baseline) {
+async function checkSite(site, env, thresholds, sleep, baseline, budget) {
   const { missingSecret, ...request } = requestOptions(site, env);
   // The body is always read (the script check needs it on every page), except
   // for HEAD requests, which have none.
   const fetchOptions = { readBody: request.method !== 'HEAD', ...request };
-  let page = missingSecret ? noRequest('missing_secret') : await fetchPage(site.url, fetchOptions);
+  // A name that points into a private network is never requested; the site shows as down with this reason.
+  const refused = missingSecret ? 'missing_secret' : site.private_dns === 1 ? 'private_address' : null;
+  let page = refused ? noRequest(refused) : await fetchPage(site.url, { ...fetchOptions, take: budget.take(false) });
+  budget.firstAttemptDone();
+  if (page.fetchError === 'no_budget') return null;
   let uptime = await uptimeCheck(site, env, { page });
-  let requests = missingSecret ? 0 : 1;
-  if (!uptime.ok && !missingSecret) {
+  let retried = false;
+  if (!uptime.ok && !refused && page.fetchError !== 'blocked_address') {
     await sleep(RETRY_DELAY_MS);
-    page = await fetchPage(site.url, fetchOptions);
-    uptime = await uptimeCheck(site, env, { page });
-    requests = 2;
+    const second = await fetchPage(site.url, { ...fetchOptions, take: budget.take(true) });
+    // Without room for the retry, the first answer counts; two failed checks are needed for an alert anyway.
+    if (second.fetchError !== 'no_budget') {
+      page = second;
+      uptime = await uptimeCheck(site, env, { page });
+      retried = true;
+    }
   }
   const keyword = await keywordCheck(site, env, { page });
   const headers = await headersCheck(site, env, { page, previous: parseStoredHeaders(site.headers) });
@@ -412,7 +479,7 @@ async function checkSite(site, env, thresholds, sleep, baseline) {
       ok: uptime.ok,
       statusCode: uptime.metrics.status_code,
       responseMs: uptime.metrics.response_ms,
-      retried: requests > 1,
+      retried,
       error: uptime.metrics.error,
       keywordOk: keyword.metrics.keyword_ok,
       headers: headers.metrics.present,
@@ -433,7 +500,6 @@ async function checkSite(site, env, thresholds, sleep, baseline) {
     transition: confirmation.transition,
     keywordChange,
     keywordReason: keyword.findings[0]?.reason ?? null,
-    requests,
   };
 }
 

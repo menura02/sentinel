@@ -67,7 +67,9 @@ describe('runScriptFilesJob', () => {
     content[APP] = 'v2';
     await scan(day);
     content[APP] = 'v1';
-    expect((await scan(day + 1)).alerts).toEqual([]);
+    expect((await scan(day + 1)).alerts).toEqual([
+      { dedupKey: `resolved:${siteId}:script_changed:${t0 + (day + 1) * DAY}`, type: 'resolved', siteId, payload: { items: [{ kind: 'script_changed', subject: APP }], more: 0 } },
+    ]);
     expect(await status()).toEqual({ [APP]: 'watched' });
   });
 
@@ -106,7 +108,7 @@ describe('runScriptFilesJob', () => {
 
   it('runs once a day per site and only with enough budget', async () => {
     expect(await runScriptFilesJob({ DB: /** @type {any} */ (db) }, t0, REQUESTS - 1)).toEqual({ requests: 0, alerts: [] });
-    expect((await scan(0)).requests).toBe(3);
+    expect((await scan(0)).requests).toBe(2);
     expect(await scan(0.5)).toEqual({ requests: 0, alerts: [] });
   });
 

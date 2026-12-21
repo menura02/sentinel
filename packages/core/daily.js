@@ -7,6 +7,7 @@ import { check as redirectCheck, MAX_HOPS } from './checks/redirect.js';
 import { check as tlsCheck, REQUESTS as TLS_REQUESTS } from './checks/tls.js';
 import { check as linksCheck, PAGE_REQUESTS } from './checks/links.js';
 import { check as exposedCheck, REQUESTS as EXPOSED_REQUESTS } from './security/exposed-files.js';
+import { closeIncident, openIncident, resolvedAlert } from './alerts/security-incidents.js';
 import { recordFindings } from './findings.js';
 import { check as spamCheck, parseKeywords, REASONS as SPAM_REASONS, REQUESTS as SPAM_REQUESTS } from './security/seo-spam.js';
 
@@ -24,7 +25,7 @@ export async function runHttpsRedirectJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url, st.https_redirect_ok AS previous
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1 AND (st.https_checked_at IS NULL OR st.https_checked_at <= ?1)
+      WHERE s.active = 1 AND s.private_dns = 0 AND (st.https_checked_at IS NULL OR st.https_checked_at <= ?1)
       ORDER BY COALESCE(st.https_checked_at, 0), s.id
       LIMIT 1`,
   )
@@ -34,26 +35,29 @@ export async function runHttpsRedirectJob(env, now, budget) {
 
   const result = await redirectCheck(site, env);
   const ok = result.metrics.https_redirect_ok;
-  await env.DB.prepare(
-    `UPDATE site_state SET https_checked_at = ?2, https_redirect_ok = COALESCE(?3, https_redirect_ok) WHERE site_id = ?1`,
-  )
-    .bind(site.id, now, ok === null ? null : ok ? 1 : 0)
-    .run();
+  const [, change] = await env.DB.batch([
+    env.DB.prepare('UPDATE site_state SET https_checked_at = ?2, https_redirect_ok = COALESCE(?3, https_redirect_ok) WHERE site_id = ?1')
+      .bind(site.id, now, ok === null ? null : ok ? 1 : 0),
+    ...(ok === null ? [] : [ok ? closeIncident(env.DB, site.id, 'no_https_redirect', '', now) : openIncident(env.DB, site.id, 'no_https_redirect', '', now)]),
+  ]);
 
   // Alert when the redirect is found missing, not again every day while it stays missing.
-  const alerts = [];
+  const alerts = resolvedAlert(site.id, ok && change.results.length ? [{ kind: 'no_https_redirect', subject: '' }] : [], `no_https_redirect:${now}`);
   if (ok === false && site.previous !== 0) {
-    alerts.push({ dedupKey: `no_https_redirect:${site.id}:${now}`, type: /** @type {const} */ ('no_https_redirect'), siteId: site.id, payload: { error: result.metrics.error } });
+    alerts.push({ dedupKey: `no_https_redirect:${site.id}:${now}`, type: 'no_https_redirect', siteId: site.id, payload: /** @type {any} */ ({ error: result.metrics.error }) });
   }
   return { requests: result.metrics.requests, alerts };
 }
 
 /** After a failed lookup, try again sooner than a full day (crt.sh is often busy). */
 const SSL_RETRY_MS = 6 * 60 * 60 * 1000;
+/** Days left at which the second and last SSL alert is sent. */
+const SSL_URGENT_DAYS = 3;
 
 /**
- * Looks up the SSL expiry for the site that waited longest, and alerts at most
- * once a day while the certificate expires within 14 days.
+ * Looks up the SSL expiry for the site that waited longest. Alerts once when
+ * the certificate enters its last 14 days and once more in its last 3, and
+ * reports it as resolved when a new certificate is found.
  * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} now
  * @param {number} budget
@@ -64,7 +68,7 @@ export async function runSslJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1
+      WHERE s.active = 1 AND s.private_dns = 0
         AND (st.ssl_checked_at IS NULL
              OR (st.ssl_error IS NULL AND st.ssl_checked_at <= ?1)
              OR (st.ssl_error IS NOT NULL AND st.ssl_checked_at <= ?2))
@@ -77,24 +81,29 @@ export async function runSslJob(env, now, budget) {
 
   const result = await tlsCheck(site, env, { now });
   const m = result.metrics;
-  await env.DB.prepare(
-    `UPDATE site_state
-        SET ssl_checked_at = ?2,
-            ssl_error      = ?3,
-            ssl_not_after  = CASE WHEN ?3 IS NULL THEN ?4 ELSE ssl_not_after END,
-            ssl_issuer     = CASE WHEN ?3 IS NULL THEN ?5 ELSE ssl_issuer END
-      WHERE site_id = ?1`,
-  )
-    .bind(site.id, now, m.skipped ? null : m.error, m.not_after, m.issuer)
-    .run();
+  const expiring = result.findings.length > 0;
+  const [, change] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE site_state
+          SET ssl_checked_at = ?2,
+              ssl_error      = ?3,
+              ssl_not_after  = CASE WHEN ?3 IS NULL THEN ?4 ELSE ssl_not_after END,
+              ssl_issuer     = CASE WHEN ?3 IS NULL THEN ?5 ELSE ssl_issuer END
+        WHERE site_id = ?1`,
+    ).bind(site.id, now, m.skipped ? null : m.error, m.not_after, m.issuer),
+    // Without a date (crt.sh is down, or the site is skipped) nothing is known, so nothing changes.
+    ...(m.not_after === null ? [] : [expiring ? openIncident(env.DB, site.id, 'ssl_expiring', '', now) : closeIncident(env.DB, site.id, 'ssl_expiring', '', now)]),
+  ]);
 
+  // The key names the certificate and the stage, so each is sent once however often the check runs.
   const alerts = result.findings.map((f) => ({
-    dedupKey: `ssl_expiring:${site.id}:${new Date(now).toISOString().slice(0, 10)}`,
+    dedupKey: `ssl_expiring:${site.id}:${m.not_after}:${f.days_left <= SSL_URGENT_DAYS ? 'urgent' : 'soon'}`,
     type: /** @type {const} */ ('ssl_expiring'),
     siteId: site.id,
-    payload: { days_left: f.days_left, not_after: m.not_after },
+    payload: /** @type {any} */ ({ days_left: f.days_left, not_after: m.not_after }),
   }));
-  return { requests: m.requests, alerts };
+  const renewed = m.not_after !== null && !expiring && change.results.length > 0;
+  return { requests: m.requests, alerts: [...alerts, ...resolvedAlert(site.id, renewed ? [{ kind: 'ssl_expiring', subject: '' }] : [], `ssl_expiring:${now}`)] };
 }
 
 /**
@@ -111,7 +120,7 @@ export async function runBrokenLinksJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1 AND (st.links_checked_at IS NULL OR st.links_checked_at <= ?1)
+      WHERE s.active = 1 AND s.private_dns = 0 AND (st.links_checked_at IS NULL OR st.links_checked_at <= ?1)
       ORDER BY COALESCE(st.links_checked_at, 0), s.id
       LIMIT 1`,
   )
@@ -135,8 +144,8 @@ export async function runBrokenLinksJob(env, now, budget) {
 
 /**
  * Runs the exposed file scan for the site that waited longest. A newly
- * exposed (or re-exposed) path alerts once; a path that is blocked again is
- * resolved silently. Paths that could not be reached keep their state.
+ * exposed (or re-exposed) path alerts once, and so does a path that is
+ * blocked again. Paths that could not be reached keep their state.
  * @param {Record<string, any> & { DB: D1Database }} env
  * @param {number} now
  * @param {number} budget
@@ -147,7 +156,7 @@ export async function runExposedFilesJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1 AND (st.exposed_checked_at IS NULL OR st.exposed_checked_at <= ?1)
+      WHERE s.active = 1 AND s.private_dns = 0 AND (st.exposed_checked_at IS NULL OR st.exposed_checked_at <= ?1)
       ORDER BY COALESCE(st.exposed_checked_at, 0), s.id
       LIMIT 1`,
   )
@@ -156,12 +165,12 @@ export async function runExposedFilesJob(env, now, budget) {
   if (!site) return { requests: 0, alerts: [] };
 
   const { metrics, findings } = await exposedCheck(site, env);
-  const opened = await recordFindings(env.DB, site.id, 'exposed_file', findings, metrics.clean, now);
+  const { opened, resolved } = await recordFindings(env.DB, site.id, 'exposed_file', findings, metrics.clean, now);
   await env.DB.prepare('UPDATE site_state SET exposed_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
   const alerts = opened.length
     ? [{ dedupKey: `exposed_file:${site.id}:${now}`, type: /** @type {const} */ ('exposed_file'), siteId: site.id, payload: { paths: opened } }]
     : [];
-  return { requests: metrics.requests, alerts };
+  return { requests: metrics.requests, alerts: [...alerts, ...resolvedAlert(site.id, resolved.map((subject) => ({ kind: 'exposed_file', subject })), `exposed_file:${now}`)] };
 }
 
 /**
@@ -178,7 +187,7 @@ export async function runSeoSpamJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1 AND (st.spam_checked_at IS NULL OR st.spam_checked_at <= ?1)
+      WHERE s.active = 1 AND s.private_dns = 0 AND (st.spam_checked_at IS NULL OR st.spam_checked_at <= ?1)
       ORDER BY COALESCE(st.spam_checked_at, 0), s.id
       LIMIT 1`,
   )
@@ -192,7 +201,7 @@ export async function runSeoSpamJob(env, now, budget) {
   if (!metrics.checked) return { requests: metrics.requests, alerts: [] };
 
   const found = new Set(findings.map((f) => f.subject));
-  const opened = await recordFindings(env.DB, site.id, 'seo_spam', findings, SPAM_REASONS.filter((r) => !found.has(r)), now);
+  const { opened, resolved } = await recordFindings(env.DB, site.id, 'seo_spam', findings, SPAM_REASONS.filter((r) => !found.has(r)), now);
   const alerts = opened.length
     ? [{
         dedupKey: `seo_spam:${site.id}:${now}`,
@@ -201,5 +210,5 @@ export async function runSeoSpamJob(env, now, budget) {
         payload: { reasons: findings.filter((f) => opened.includes(f.subject)).map((f) => ({ code: f.subject, detail: f.detail })) },
       }]
     : [];
-  return { requests: metrics.requests, alerts };
+  return { requests: metrics.requests, alerts: [...alerts, ...resolvedAlert(site.id, resolved.map((subject) => ({ kind: 'seo_spam', subject })), `seo_spam:${now}`)] };
 }

@@ -47,6 +47,7 @@
   "form.errorKeywordHint": "Bu kelime sayfada görünürse uyarı gönderilir.",
   "error.required": "Bu alan zorunlu.",
   "error.too_long": "Bu çok uzun.",
+  "error.private_address": "Bu adres bir iç ağa ait. Yalnızca internete açık siteler izlenebilir.",
   "error.invalid_url": "http:// ya da https:// ile başlayan tam bir adres gir.",
   "error.invalid_interval": "Listedeki sıklıklardan birini seç.",
   "error.invalid": "Bu değer geçerli değil.",

@@ -26,7 +26,7 @@
 export async function applyIncidentChanges(db, changes, now) {
   if (changes.length === 0) return [];
   const open = db.prepare(
-    `INSERT INTO incidents (site_id, kind, cause, opened_at) VALUES (?1, ?2, ?3, ?4)
+    `INSERT INTO incidents (site_id, kind, cause, opened_at, severity) VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT DO NOTHING
      RETURNING id, opened_at`,
   );
@@ -36,7 +36,7 @@ export async function applyIncidentChanges(db, changes, now) {
      RETURNING id, opened_at`,
   );
   const results = await db.batch(
-    changes.map((c) => (c.action === 'open' ? open.bind(c.siteId, c.kind, c.cause ?? null, now) : close.bind(c.siteId, c.kind, now))),
+    changes.map((c) => (c.action === 'open' ? open.bind(c.siteId, c.kind, c.cause ?? null, now, c.kind === 'down' ? 'critical' : 'high') : close.bind(c.siteId, c.kind, now))),
   );
   return changes.map((c, i) => {
     const row = /** @type {{ id: number, opened_at: number } | undefined} */ (results[i].results?.[0]);

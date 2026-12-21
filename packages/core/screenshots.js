@@ -65,6 +65,7 @@ export async function runScreenshotJob(env, now, budget) {
     db.prepare(
       `SELECT i.id, i.site_id, s.url FROM incidents i JOIN sites s ON s.id = i.site_id
         WHERE i.kind = 'down' AND i.closed_at IS NULL AND i.opened_at >= ?1
+          AND s.private_dns = 0 AND COALESCE(i.cause, '') NOT IN ('private_address', 'blocked_address')
           AND NOT EXISTS (SELECT 1 FROM screenshots x WHERE x.incident_id = i.id)
         ORDER BY i.opened_at DESC LIMIT 1`,
     ).bind(now - RECENT_MS),

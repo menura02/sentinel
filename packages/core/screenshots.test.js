@@ -43,6 +43,17 @@ describe('runScreenshotJob', () => {
     expect(detail.incidents.find((i) => i.id === id).has_screenshot).toBe(true);
   });
 
+  it('takes no picture of a site that leads into a private network', async () => {
+    const id = incident(t0 - MIN);
+    const fetchMock = browser();
+    vi.stubGlobal('fetch', fetchMock);
+    db.raw.prepare("UPDATE incidents SET cause = 'blocked_address' WHERE id = ?").run(id);
+    await runScreenshotJob(env, t0, 10);
+    db.raw.exec("UPDATE incidents SET cause = 'timeout'; UPDATE sites SET private_dns = 1");
+    await runScreenshotJob(env, t0, 10);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('records a failure once and does not retry', async () => {
     const id = incident(t0 - MIN);
     vi.stubGlobal('fetch', browser(() => Response.json({ success: false }, { status: 429 })));

@@ -59,7 +59,7 @@ flowchart LR
 | A channel or integration is pointed at another secret | each type accepts only its own name prefix (`ALERT_`, `CHECK_`, `BREVO_`, …) |
 | A monitored page tries to inject code into the dashboard | everything is rendered with `textContent`; the Content Security Policy blocks inline scripts |
 | A huge or endless response | time limits and size limits on every read |
-| Dangerous addresses | only `http://` and `https://`; port monitors refuse private addresses |
+| Sentinel is used to reach a private network (SSRF) | see [Which addresses are requested](#which-addresses-are-requested) |
 | A secret is committed by accident | git-ignored files, and a CI rule that fails the build |
 | Sentinel is stopped silently | dashboard banner, optional [outside watchdog](operations.md#watching-the-worker) |
 
@@ -79,6 +79,18 @@ flowchart TD
     m -- yes --> ok2[Viewer: allowed]
     m -- no --> e2[403 read_only]
 ```
+
+## Which addresses are requested
+
+Checks only read: they send ordinary requests to sites you added and never try to log in, exploit or overload anything. Each address passes these steps:
+
+1. **When a site is added or its URL changes:** only `http://` and `https://`. Loopback, private, link-local and other special addresses are refused in every spelling (`127.1`, `0x7f.0.0.1`, IPv4 inside IPv6), and so are names that only exist inside a network (`localhost`, `.local`, `.internal`, …). The name is also looked up, and refused when it resolves to such an address.
+2. **On every request:** redirects are followed by hand, at most five, and each target passes the same test before it is requested. `Authorization` and `Cookie` headers are dropped when a redirect leaves the origin.
+3. **Once a day:** the name is looked up again. While it resolves to a private address, no request is sent to the site (nor by the second-location check or the screenshot service), it shows as down with that reason, and an alert is sent.
+
+A name whose DNS answer changes between the lookup and the request is not caught by these steps, because a worker cannot choose the address it connects to. The worker runs in Cloudflare's network, not in yours, so such a request still has no route to your private network.
+
+The code is in `packages/core/net/`. Use `safeFetch` or `fetchPublic` for every request to a monitored site, never `fetch`.
 
 ## Data sent to third parties
 

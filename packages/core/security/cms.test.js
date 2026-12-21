@@ -40,7 +40,7 @@ describe('cms check', () => {
     vi.stubGlobal('fetch', net({ page: wp('6.4.2'), latest: '6.7.1' }));
     expect(await check({ url: 'https://shop.example/' })).toEqual({
       ok: false,
-      metrics: { checked: true, cms: 'WordPress', version: '6.4.2', latest: '6.7.1', requests: 3 },
+      metrics: { checked: true, cms: 'WordPress', version: '6.4.2', latest: '6.7.1', requests: 2 },
       findings: [{ kind: 'outdated_cms', subject: 'WordPress', severity: 'high' }],
     });
   });
@@ -70,16 +70,16 @@ describe('runCmsJob', () => {
     let fetchMock = net({ page: wp('6.4.2'), latest: '6.7.1' });
     vi.stubGlobal('fetch', fetchMock);
     const first = await runCmsJob({ DB: db }, t0, 10);
-    expect(first).toEqual({ requests: 3, alerts: [{ dedupKey: `outdated_cms:${ids[0]}:${t0}`, type: 'outdated_cms', siteId: ids[0], payload: { cms: 'WordPress', version: '6.4.2', latest: '6.7.1' } }] });
+    expect(first).toEqual({ requests: 2, alerts: [{ dedupKey: `outdated_cms:${ids[0]}:${t0}`, type: 'outdated_cms', siteId: ids[0], payload: { cms: 'WordPress', version: '6.4.2', latest: '6.7.1' } }] });
     // the second site uses the cached release
-    expect((await runCmsJob({ DB: db }, t0 + 60_000, 10)).requests).toBe(2);
+    expect((await runCmsJob({ DB: db }, t0 + 60_000, 10)).requests).toBe(1);
     expect(fetchMock.mock.calls.filter((c) => c[0] === LATEST_URL)).toHaveLength(1);
     expect(open()).toEqual(ids);
     const sites = await listSites(db);
     expect(sites[0].cms).toEqual({ name: 'WordPress', version: '6.4.2', latest: '6.7.1', outdated: true });
 
     vi.stubGlobal('fetch', net({ page: wp('6.7.1'), latest: '6.7.1' }));
-    expect((await runCmsJob({ DB: db }, t0 + DAY, 10)).alerts).toEqual([]);
+    expect((await runCmsJob({ DB: db }, t0 + DAY, 10)).alerts).toMatchObject([{ type: 'resolved', siteId: ids[0], payload: { items: [{ kind: 'outdated_cms', subject: 'WordPress' }] } }]);
     expect(open()).toEqual([ids[1]]);
   });
 

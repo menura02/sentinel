@@ -4,6 +4,7 @@
  * chain such as http://example.com → http://www.example.com → https://www.example.com
  * still passes.
  */
+import { fetchPublic, RequestError } from '../net/safe-fetch.js';
 import { errorCode, USER_AGENT } from './page.js';
 
 export const MAX_HOPS = 3;
@@ -20,18 +21,20 @@ export async function check(site, _env) {
 
   let requests = 0;
   let error = null;
+  let refused = false;
   while (requests < MAX_HOPS) {
     requests++;
     let response;
     try {
-      response = await fetch(url, {
+      response = await fetchPublic(url, {
         method: 'GET',
-        redirect: 'manual',
         headers: { 'User-Agent': USER_AGENT },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (err) {
       error = errorCode(err);
+      refused = err instanceof RequestError;
+      if (refused) requests--;
       break;
     }
     await response.body?.cancel().catch(() => {});
@@ -53,7 +56,7 @@ export async function check(site, _env) {
     url = next.href;
   }
   // A network failure says nothing about the redirect; leave the result unknown.
-  if (error === 'timeout' || error === 'network') {
+  if (refused || error === 'timeout' || error === 'network') {
     return { ok: true, metrics: { https_redirect_ok: null, requests, error }, findings: [] };
   }
   return { ok: false, metrics: { https_redirect_ok: false, requests, error: error ?? 'too_many_redirects' }, findings: [{ type: 'no_https_redirect' }] };

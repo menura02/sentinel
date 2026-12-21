@@ -30,7 +30,7 @@ flowchart LR
     rules --> outbox[(Outbox)] --> channels[Your channels]
 ```
 
-Uptime, keyword, API, header, cookie, version and script domain checks all read **one response**, so a site costs one request per check (two when the first one fails).
+Uptime, keyword, API, header, cookie, version and script domain checks all read **one response**, so a site costs one request per check (two when the first one fails), plus one for each redirect. At most five redirects are followed. When the redirects of many sites do not fit into one tick, the remaining sites are checked first on the next one.
 
 ## Site states
 
@@ -59,10 +59,11 @@ stateDiagram-v2
 | **Script content changed** | a script file that was unchanged for 7 daily scans now has different content |
 | **Weak cookie** | a cookie is missing `Secure`, `HttpOnly` or `SameSite` |
 | **No HTTPS redirect** | `http://` does not redirect to `https://` (checked daily) |
-| **SSL expiring** | the certificate expires in 14 days or less (at most once a day) |
+| **SSL expiring** | the certificate expires in 14 days or less (one alert), and again at 3 days or less |
 | **Heartbeat late** | a ping has not arrived within its interval plus grace period |
 | **Port down** | a TCP port monitor fails 2 consecutive checks; a "port back" alert follows after 2 successes |
 | **Flagged unsafe** | Google Safe Browsing lists the URL (only if enabled) |
+| **Private address** | the site's name resolves to an address inside a private network; no request is sent to it until that is fixed |
 | **DNS changed** | an A, AAAA, NS or MX record differs from the approved set |
 | **Exposed file** | a sensitive file such as `/.git/HEAD` or `/.env` is publicly reachable |
 | **Unexpected certificate** | a certificate is issued by a CA you have not approved, or for a subdomain not seen before |
@@ -74,10 +75,20 @@ stateDiagram-v2
 | **Blocklisted** | the site's IP address or domain appears in a DNS blocklist |
 | **Breach** | an address on your domain appears in a new data breach (HIBP integration) |
 | **Score dropped** | a site's security grade falls by one letter or more |
+| **Resolved** | a problem from this list is gone; see [One alert when it starts, one when it ends](#one-alert-when-it-starts-one-when-it-ends) |
 
 Sites in maintenance mode are still checked, but no alerts are sent for them.
 
 > **Known gap:** response time is measured and charted, but there is no "slow response" alert. The settings `slow_threshold_ms` and `slow_confirm_count` exist and nothing reads them yet. See the [roadmap](roadmap.md#known-gaps).
+
+## One alert when it starts, one when it ends
+
+A problem sends one alert when it is found and none while it stays. When a later check finds it gone, one **Resolved** message lists everything that check found fixed. The start, end and severity of each are kept in `security_incidents`.
+
+- **Only a clear answer ends a problem.** A page that could not be read, or a lookup service that was down, changes nothing.
+- **Problems that come and go:** security headers, cookies and script domains are read on every check, and a page can alternate between two versions (two servers, a cache). A header must be back for 30 minutes, and a cookie or script domain must stay fixed for 24 hours, before it counts as resolved. Until then it does not alert again either.
+- **What you settle yourself** sends no message: approving a script domain, DNS record or certificate closes its problem silently.
+- **No resolved message:** new subdomains, lookalike domains, score drops and broken links, which are news or lists rather than states with an end.
 
 ## Alert reliability
 

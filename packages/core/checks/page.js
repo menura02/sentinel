@@ -1,7 +1,10 @@
 /**
  * Fetches a site's page once per check. The uptime, keyword and security header
- * checks all read from this single response, so a check costs one subrequest.
+ * checks all read from this single response, so a check costs one subrequest
+ * (plus one for each redirect).
  */
+
+import { RequestError, requestsOf, safeFetch } from '../net/safe-fetch.js';
 
 /** How long a request may take before it counts as a failure. */
 export const TIMEOUT_MS = 10_000;
@@ -18,16 +21,18 @@ export const USER_AGENT = 'Mozilla/5.0 (compatible; Sentinel/0.1; +https://githu
  * @typedef {object} Page
  * @property {number | null} status      HTTP status of the final response, or null if no response arrived
  * @property {number} responseMs         time until the response headers arrived (or until the failure)
- * @property {string | null} fetchError  'timeout' or 'network' when no response arrived, otherwise null
+ * @property {string | null} fetchError  short error code (see errorCode) when no response arrived, otherwise null
  * @property {Headers | null} headers    response headers, or null if no response arrived
  * @property {string | null} body        page text (at most MAX_BODY_BYTES), or null when not read
  * @property {string | null} [finalUrl]  URL of the final response after redirects, when known
+ * @property {number} [requests]         requests sent, redirects included
  */
 
 /**
  * @param {string} url
- * @param {{ readBody?: boolean, now?: () => number, timeoutMs?: number, method?: string, headers?: Record<string, string>, body?: string }} [options]
+ * @param {{ readBody?: boolean, now?: () => number, timeoutMs?: number, method?: string, headers?: Record<string, string>, body?: string, take?: (redirect: boolean) => boolean }} [options]
  *   method, headers, body: for API checks; the default is a plain GET
+ *   take: see safeFetch
  * @returns {Promise<Page>}
  */
 export async function fetchPage(url, options = {}) {
@@ -36,16 +41,25 @@ export async function fetchPage(url, options = {}) {
   /** @type {Response | null} */
   let response = null;
   let fetchError = null;
+  let finalUrl = null;
+  let requests;
   try {
-    response = await fetch(url, {
-      method: options.method ?? 'GET',
-      redirect: 'follow',
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,*/*;q=0.8', ...options.headers },
-      body: options.body,
-      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
-    });
+    const result = await safeFetch(
+      url,
+      {
+        method: options.method ?? 'GET',
+        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,*/*;q=0.8', ...options.headers },
+        body: options.body,
+        signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
+      },
+      { take: options.take },
+    );
+    response = result.response;
+    finalUrl = result.url;
+    requests = result.requests;
   } catch (err) {
     fetchError = errorCode(err);
+    requests = requestsOf(err);
   }
   const responseMs = Math.max(0, Math.round(now() - started));
 
@@ -62,7 +76,8 @@ export async function fetchPage(url, options = {}) {
     fetchError,
     headers: response ? response.headers : null,
     body,
-    finalUrl: response?.url || null,
+    finalUrl,
+    requests,
   };
 }
 
@@ -93,6 +108,7 @@ export async function readText(response, maxBytes) {
  * @param {unknown} err
  */
 export function errorCode(err) {
+  if (err instanceof RequestError) return err.code;
   const name = err && typeof err === 'object' && 'name' in err ? String(err.name) : '';
   if (name === 'TimeoutError' || name === 'AbortError') return 'timeout';
   return 'network';

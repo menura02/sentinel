@@ -43,6 +43,10 @@ describe('runHttpsRedirectJob', () => {
     expect(first.alerts).toEqual([{ dedupKey: `no_https_redirect:${id}:${t0}`, type: 'no_https_redirect', siteId: id, payload: { error: 'no_redirect_200' } }]);
     expect(state(id).ok).toBe(0);
     expect((await runHttpsRedirectJob({ DB: db }, t0 + DAY, 10)).alerts).toEqual([]);
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 301, headers: { location: 'https://a.example/' } })));
+    expect((await runHttpsRedirectJob({ DB: db }, t0 + 2 * DAY, 10)).alerts).toMatchObject([{ type: 'resolved', siteId: id, payload: { items: [{ kind: 'no_https_redirect' }] } }]);
+    expect((await runHttpsRedirectJob({ DB: db }, t0 + 3 * DAY, 10)).alerts).toEqual([]);
   });
 
   it('keeps the last result when the request fails', async () => {
@@ -78,16 +82,23 @@ describe('runSslJob', () => {
     expect((await runSslJob({ DB: db }, now + DAY, 10)).requests).toBe(1);
   });
 
-  it('alerts once per day while the certificate is close to expiry', async () => {
+  it('alerts at 14 and at 3 days left, and reports the renewal', async () => {
     const id = addSite('https://example.com/');
-    vi.stubGlobal('fetch', vi.fn(async () => ct(now + 3 * DAY)));
+    const end = now + 14 * DAY;
+    vi.stubGlobal('fetch', vi.fn(async () => ct(end)));
     const { alerts } = await runSslJob({ DB: db }, now, 10);
-    expect(alerts).toEqual([{
-      dedupKey: `ssl_expiring:${id}:2026-06-01`,
-      type: 'ssl_expiring',
-      siteId: id,
-      payload: { days_left: 3, not_after: now + 3 * DAY },
-    }]);
+    expect(alerts).toEqual([{ dedupKey: `ssl_expiring:${id}:${end}:soon`, type: 'ssl_expiring', siteId: id, payload: { days_left: 14, not_after: end } }]);
+    // The outbox drops a key it has seen, so only a new key is a new message.
+    const keys = [];
+    for (let d = 1; d <= 13; d++) keys.push(...(await runSslJob({ DB: db }, now + d * DAY, 10)).alerts.map((a) => a.dedupKey));
+    expect([...new Set(keys)]).toEqual([`ssl_expiring:${id}:${end}:soon`, `ssl_expiring:${id}:${end}:urgent`]);
+
+    // An answer without a date says nothing about the renewal.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('busy', { status: 502 })));
+    expect((await runSslJob({ DB: db }, now + 14 * DAY, 10)).alerts).toEqual([]);
+    vi.stubGlobal('fetch', vi.fn(async () => ct(now + 100 * DAY)));
+    expect((await runSslJob({ DB: db }, now + 15 * DAY, 10)).alerts).toMatchObject([{ type: 'resolved', payload: { items: [{ kind: 'ssl_expiring' }] } }]);
+    expect((await runSslJob({ DB: db }, now + 16 * DAY, 10)).alerts).toEqual([]);
   });
 
   it('keeps the last known expiry when crt.sh fails, and retries after 6 hours', async () => {
@@ -134,7 +145,7 @@ describe('runBrokenLinksJob', () => {
       return new Response(null, { status: url.endsWith('/missing') ? 404 : 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    expect(await runBrokenLinksJob({ DB: db }, t0, 30)).toEqual({ requests: 4, alerts: [] });
+    expect(await runBrokenLinksJob({ DB: db }, t0, 30)).toEqual({ requests: 3, alerts: [] });
     expect(linkState(id)).toEqual({ at: t0, checked: 2, broken: JSON.stringify([{ url: 'https://example.com/missing', status: 404 }]) });
     expect(await runBrokenLinksJob({ DB: db }, t0 + DAY - 1, 30)).toEqual({ requests: 0, alerts: [] });
     expect(fetchMock).toHaveBeenCalledTimes(3);

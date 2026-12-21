@@ -167,6 +167,28 @@ describe('sites and channels API', () => {
     expect((await call(siteRoute.onRequestDelete, { method: 'DELETE', params: { id: String(site.id) } })).status).toBe(404);
   });
 
+  it('refuses sites on a private network, by address and by name', async () => {
+    const add = (url) => call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'x', url } });
+    for (const url of ['http://127.0.0.1/', 'http://127.1/', 'http://localhost:8080/', 'http://192.168.1.1/', 'http://169.254.169.254/', 'http://[::1]/', 'http://nas.local/']) {
+      const response = await add(url);
+      expect(response.status, url).toBe(422);
+      expect(await response.json(), url).toEqual({ error: 'validation', fields: { url: 'private_address' } });
+    }
+    const { site } = await (await add('https://shop.example')).json();
+
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      const u = new URL(String(url?.url ?? url));
+      if (u.hostname !== 'cloudflare-dns.com') return real(url, init);
+      return Response.json({ Status: 0, Answer: u.searchParams.get('type') === 'A' ? [{ type: 1, data: '10.0.0.5' }] : [] });
+    }));
+    expect((await add('https://inside.example')).status).toBe(422);
+    const edit = (body) => call(siteRoute.onRequestPut, { method: 'PUT', params: { id: String(site.id) }, body });
+    expect(await (await edit({ url: 'https://inside.example' })).json()).toEqual({ error: 'validation', fields: { url: 'private_address' } });
+    expect((await edit({ name: 'Renamed' })).status).toBe(200);
+    vi.stubGlobal('fetch', real);
+  });
+
   it('serves the site detail page data', async () => {
     expect((await call(detailRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
     expect((await call(detailRoute.onRequestGet, { params: { id: '1' } })).status).toBe(404);

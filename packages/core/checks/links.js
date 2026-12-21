@@ -5,11 +5,12 @@
  * Redirects are not followed, so each link costs exactly one request; a
  * redirect counts as working.
  */
+import { fetchPublic, MAX_REDIRECTS } from '../net/safe-fetch.js';
 import { errorCode, fetchPage, USER_AGENT } from './page.js';
 
 export const MAX_LINKS = 20;
-/** Requests the homepage may use, allowing for one redirect. */
-export const PAGE_REQUESTS = 2;
+/** Most requests the homepage may use. */
+export const PAGE_REQUESTS = 1 + MAX_REDIRECTS;
 const LINK_TIMEOUT_MS = 8_000;
 
 /**
@@ -73,7 +74,7 @@ function sameOriginUrl(href, page) {
 export async function check(site, _env, options = {}) {
   const budget = options.budget ?? PAGE_REQUESTS + MAX_LINKS;
   const page = await fetchPage(site.url, { readBody: true });
-  let requests = PAGE_REQUESTS;
+  let requests = page.requests ?? PAGE_REQUESTS;
   const pageUrl = page.finalUrl || site.url;
   if (page.fetchError || page.status === null || page.status >= 400 || page.body === null) {
     const error = page.fetchError ?? `page_${page.status}`;
@@ -82,7 +83,7 @@ export async function check(site, _env, options = {}) {
   const links = await extractLinks(page.body, pageUrl);
   if (links === null) return { ok: true, metrics: { checked: null, broken: [], requests, error: 'no_parser' }, findings: [] };
 
-  const toCheck = links.slice(0, Math.max(0, Math.min(MAX_LINKS, budget - PAGE_REQUESTS)));
+  const toCheck = links.slice(0, Math.max(0, Math.min(MAX_LINKS, budget - requests)));
   /** @type {BrokenLink[]} */
   const broken = [];
   for (const url of toCheck) {
@@ -103,9 +104,8 @@ export async function check(site, _env, options = {}) {
  */
 async function testLink(url) {
   try {
-    const response = await fetch(url, {
+    const response = await fetchPublic(url, {
       method: 'GET',
-      redirect: 'manual',
       headers: { 'User-Agent': USER_AGENT },
       signal: AbortSignal.timeout(LINK_TIMEOUT_MS),
     });

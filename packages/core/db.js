@@ -21,6 +21,7 @@ const DAY = 24 * 60 * MINUTE;
  * @property {string | null} keyword
  * @property {string | null} error_keyword
  * @property {number} maintenance
+ * @property {number} [private_dns]  1 while the host resolves to a private address
  * @property {string} [http_method]
  * @property {string | null} [request_headers]
  * @property {string | null} [request_body]
@@ -49,7 +50,7 @@ const DAY = 24 * 60 * MINUTE;
 export async function listDueSites(db, now, limit) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance,
+      `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.private_dns,
               s.http_method, s.request_headers, s.request_body, s.auth_secret, s.expected_status, s.json_assertions, st.headers, st.status, st.scripts_scanned_at, st.cookies,
               COALESCE(st.consecutive_failures, 0)  AS consecutive_failures,
               COALESCE(st.consecutive_successes, 0) AS consecutive_successes,

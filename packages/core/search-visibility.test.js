@@ -44,7 +44,10 @@ describe('runSearchVisibilityJob', () => {
 
     html = '<p>ok</p>';
     robots = '';
-    expect((await scan(4)).alerts).toEqual([]);
+    expect((await scan(4)).alerts).toEqual([
+      { dedupKey: `resolved:${siteId}:search_blocked:${t0 + 4 * DAY}`, type: 'resolved', siteId, payload: { items: [{ kind: 'search_blocked', subject: 'noindex_meta' }, { kind: 'search_blocked', subject: 'robots_txt' }], more: 0 } },
+    ]);
+    expect((await scan(5)).alerts).toEqual([]);
     expect(await shown()).toEqual([]);
   });
 
@@ -78,7 +81,7 @@ describe('runSearchVisibilityJob', () => {
 
   it('runs once a day per site and only with enough budget', async () => {
     expect(await runSearchVisibilityJob({ DB: db }, t0, 3)).toEqual({ requests: 0, alerts: [] });
-    expect((await scan(0)).requests).toBe(4);
+    expect((await scan(0)).requests).toBe(2);
     expect(await scan(0.5)).toEqual({ requests: 0, alerts: [] });
   });
 });

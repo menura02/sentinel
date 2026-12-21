@@ -47,7 +47,7 @@ describe('text helpers', () => {
 describe('seo spam check', () => {
   it('finds nothing on a normal page', async () => {
     vi.stubGlobal('fetch', server({ browser: page(ARTICLE), crawler: page(ARTICLE) }));
-    expect(await check({ url: 'https://www.shop.example/' }, {}, { keywords: ['deneme bonusu'] })).toEqual({ ok: true, metrics: { checked: true, similarity: 1, requests: 4 }, findings: [] });
+    expect(await check({ url: 'https://www.shop.example/' }, {}, { keywords: ['deneme bonusu'] })).toEqual({ ok: true, metrics: { checked: true, similarity: 1, requests: 2 }, findings: [] });
   });
 
   it('detects a page shown only to search engines', async () => {
@@ -86,18 +86,18 @@ describe('runSeoSpamJob', () => {
 
   it('uses the stored keyword list, alerts once and resolves when clean', async () => {
     vi.stubGlobal('fetch', server({ browser: page(`${ARTICLE} kaçak bahis`), crawler: page(`${ARTICLE} kaçak bahis`) }));
-    const { alerts } = await runSeoSpamJob({ DB: db }, t0, 10);
+    const { alerts } = await runSeoSpamJob({ DB: db }, t0, 12);
     expect(alerts).toEqual([{ dedupKey: `seo_spam:${id}:${t0}`, type: 'seo_spam', siteId: id, payload: { reasons: [{ code: 'spam_keywords', detail: ['kaçak bahis'] }] } }]);
     expect(open()).toEqual(['spam_keywords']);
-    expect((await runSeoSpamJob({ DB: db }, t0 + DAY, 10)).alerts).toEqual([]);
+    expect((await runSeoSpamJob({ DB: db }, t0 + DAY, 12)).alerts).toEqual([]);
 
     // a failed fetch keeps the finding
     vi.stubGlobal('fetch', server({ browser: 500, crawler: 500 }));
-    await runSeoSpamJob({ DB: db }, t0 + 2 * DAY, 10);
+    await runSeoSpamJob({ DB: db }, t0 + 2 * DAY, 12);
     expect(open()).toEqual(['spam_keywords']);
 
     vi.stubGlobal('fetch', server({ browser: page(ARTICLE), crawler: page(ARTICLE) }));
-    await runSeoSpamJob({ DB: db }, t0 + 3 * DAY, 10);
+    expect((await runSeoSpamJob({ DB: db }, t0 + 3 * DAY, 12)).alerts).toMatchObject([{ type: 'resolved', payload: { items: [{ kind: 'seo_spam', subject: 'spam_keywords' }] } }]);
     expect(open()).toEqual([]);
   });
 
@@ -105,8 +105,8 @@ describe('runSeoSpamJob', () => {
     await setSpamKeywords(db, ['ourword']);
     expect(await getSpamKeywords(db)).toEqual(['ourword']);
     vi.stubGlobal('fetch', server({ browser: page(`${ARTICLE} kaçak bahis`), crawler: page(`${ARTICLE} kaçak bahis`) }));
-    expect(await runSeoSpamJob({ DB: db }, t0, 3)).toEqual({ requests: 0, alerts: [] });
-    expect((await runSeoSpamJob({ DB: db }, t0, 10)).alerts).toEqual([]);
+    expect(await runSeoSpamJob({ DB: db }, t0, 11)).toEqual({ requests: 0, alerts: [] });
+    expect((await runSeoSpamJob({ DB: db }, t0, 12)).alerts).toEqual([]);
   });
 
   it('ships a default list with Turkish betting phrases', async () => {

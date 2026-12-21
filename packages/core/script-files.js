@@ -7,6 +7,7 @@
  * change alerts once and waits for review; if the old content comes back, the
  * file is watched again.
  */
+import { closeIncident, openIncident, resolvedAlert, reviewAndClose } from './alerts/security-incidents.js';
 import { check as filesCheck, REQUESTS } from './checks/script-files.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -55,7 +56,7 @@ export async function runScriptFilesJob(env, now, budget) {
   const site = await db
     .prepare(
       `SELECT s.id, s.url FROM sites s JOIN site_state st ON st.site_id = s.id
-        WHERE s.active = 1 AND (st.script_files_checked_at IS NULL OR st.script_files_checked_at <= ?1)
+        WHERE s.active = 1 AND s.private_dns = 0 AND (st.script_files_checked_at IS NULL OR st.script_files_checked_at <= ?1)
         ORDER BY COALESCE(st.script_files_checked_at, 0), s.id
         LIMIT 1`,
     )
@@ -78,15 +79,33 @@ export async function runScriptFilesJob(env, now, budget) {
   );
   const statements = [db.prepare('UPDATE site_state SET script_files_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now)];
   const changed = [];
+  const restored = [];
   for (const { url, hash } of metrics.files ?? []) {
     const row = /** @type {any} */ (rows.get(url));
     const next = nextState(row, hash);
-    if (next.alert) changed.push(url);
+    if (next.alert) {
+      changed.push(url);
+      statements.push(openIncident(db, Number(site.id), 'script_changed', url, now));
+    }
+    if (row?.status === 'changed' && next.status === 'watched') {
+      restored.push({ kind: 'script_changed', subject: url });
+      statements.push(closeIncident(db, Number(site.id), 'script_changed', url, now));
+    }
     const changedAt = row && row.current_hash !== hash ? now : null;
     statements.push(upsert.bind(site.id, url, next.status, next.approved_hash, next.current_hash, next.same_scans, next.changes, now, changedAt));
   }
   // A page that could not be read says nothing about which files are gone.
-  if (metrics.files) statements.push(db.prepare('DELETE FROM script_files WHERE site_id = ?1 AND last_seen < ?2').bind(site.id, now - FORGET_MS));
+  if (metrics.files) {
+    statements.push(
+      db.prepare('DELETE FROM script_files WHERE site_id = ?1 AND last_seen < ?2').bind(site.id, now - FORGET_MS),
+      db
+        .prepare(
+          `UPDATE security_incidents SET closed_at = ?2 WHERE site_id = ?1 AND kind = 'script_changed' AND closed_at IS NULL
+             AND subject NOT IN (SELECT url FROM script_files WHERE site_id = ?1)`,
+        )
+        .bind(site.id, now),
+    );
+  }
   await db.batch(statements);
 
   const siteId = Number(site.id);
@@ -98,7 +117,7 @@ export async function runScriptFilesJob(env, now, budget) {
         payload: { files: changed.slice(0, MAX_IN_ALERT).map((u) => (u.length > 200 ? `${u.slice(0, 199)}…` : u)), more: Math.max(0, changed.length - MAX_IN_ALERT) },
       }]
     : [];
-  return { requests: metrics.requests, alerts };
+  return { requests: metrics.requests, alerts: [...alerts, ...resolvedAlert(siteId, restored, `script_changed:${now}`)] };
 }
 
 /**
@@ -128,14 +147,14 @@ export const FILE_ACTIONS = /** @type {const} */ (['approve', 'ignore', 'watch']
  * @param {number} siteId
  * @param {string} url
  * @param {typeof FILE_ACTIONS[number]} action
+ * @param {number} [now]
  * @returns {Promise<boolean>}  false when the file is not listed, or the action does not apply to its state
  */
-export async function reviewScriptFile(db, siteId, url, action) {
+export async function reviewScriptFile(db, siteId, url, action, now = Date.now()) {
   const sql = {
     approve: "UPDATE script_files SET status = 'watched', approved_hash = current_hash WHERE site_id = ?1 AND url = ?2 AND status = 'changed'",
     ignore: "UPDATE script_files SET status = 'ignored' WHERE site_id = ?1 AND url = ?2 AND status <> 'ignored'",
     watch: "UPDATE script_files SET status = 'learning', approved_hash = current_hash, same_scans = 1, changes = 0 WHERE site_id = ?1 AND url = ?2 AND status = 'ignored'",
   }[action];
-  const result = await db.prepare(sql).bind(siteId, url).run();
-  return result.meta.changes > 0;
+  return reviewAndClose(db, db.prepare(sql).bind(siteId, url), closeIncident(db, siteId, 'script_changed', url, now));
 }

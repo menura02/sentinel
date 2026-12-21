@@ -47,6 +47,7 @@
   "form.errorKeywordHint": "Alert if this word appears on the page.",
   "error.required": "This field is required.",
   "error.too_long": "This is too long.",
+  "error.private_address": "This address is inside a private network. Only public websites can be monitored.",
   "error.invalid_url": "Enter a full http:// or https:// address.",
   "error.invalid_interval": "Choose one of the listed intervals.",
   "error.invalid": "This value is not valid.",

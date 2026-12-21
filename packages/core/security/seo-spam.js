@@ -12,13 +12,14 @@
  * Only the reason, a few domain names and the matched phrases are returned;
  * the page itself is not kept.
  */
+import { MAX_REDIRECTS, requestsOf, safeFetch } from '../net/safe-fetch.js';
 import { readText } from '../checks/page.js';
 import { registeredDomain } from './ct.js';
 
 export const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 export const CRAWLER_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
-/** Two fetches, each allowing for one redirect. */
-export const REQUESTS = 4;
+/** Two fetches with their redirects. */
+export const REQUESTS = 2 * (1 + MAX_REDIRECTS);
 const TIMEOUT_MS = 10_000;
 /** Pages are read and analysed up to this size, to stay within the CPU limit. */
 const MAX_BYTES = 256 * 1024;
@@ -33,21 +34,24 @@ export const REASONS = /** @type {const} */ (['cloaking', 'redirect', 'hidden_li
 /**
  * @param {string} url
  * @param {string} userAgent
+ * @returns {Promise<{ page: { finalUrl: string, html: string } | null, requests: number }>}
  */
 async function load(url, userAgent) {
+  let requests = 0;
   try {
-    const response = await fetch(url, {
-      redirect: 'follow',
+    const result = await safeFetch(url, {
       headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'tr,en;q=0.8' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    const { response } = result;
+    requests = result.requests;
     if (response.status >= 400) {
       await response.body?.cancel().catch(() => {});
-      return null;
+      return { page: null, requests };
     }
-    return { finalUrl: response.url || url, html: await readText(response, MAX_BYTES) };
-  } catch {
-    return null;
+    return { page: { finalUrl: result.url, html: await readText(response, MAX_BYTES) }, requests };
+  } catch (err) {
+    return { page: null, requests: requests || requestsOf(err) };
   }
 }
 
@@ -154,9 +158,12 @@ export function parseKeywords(value) {
  */
 export async function check(site, _env, options = {}) {
   const keywords = options.keywords ?? [];
-  const browser = await load(site.url, BROWSER_UA);
-  const crawler = await load(site.url, CRAWLER_UA);
-  if (!browser || !crawler) return { ok: true, metrics: { checked: false, similarity: null, requests: REQUESTS }, findings: [] };
+  const first = await load(site.url, BROWSER_UA);
+  const second = await load(site.url, CRAWLER_UA);
+  const requests = first.requests + second.requests;
+  const browser = first.page;
+  const crawler = second.page;
+  if (!browser || !crawler) return { ok: true, metrics: { checked: false, similarity: null, requests }, findings: [] };
 
   const siteDomain = domainOf(site.url) ?? '';
   /** @type {Map<typeof REASONS[number], string[]>} */
@@ -183,5 +190,5 @@ export async function check(site, _env, options = {}) {
   if (matched.length) reasons.set('spam_keywords', matched.slice(0, 5));
 
   const findings = [...reasons].map(([subject, detail]) => ({ kind: /** @type {const} */ ('seo_spam'), subject, severity: /** @type {const} */ ('critical'), detail }));
-  return { ok: findings.length === 0, metrics: { checked: true, similarity: Math.round(sim * 100) / 100, requests: REQUESTS }, findings };
+  return { ok: findings.length === 0, metrics: { checked: true, similarity: Math.round(sim * 100) / 100, requests }, findings };
 }

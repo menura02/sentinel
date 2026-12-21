@@ -151,7 +151,7 @@ pie showData
 
 | Limit | How Sentinel stays below it |
 |---|---|
-| 50 outbound requests per run | at most 20 sites per tick; daily jobs get what is left, always leaving 5 for alerts and 2 in reserve |
+| 50 outbound requests per run | at most 20 sites per tick; every redirect is counted, and sites that no longer fit go first on the next tick; daily jobs get what is left, always leaving 5 for alerts and 2 in reserve |
 | 50 D1 queries per run | every query is counted; a batch counts as one; 12 are kept for sending and recording |
 | 10 ms of CPU per run | small, regular work; waiting for the network does not count |
 | 5 cron triggers per account | one trigger; daily work is spread over the minutes of the day |

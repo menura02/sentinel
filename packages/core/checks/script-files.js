@@ -3,12 +3,13 @@
  * a file changed in place at an approved address is noticed. Only the hash is
  * returned; the content is never kept.
  */
+import { fetchPublic, MAX_REDIRECTS } from '../net/safe-fetch.js';
 import { fetchPage, USER_AGENT } from './page.js';
 
 /** Most script files downloaded in one scan. */
 export const MAX_FILES = 8;
-/** Requests one scan can make: the page (allowing for one redirect) and the files. */
-export const REQUESTS = 2 + MAX_FILES;
+/** Most requests one scan can make: the page with its redirects, and the files. */
+export const REQUESTS = 1 + MAX_REDIRECTS + MAX_FILES;
 /** Most bytes hashed per file; a change after this point is not noticed. */
 export const MAX_FILE_BYTES = 512 * 1024;
 /** No further file is started past this total, because hashing uses CPU time. */
@@ -54,8 +55,7 @@ export async function extractScriptUrls(html, baseUrl) {
  */
 export async function hashScript(url) {
   try {
-    const response = await fetch(url, {
-      redirect: 'manual',
+    const response = await fetchPublic(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: '*/*' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -108,7 +108,7 @@ async function readBytes(stream, limit) {
 export async function check(site, _env, options = {}) {
   const known = options.known ?? new Map();
   const page = await fetchPage(site.url, { readBody: true });
-  let requests = 2;
+  let requests = page.requests ?? 1;
   const type = page.headers?.get('content-type') ?? '';
   const readable = page.status !== null && page.status < 400 && page.body !== null && (!type || /html/i.test(type));
   const urls = readable ? await extractScriptUrls(/** @type {string} */ (page.body), page.finalUrl || site.url) : null;

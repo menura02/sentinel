@@ -28,8 +28,8 @@ import { LIST_NAMES } from '../security/dnsbl.js';
  */
 
 const CAUSES = {
-  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası', connect_failed: 'bağlantı kurulamadı', blocked: 'Cloudflare bu adrese bağlanmaya izin vermiyor', missing_secret: 'kimlik bilgisi sırrı tanımlı değil', invalid_json: 'yanıt geçerli JSON değil', assertion: 'yanıt doğrulaması başarısız' },
-  en: { timeout: 'timeout', network: 'connection error', connect_failed: 'connection failed', blocked: 'Cloudflare does not allow connections to this address', missing_secret: 'the credential secret is not set', invalid_json: 'the response is not valid JSON', assertion: 'a response assertion failed' },
+  tr: { timeout: 'zaman aşımı', network: 'bağlantı hatası', connect_failed: 'bağlantı kurulamadı', blocked: 'Cloudflare bu adrese bağlanmaya izin vermiyor', missing_secret: 'kimlik bilgisi sırrı tanımlı değil', invalid_json: 'yanıt geçerli JSON değil', blocked_address: 'site bir iç ağ adresine yönleniyor', private_address: 'alan adı bir iç ağ adresini gösteriyor', too_many_redirects: 'çok fazla yönlendirme', bad_redirect: 'geçersiz yönlendirme', assertion: 'yanıt doğrulaması başarısız' },
+  en: { timeout: 'timeout', network: 'connection error', connect_failed: 'connection failed', blocked: 'Cloudflare does not allow connections to this address', missing_secret: 'the credential secret is not set', invalid_json: 'the response is not valid JSON', blocked_address: 'the site leads to a private network address', private_address: 'the domain points to a private network address', too_many_redirects: 'too many redirects', bad_redirect: 'invalid redirect', assertion: 'a response assertion failed' },
 };
 
 const TEXT = {
@@ -130,6 +130,13 @@ const TEXT = {
     ],
     monthly_report: (p) => monthlyReport('tr', p),
     integration: (p) => integrationAlert('tr', p),
+    private_address: (p) => [
+      `🔴 İÇ AĞ ADRESİ: ${p.site_name}`,
+      p.host,
+      ...(p.addresses ?? []).map((a) => `Adres: ${a}`),
+      'Alan adı bir iç ağ adresini gösteriyor. Düzelene kadar siteye istek gönderilmeyecek. Bu değişikliği sen yapmadıysan DNS ayarlarını kontrol et.',
+    ],
+    resolved: (p) => resolved('tr', p),
   },
   en: {
     down: (p) => [`🔴 DOWN: ${p.site_name}`, p.site_url, `Cause: ${cause('en', p.cause)}`, secondLocation('en', p.second_location)],
@@ -228,6 +235,13 @@ const TEXT = {
     ],
     monthly_report: (p) => monthlyReport('en', p),
     integration: (p) => integrationAlert('en', p),
+    private_address: (p) => [
+      `🔴 PRIVATE ADDRESS: ${p.site_name}`,
+      p.host,
+      ...(p.addresses ?? []).map((a) => `Address: ${a}`),
+      'The domain points to a private network address. No request is sent to the site until this is fixed. If you did not make this change, check your DNS settings.',
+    ],
+    resolved: (p) => resolved('en', p),
   },
 };
 
@@ -236,13 +250,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', search_blocked: 'Arama motorlarına kapalı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
+    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı', private_address: 'İç ağ adresi', resolved: 'Çözüldü',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', search_blocked: 'Hidden from search engines', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
+    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert', private_address: 'Private address', resolved: 'Resolved',
   },
 };
 
@@ -509,6 +523,82 @@ const SCORE_ISSUES = {
 export function scoreIssue(lang, issue) {
   const text = SCORE_ISSUES[lang][issue.code];
   return text ? text(issue.detail ?? '') : issue.code;
+}
+
+const RESOLVED = {
+  tr: {
+    title: 'ÇÖZÜLDÜ',
+    more: (n) => `ve ${n} sorun daha`,
+    kinds: {
+      keyword: () => 'Anahtar kelime kuralı yeniden sağlanıyor',
+      header_lost: (s) => `Güvenlik başlığı geri geldi: ${s}`,
+      weak_cookie: (s) => `Çerez artık zayıf değil: ${s}`,
+      script_domain: (s) => `Onaylanmamış script alan adı sayfadan kalktı: ${s}`,
+      script_changed: (s) => `Script eski içeriğine döndü: ${s}`,
+      no_https_redirect: () => 'HTTPS yönlendirmesi çalışıyor',
+      ssl_expiring: () => 'SSL sertifikası yenilendi',
+      dns_record: (s) => `Onaylanmamış DNS kaydı kalktı: ${s}`,
+      private_address: () => 'Alan adı yeniden internete açık bir adresi gösteriyor',
+      exposed_file: (s) => `Dosya artık herkese açık değil: ${s}`,
+      seo_spam: (s) => `SEO spam belirtisi kalktı: ${SPAM_REASON.tr[s] ?? s}`,
+      takeover: (s) => `Alt alan adı artık ele geçirilemez: ${s}`,
+      dnsbl: (s) => `Kara listeden çıktı: ${dnsblDetail(s)}`,
+      outdated_cms: (s) => `CMS güncellendi: ${s}`,
+      search_blocked: (s) => `Arama motorlarını engelleyen ayar kalktı: ${SEARCH_REASON.tr[s] ?? s}`,
+      unsafe: () => 'Google siteyi artık güvenli değil olarak işaretlemiyor',
+    },
+    problems: {
+      spf_missing: 'SPF kaydı eksikliği', spf_multiple: 'birden fazla SPF kaydı', spf_permissive: 'herkese izin veren SPF kaydı', dmarc_missing: 'DMARC kaydı eksikliği',
+      dmarc_none: 'engellemeyen DMARC politikası', dkim_missing: 'DKIM anahtarı eksikliği', domain_expiring: 'alan adı süresinin bitmesi', credits_low: 'azalan e-posta kredisi',
+      domain_missing: 'Brevo hesabında olmayan gönderici alan adı', unverified: 'doğrulanmamış gönderici alan adı', unauthenticated: 'kimliği doğrulanmamış gönderici alan adı', breach: 'veri sızıntısı',
+      sitemap_errors: 'site haritası hataları', clicks_drop: 'tıklama düşüşü', impressions_drop: 'gösterim düşüşü', not_indexed: 'dizine eklenmemiş sayfa',
+    },
+    integration: (name, problem, detail) => `${name}: ${problem}${detail ? ` (${detail})` : ''} artık görülmüyor`,
+  },
+  en: {
+    title: 'RESOLVED',
+    more: (n) => `and ${n} more`,
+    kinds: {
+      keyword: () => 'The keyword rule passes again',
+      header_lost: (s) => `Security header is back: ${s}`,
+      weak_cookie: (s) => `Cookie is no longer weak: ${s}`,
+      script_domain: (s) => `Unapproved script domain is gone from the page: ${s}`,
+      script_changed: (s) => `Script has its previous content again: ${s}`,
+      no_https_redirect: () => 'The HTTPS redirect works',
+      ssl_expiring: () => 'The SSL certificate was renewed',
+      dns_record: (s) => `Unapproved DNS record is gone: ${s}`,
+      private_address: () => 'The domain points to a public address again',
+      exposed_file: (s) => `File is no longer public: ${s}`,
+      seo_spam: (s) => `Sign of SEO spam is gone: ${SPAM_REASON.en[s] ?? s}`,
+      takeover: (s) => `Subdomain can no longer be taken over: ${s}`,
+      dnsbl: (s) => `No longer blocklisted: ${dnsblDetail(s)}`,
+      outdated_cms: (s) => `CMS updated: ${s}`,
+      search_blocked: (s) => `No longer hidden from search engines: ${SEARCH_REASON.en[s] ?? s}`,
+      unsafe: () => 'Google no longer flags the site as unsafe',
+    },
+    problems: {
+      spf_missing: 'missing SPF record', spf_multiple: 'more than one SPF record', spf_permissive: 'SPF record that allows anyone', dmarc_missing: 'missing DMARC record',
+      dmarc_none: 'DMARC policy that blocks nothing', dkim_missing: 'missing DKIM key', domain_expiring: 'domain about to expire', credits_low: 'low email credits',
+      domain_missing: 'sender domain missing from Brevo', unverified: 'unverified sender domain', unauthenticated: 'unauthenticated sender domain', breach: 'data breach',
+      sitemap_errors: 'sitemap errors', clicks_drop: 'drop in clicks', impressions_drop: 'drop in impressions', not_indexed: 'page not indexed',
+    },
+    integration: (name, problem, detail) => `${name}: no longer seen: ${problem}${detail ? ` (${detail})` : ''}`,
+  },
+};
+
+/**
+ * @param {Language} lang
+ * @param {Record<string, any>} p  { items: { kind, subject }[], more, label? }
+ */
+function resolved(lang, p) {
+  const t = RESOLVED[lang];
+  const lines = (p.items ?? []).map(({ kind, subject }) => {
+    if (kind !== 'integration') return `- ${t.kinds[kind]?.(subject) ?? kind}`;
+    // "<integration type>:<problem>" with an optional ":<detail>", which may hold colons itself.
+    const [type, code, ...detail] = String(subject).split(':');
+    return `- ${t.integration(INTEGRATION[lang].names[type] ?? type, t.problems[code] ?? code, detail.join(':'))}`;
+  });
+  return [`🟢 ${t.title}: ${p.label || p.site_name}`, p.site_url || null, ...lines, p.more ? t.more(p.more) : null];
 }
 
 const SEARCH_REASON = {

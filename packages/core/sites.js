@@ -4,6 +4,7 @@
 import { compareVersions } from './security/cms.js';
 import { CHECK_INTERVALS } from './db.js';
 import { AUTH_SECRET, BODY_METHODS, formatAssertionLines, formatHeaderLines, HTTP_METHODS, MAX_BODY, parseAssertionLines, parseHeaderLines, parseStatusSpec } from './checks/api.js';
+import { isPublicUrl } from './net/address.js';
 import { displayStatus } from './status.js';
 import { windowOpenSql } from './maintenance.js';
 import { listingsFromSubjects } from './dnsbl.js';
@@ -55,6 +56,7 @@ export function validateSiteInput(body, options = {}) {
   if (has('url')) {
     const url = normalizeUrl(body.url);
     if (!url) errors.url = 'invalid_url';
+    else if (!isPublicUrl(url)) errors.url = 'private_address';
     else value.url = url;
   } else if (!options.partial) errors.url = 'required';
 
@@ -290,6 +292,8 @@ export async function updateSite(db, id, input, now) {
     params.push(v);
     sets.push(`${column} = ?${params.length}`);
   }
+  // The API has just looked the new address up; the daily DNS check keeps watching it.
+  if ('url' in input) sets.push('private_dns = 0');
   const result = await db.prepare(`UPDATE sites SET ${[...sets, 'updated_at = ?2'].join(', ')} WHERE id = ?1`).bind(...params).run();
   if (result.meta.changes === 0) return null;
   if (input.channel_ids) await setSiteChannels(db, id, input.channel_ids);
