@@ -9,6 +9,7 @@ import * as siteRoute from './sites/[id]/index.js';
 import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
 import * as scriptsRoute from './sites/[id]/scripts.js';
+import * as scriptFilesRoute from './sites/[id]/script-files.js';
 import * as detailRoute from './sites/[id]/detail.js';
 import * as dnsRoute from './sites/[id]/dns.js';
 import * as certsRoute from './sites/[id]/certs.js';
@@ -237,6 +238,23 @@ describe('sites and channels API', () => {
     expect((await call(heartbeatsRoute.onRequestPost, { method: 'POST', body: { name: '', interval_min: 0 } })).status).toBe(422);
     expect((await call(heartbeatRoute.onRequestDelete, { method: 'DELETE', params: { id: String(heartbeat.id) } })).status).toBe(200);
     expect((await call(heartbeatsRoute.onRequestGet, { auth: false })).status).toBe(401);
+  });
+
+  it('lists and reviews script files', async () => {
+    const url = 'https://a.example/app.js';
+    db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('a', 'https://a.example', 0, 0)").run();
+    db.raw.prepare("INSERT INTO script_files (site_id, url, status, approved_hash, current_hash, first_seen, last_seen, changed_at) VALUES (1, ?, 'changed', ?, ?, 0, 5, 5)").run(url, 'a'.repeat(64), 'b'.repeat(64));
+    const post = (body) => call(scriptFilesRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body });
+    const list = async () => (await (await call(scriptFilesRoute.onRequestGet, { params: { id: '1' } })).json()).files;
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].scripts_pending).toBe(1);
+    expect(await list()).toEqual([{ url, status: 'changed', first_seen: 0, last_seen: 5, changed_at: 5 }]);
+
+    expect((await post({ url, action: 'nuke' })).status).toBe(400);
+    expect((await post({ url: '', action: 'approve' })).status).toBe(400);
+    expect((await post({ url: 'https://a.example/none.js', action: 'approve' })).status).toBe(404);
+    expect((await post({ url, action: 'approve' })).status).toBe(200);
+    expect((await list())[0].status).toBe('watched');
+    expect((await (await call(sitesRoute.onRequestGet)).json()).sites[0].scripts_pending).toBe(0);
   });
 
   it('lists and reviews script domains', async () => {

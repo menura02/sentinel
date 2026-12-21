@@ -741,7 +741,7 @@ async function setMaintenance(id, enabled) {
 async function openScriptsDialog(site) {
   const dialog = /** @type {HTMLDialogElement} */ ($('scripts-dialog'));
   $('scripts-title').textContent = t('scripts.title', { name: site.name });
-  await renderScripts(site);
+  await Promise.all([renderScripts(site), renderScriptFiles(site)]);
   if (!dialog.open) dialog.showModal();
 }
 
@@ -781,6 +781,47 @@ async function reviewScript(site, domain, action) {
   const result = await api(`/sites/${site.id}/scripts`, { method: 'POST', body: { domain, action } });
   toast(t(result.ok ? 'toast.saved' : 'error.generic'));
   await renderScripts(site);
+  $('scripts-title').focus();
+  await load();
+}
+
+const FILE_BADGE = { changed: 'badge-review', watched: 'badge-UP', learning: 'badge-UNKNOWN', ignored: 'badge-PAUSED' };
+
+/** @param {any} site */
+async function renderScriptFiles(site) {
+  const result = await api(`/sites/${site.id}/script-files`);
+  const files = result.ok ? result.data.files : [];
+  $('script-files-empty').hidden = files.length > 0;
+  const action = (file, name, label, primary) =>
+    h('button', { type: 'button', class: `button ${primary ? 'button-primary' : 'button-ghost'} button-small`, text: t(label), onclick: () => reviewScriptFile(site, file.url, name) });
+  $('script-files-list').replaceChildren(
+    ...files.map((f) =>
+      h('li', {}, [
+        h('span', {}, [
+          h('span', { class: 'script-domain', text: f.url }),
+          ' ',
+          h('span', { class: `badge ${FILE_BADGE[f.status]}`, text: t(`scriptFiles.status.${f.status}`) }),
+          ' ',
+          f.changed_at && h('span', { class: 'hint', text: `${t('scriptFiles.changedAt')}: ${formatTime(f.changed_at)}` }),
+        ]),
+        h('span', { class: 'site-actions' }, [
+          f.status === 'changed' && action(f, 'approve', 'action.approve', true),
+          f.status === 'ignored' ? action(f, 'watch', 'scriptFiles.watch', false) : action(f, 'ignore', 'scriptFiles.ignore', false),
+        ]),
+      ]),
+    ),
+  );
+}
+
+/**
+ * @param {any} site
+ * @param {string} url
+ * @param {'approve' | 'ignore' | 'watch'} action
+ */
+async function reviewScriptFile(site, url, action) {
+  const result = await api(`/sites/${site.id}/script-files`, { method: 'POST', body: { url, action } });
+  toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  await renderScriptFiles(site);
   $('scripts-title').focus();
   await load();
 }

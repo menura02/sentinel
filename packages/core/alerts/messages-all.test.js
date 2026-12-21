@@ -20,6 +20,7 @@ const PAYLOADS = {
   weak_cookie: { ...site, cookie: 'session', missing: ['Secure', 'HttpOnly'] },
   no_https_redirect: { ...site },
   new_script: { ...site, domain: 'cdn.evil.example' },
+  script_changed: { ...site, files: ['https://cdn.example/app.js'], more: 2 },
   test: {},
   dns_changed: { ...site, host: 'shop.example', changes: ['A 203.0.113.9'] },
   exposed_file: { ...site, paths: ['/.env'] },
@@ -265,7 +266,7 @@ describe('monthly report', () => {
 
 describe('scoreIssue', () => {
   const codes = [
-    'exposed_file', 'takeover', 'dnsbl', 'seo_spam', 'flagged_unsafe', 'script_pending', 'no_https_redirect', 'header_missing',
+    'exposed_file', 'takeover', 'dnsbl', 'seo_spam', 'flagged_unsafe', 'script_pending', 'script_changed', 'no_https_redirect', 'header_missing',
     'outdated_cms', 'cert_pending', 'weak_cookie', 'version_leak', 'dmarc_weak', 'security_txt_missing', 'security_txt_expired',
   ];
 

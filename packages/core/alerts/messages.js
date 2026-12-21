@@ -65,6 +65,13 @@ const TEXT = {
       `Alan adı: ${p.domain}`,
       'Bu alan adını sen eklemediysen site ele geçirilmiş olabilir. Panelden onayla ya da incele.',
     ],
+    script_changed: (p) => [
+      `🔴 SCRIPT İÇERİĞİ DEĞİŞTİ: ${p.site_name}`,
+      p.site_url,
+      ...(p.files ?? []).map((f) => `- ${f}`),
+      p.more ? `ve ${p.more} dosya daha` : null,
+      'Uzun süredir aynı kalan bu dosyaların içeriği değişti. Bir güncelleme yapılmadıysa dosyalara zararlı kod eklenmiş olabilir. Panelden onayla ya da incele.',
+    ],
     test: () => ['✅ Sentinel test bildirimi', 'Bu kanal çalışıyor.'],
     dns_changed: (p) => [
       `🔴 DNS DEĞİŞTİ: ${p.site_name}`,
@@ -150,6 +157,13 @@ const TEXT = {
       `Domain: ${p.domain}`,
       'If you did not add this domain, the site may be compromised. Approve or review it in the dashboard.',
     ],
+    script_changed: (p) => [
+      `🔴 SCRIPT CONTENT CHANGED: ${p.site_name}`,
+      p.site_url,
+      ...(p.files ?? []).map((f) => `- ${f}`),
+      p.more ? `and ${p.more} more` : null,
+      'These files had stayed the same for a while and now have different content. If nothing was updated, malicious code may have been added. Approve or review them in the dashboard.',
+    ],
     test: () => ['✅ Sentinel test notification', 'This channel works.'],
     dns_changed: (p) => [
       `🔴 DNS CHANGED: ${p.site_name}`,
@@ -208,13 +222,13 @@ const TEXT = {
 const SUBJECTS = {
   tr: {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
-    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', weak_cookie: 'Zayıf çerez',
+    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
     heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
-    header_lost: 'Security header lost', new_script: 'New script domain', weak_cookie: 'Weak cookie',
+    header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
     heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
   },
@@ -445,6 +459,7 @@ const SCORE_ISSUES = {
     seo_spam: (d) => `SEO spam: ${SPAM_REASON.tr[d] ?? d}`,
     flagged_unsafe: () => 'Güvenli olmayan site olarak işaretli',
     script_pending: (d) => `Onaylanmamış script alan adı: ${d}`,
+    script_changed: (d) => `İçeriği değişen, onaylanmamış script: ${d}`,
     no_https_redirect: () => "HTTP'den HTTPS'e yönlendirme yok",
     header_missing: (d) => `Eksik başlık: ${d}`,
     outdated_cms: (d) => `Güncel olmayan CMS: ${d}`,
@@ -462,6 +477,7 @@ const SCORE_ISSUES = {
     seo_spam: (d) => `SEO spam: ${SPAM_REASON.en[d] ?? d}`,
     flagged_unsafe: () => 'Flagged as unsafe',
     script_pending: (d) => `Unapproved script domains: ${d}`,
+    script_changed: (d) => `Changed scripts awaiting review: ${d}`,
     no_https_redirect: () => 'No HTTP to HTTPS redirect',
     header_missing: (d) => `Missing header: ${d}`,
     outdated_cms: (d) => `Outdated CMS: ${d}`,

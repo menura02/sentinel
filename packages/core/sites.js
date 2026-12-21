@@ -166,7 +166,8 @@ export async function listSites(db, now = Date.now()) {
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest,
-              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
+              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending')
+                + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
               (SELECT COUNT(*) FROM cert_baseline c WHERE c.site_id = s.id AND c.status = 'pending') AS certs_pending,
@@ -207,7 +208,8 @@ export async function getSite(db, id, now = Date.now()) {
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest,
-              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending') AS scripts_pending,
+              (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending')
+                + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
               (SELECT COUNT(*) FROM cert_baseline c WHERE c.site_id = s.id AND c.status = 'pending') AS certs_pending,

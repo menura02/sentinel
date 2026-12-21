@@ -24,7 +24,7 @@ function parse(json) {
  * @returns {Promise<import('./security/score.js').ScoreInput | null>}
  */
 export async function loadScoreInput(db, siteId) {
-  const [state, scripts, certs, findings, emailDns] = await db.batch([
+  const [state, scripts, certs, findings, emailDns, scriptFiles] = await db.batch([
     db.prepare(
       `SELECT s.url, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok, st.security_txt
          FROM sites s JOIN site_state st ON st.site_id = s.id WHERE s.id = ?1`,
@@ -33,6 +33,7 @@ export async function loadScoreInput(db, siteId) {
     db.prepare("SELECT COUNT(*) AS n FROM cert_baseline WHERE site_id = ?1 AND status = 'pending'").bind(siteId),
     db.prepare('SELECT kind, severity, subject FROM findings WHERE site_id = ?1 AND resolved_at IS NULL ORDER BY kind, subject').bind(siteId),
     db.prepare("SELECT metrics FROM integrations WHERE site_id = ?1 AND type = 'email_dns' AND enabled = 1 AND status IN ('ok', 'warn') ORDER BY id LIMIT 1").bind(siteId),
+    db.prepare("SELECT COUNT(*) AS n FROM script_files WHERE site_id = ?1 AND status = 'changed'").bind(siteId),
   ]);
   const st = state.results[0];
   if (!st) return null;
@@ -44,6 +45,7 @@ export async function loadScoreInput(db, siteId) {
     version_leaks: parse(st.version_leaks),
     https_redirect_ok: st.https_redirect_ok == null ? null : Number(st.https_redirect_ok),
     scripts_pending: Number(scripts.results[0]?.n ?? 0),
+    scripts_changed: Number(scriptFiles.results[0]?.n ?? 0),
     certs_pending: Number(certs.results[0]?.n ?? 0),
     findings: /** @type {any} */ (findings.results),
     dmarc_policy: dns ? (dns.dmarc_policy ?? null) : undefined,

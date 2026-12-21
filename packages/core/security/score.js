@@ -19,6 +19,7 @@ const CRITICAL_KINDS = { exposed_file: 'exposed_file', takeover: 'takeover', seo
  * @property {unknown[] | null} version_leaks
  * @property {number | null} https_redirect_ok
  * @property {number} scripts_pending
+ * @property {number} [scripts_changed]    script files whose content changed, not reviewed yet
  * @property {number} certs_pending
  * @property {{ kind: string, severity: string, subject: string }[]} findings  open findings
  * @property {string | null | undefined} dmarc_policy  from an email DNS integration for the site; undefined when there is none
@@ -50,6 +51,7 @@ export function computeScore(input) {
   for (const f of input.findings) {
     if (f.severity === 'high') issues.push({ weight: 'high', code: f.kind, detail: f.subject });
   }
+  if ((input.scripts_changed ?? 0) > 0) issues.push({ weight: 'high', code: 'script_changed', detail: String(input.scripts_changed) });
   if (input.certs_pending > 0) issues.push({ weight: 'high', code: 'cert_pending', detail: String(input.certs_pending) });
 
   for (const name of OTHER_HEADERS) {

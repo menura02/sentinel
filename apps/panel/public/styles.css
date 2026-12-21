@@ -156,6 +156,7 @@ main {
   border-radius: var(--radius);
   padding: 1rem 1.25rem 1.25rem;
 }
+dialog h2 { margin: 1.25rem 0 .25rem; font-size: 1rem; }
 .panel-head {
   display: flex;
   justify-content: space-between;

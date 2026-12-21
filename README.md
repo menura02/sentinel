@@ -22,6 +22,7 @@ Sentinel does more than check whether your sites are up. It looks at them from t
 ### Security
 - **Security headers:** checks 6 common headers and alerts when one disappears
 - **Script change detection:** records which domains a page loads scripts from and alerts when a **new** one appears, a common first sign of a hacked site
+- **Script content changes:** alerts when a script file that had stayed the same is changed in place, even on an approved domain
 - **HTTPS redirect:** checks that `http://` redirects to `https://`
 - **Cookie flags:** checks `Secure`, `HttpOnly` and `SameSite` on cookies the site sets
 - **Version leaks:** flags headers like `Server: Apache/2.4.41` or `X-Powered-By` that reveal software versions
@@ -122,6 +123,7 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 | **API check failed** | counts as **Down**: the status is not one of the expected codes, the response is not JSON, or a JSON assertion does not hold |
 | **Header lost** | a security header present in the previous check is missing |
 | **New script domain** | the page loads a script from a domain not in its approved list |
+| **Script content changed** | a script file that was unchanged for 7 daily scans now has different content |
 | **Weak cookie** | a cookie is missing `Secure`, `HttpOnly` or `SameSite` |
 | **No HTTPS redirect** | `http://` does not redirect to `https://` (checked daily) |
 | **SSL expiring** | the certificate expires in 14 days or less (at most once a day) |
@@ -171,6 +173,14 @@ A monitor that stops is worse than none, because silence looks like good news. S
 ### Script change detection
 
 Sentinel uses Cloudflare's `HTMLRewriter` to collect the domains of all `<script src>` and `<iframe src>` elements on the page. The first scan becomes the **approved list**. When a later scan finds a domain that is not on the list, Sentinel sends an alert and marks the site for review. In the dashboard you can **approve** the new domain (for example, after adding an analytics tool yourself) or keep it flagged.
+
+### Script content changes
+
+An attacker who can edit a file the page already loads does not need a new domain. Once a day per site, Sentinel downloads the homepage's script files and compares their SHA-256 hashes with the previous scan. Only the hash is stored, never the content.
+
+- **Learning first:** many scripts, such as tag managers, are rebuilt all the time. A file is watched only after 7 daily scans in a row found it unchanged; one that changes 3 times before that is not watched. Files are told apart by their full address, so a release under a new address (`app.js?ver=2`) starts learning again instead of alerting.
+- **On a change:** one alert names the files, the site is marked for review, and the grade loses points until you approve the change in the **Scripts** dialog. If the old content comes back, the file is watched again on its own. You can also stop watching a file there, or start again.
+- **Limits:** up to 8 files per scan, those scanned longest ago first, so a page with more scripts takes longer to learn. The first 512 KB of each file is hashed, and no further file is started after 1.5 MB. Redirects, error answers and inline scripts are skipped, and so are scripts that other scripts load.
 
 ### Heartbeat monitoring
 
@@ -242,6 +252,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 | `checks` | One row per check: timestamp, ok, status code, response time, error. Kept for 30 days. |
 | `site_state` | Latest state: consecutive failures/successes, SSL expiry, headers, cookies, broken links |
 | `script_baseline` | Approved script and iframe domains per site |
+| `script_files` | SHA-256 hash and review state of each script file per site |
 | `dns_baseline` | Approved DNS records per domain |
 | `cert_baseline` | Approved certificate issuers and known subdomains per domain |
 | `findings` | Security findings (exposed files, takeover risk, SEO spam, outdated CMS, lookalike domains, blocklist listings) with first seen, last seen and resolved dates |
@@ -349,7 +360,7 @@ Each site gets an **A–F grade** that sums up its security checks:
 | Weight | Checks |
 |---|---|
 | Critical | exposed files, takeover risk, SEO spam, flagged unsafe, unapproved script domain |
-| High | HTTPS redirect, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, blocklisted IP or domain |
+| High | HTTPS redirect, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, changed script awaiting review, blocklisted IP or domain |
 | Medium | other security headers, cookie flags, version leaks, DMARC policy |
 | Low | `security.txt` present |
 
@@ -592,7 +603,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 
 **v0.8: free plan safety and silent changes**
 - [x] D1 query budget: a tick never goes over the free plan's 50 queries
-- [ ] Script content changes on approved domains
+- [x] Script content changes on approved domains
 - [ ] Search visibility alert: `noindex` or a `robots.txt` that blocks the site
 
 ## License
@@ -611,7 +622,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 
 **Erişilebilirlik:** Çalışma durumu ve yanıt süresi, anahtar kelime kontrolü, API kontrolü (yöntem, başlık, gövde, beklenen durum kodu, JSON doğrulaması), SSL bitiş tarihi, kırık linkler, heartbeat izleme (yedekleme gibi görevlerin "ben çalıştım" sinyali), TCP port izleme (e-posta, veritabanı, SSH gibi HTTP dışı servisler).
 
-**Güvenlik:** 6 güvenlik başlığı, script değişikliği izleme (sayfaya yeni bir alan adından script eklenirse uyarı), HTTP'den HTTPS'e yönlendirme, çerez bayrakları (`Secure`, `HttpOnly`, `SameSite`), sürüm sızıntısı (`Server`, `X-Powered-By`), isteğe bağlı Google Safe Browsing.
+**Güvenlik:** 6 güvenlik başlığı, script değişikliği izleme (sayfaya yeni bir alan adından script eklenirse ya da uzun süredir aynı kalan bir script dosyasının içeriği değişirse uyarı), HTTP'den HTTPS'e yönlendirme, çerez bayrakları (`Secure`, `HttpOnly`, `SameSite`), sürüm sızıntısı (`Server`, `X-Powered-By`), isteğe bağlı Google Safe Browsing.
 
 **Güvenlik izleme:** Sentinel sitelerine dışarıdan, bir saldırganın bakacağı gibi bakar:
 - **DNS değişikliği:** A, AAAA, NS ya da MX kayıtları değişirse uyarı (alan adı ele geçirilmesinin ilk işareti)
