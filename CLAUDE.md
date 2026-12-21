@@ -1,6 +1,6 @@
 # Sentinel: notes for Claude Code
 
-Sentinel is a self-hosted website health and security monitor that runs entirely on Cloudflare's free tier. `README.md` is the source of truth for features, architecture, alert rules, data model and roadmap. Read it before starting any task.
+Sentinel is a self-hosted website health and security monitor that runs entirely on Cloudflare's free tier. `docs/` is the source of truth: `docs/monitoring.md` and `docs/security-checks.md` for features and alert rules, `docs/architecture.md`, `docs/data-model.md` and `docs/roadmap.md`. Start from `docs/README.md` and read the pages that bear on the task. `README.md` is only a short entrance; keep details out of it.
 
 ## Stack
 - **Dashboard:** Cloudflare Pages. Static files in `apps/panel/public/` (plain HTML, CSS, JavaScript; **no framework, no build step**). JSON API in `apps/panel/functions/api/` (Pages Functions).
@@ -35,4 +35,4 @@ Sentinel is a self-hosted website health and security monitor that runs entirely
 ## Working style
 - Work through the roadmap in order (v0.1 first). Keep each change small and focused on one roadmap item.
 - Before writing code for a new area, propose a short plan and wait for approval.
-- After each item: run the tests, update the roadmap checkbox in `README.md`, and commit with a clear message.
+- After each item: run the tests, update the pages in `docs/` that the change affects and the checkbox in `docs/roadmap.md`, and commit with a clear message.

@@ -1,5 +1,5 @@
 /**
- * Failure and recovery confirmation (README "Alert reliability").
+ * Failure and recovery confirmation (docs/monitoring.md, "Alert reliability").
  *
  * A single failed check, even after its immediate retry, does not open an
  * incident: it takes `fail_confirm_count` consecutive failures (default 2). An

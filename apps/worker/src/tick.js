@@ -57,7 +57,7 @@ const QUERY_RESERVE = 12;
  */
 export const MAX_SITES_PER_TICK = 20;
 
-/** How long to wait before retrying a failed request (README: "a few seconds"). */
+/** How long to wait before retrying a failed request (docs/monitoring.md: "a few seconds"). */
 export const RETRY_DELAY_MS = 3_000;
 
 /**
@@ -315,7 +315,7 @@ async function checkDueSites(env, tickTime, now, sleep) {
 }
 
 /**
- * Second-location confirmation (README "Alert reliability"): before a down
+ * Second-location confirmation (docs/monitoring.md, "Alert reliability"): before a down
  * incident opens, Globalping probes request the site too. When one of them
  * gets an answer that counts as up, the incident does not open on this check;
  * the failure count stays one short of confirmation, so the next failed check
