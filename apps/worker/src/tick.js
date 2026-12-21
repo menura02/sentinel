@@ -32,6 +32,7 @@ import { isEligible, MAX_PER_TICK as MAX_SECOND_OPINIONS, REQUESTS_PER_CONFIRMAT
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
 import { pingWatchdog, recordTick } from '../../../packages/core/watchdog.js';
 import { getSettings, intSetting, listDueSites, pruneChecks, saveCheckResults } from '../../../packages/core/db.js';
+import { countQueries, QUERY_LIMIT } from '../../../packages/core/query-budget.js';
 import { pruneWindows } from '../../../packages/core/maintenance.js';
 
 /** Outbound fetches one invocation may make on the free plan. */
@@ -40,6 +41,11 @@ export const SUBREQUEST_LIMIT = 50;
 const SUBREQUEST_RESERVE = 2;
 /** Fetches daily jobs leave for notifications. */
 const NOTIFICATION_RESERVE = 5;
+/**
+ * D1 queries kept for the end of the tick: sending the outbox (6), the hourly
+ * clean-up (3) and recording the tick (1), plus a margin of 2.
+ */
+const QUERY_RESERVE = 12;
 
 /**
  * Most sites checked in one tick. Each site needs one request and at most one
@@ -75,6 +81,9 @@ export async function runTick(env, tickTime, options = {}) {
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   /** @type {string[]} */
   const errors = [];
+  // Everything below runs on a counting D1 binding, so jobs stop before the query limit.
+  const queries = countQueries(env.DB);
+  env = Object.create(env, { DB: { value: queries.db } });
 
   const { results, alerts, requests } = await checkDueSites(env, tickTime, now, sleep);
 
@@ -101,10 +110,12 @@ export async function runTick(env, tickTime, options = {}) {
   // Daily jobs use what the checks left, keeping room for at least a few notifications.
   // Each job runs on its own: when one throws, its error is recorded and the
   // alerts of the jobs before it are still queued. A failed job may have used
-  // any part of its budget, so no further job runs on that tick.
+  // any part of its budget, so no further job runs on that tick. A job that
+  // could go over the D1 query limit is left out; it runs on a later tick.
   let used = requests;
   if (options.dailyJobs !== false) {
-    for (const job of options.jobs ?? DAILY_JOBS) {
+    for (const job of options.jobs ?? jobsForTick(tickTime)) {
+      if (queries.used() + (JOB_QUERIES.get(job) ?? MAX_JOB_QUERIES) > QUERY_LIMIT - QUERY_RESERVE) continue;
       const budget = SUBREQUEST_LIMIT - SUBREQUEST_RESERVE - NOTIFICATION_RESERVE - used;
       try {
         const result = await job(env, now(), budget);
@@ -142,12 +153,37 @@ export async function runTick(env, tickTime, options = {}) {
 }
 
 /**
- * Jobs in the order they run on each tick: port monitors first (they have
- * their own intervals), then the daily jobs.
+ * The most D1 queries each job can make in one tick, the one that queues its
+ * alerts included. A batch counts as one query. Every job in FIRST_JOBS and
+ * DAILY_JOBS needs an entry.
+ * @type {Map<DailyJob, number>}
  */
+export const JOB_QUERIES = new Map(/** @type {[DailyJob, number][]} */ ([
+  [runPortJob, 4],
+  [runScreenshotJob, 2],
+  [runHttpsRedirectJob, 3],
+  [runSslJob, 3],
+  [runCertWatchJob, 4],
+  [runTakeoverJob, 4],
+  [runDnsJob, 4],
+  [runDnsblJob, 5],
+  [runExposedFilesJob, 5],
+  [runSeoSpamJob, 6],
+  [runCmsJob, 7],
+  [runBrokenLinksJob, 2],
+  [runIntegrationsJob, 6],
+  [runLookalikeJob, 5],
+  [runScoreJob, 6],
+  [runMonthlyReportJob, 6],
+]));
+/** Assumed for a job without an entry. */
+const MAX_JOB_QUERIES = Math.max(...JOB_QUERIES.values());
+
+/** Jobs that run first on every tick: port monitors have their own intervals, and screenshots must be taken while a site is down. */
+export const FIRST_JOBS = [runPortJob, runScreenshotJob];
+
+/** Daily jobs, each for at most one site (or a few names) per tick. */
 export const DAILY_JOBS = [
-  runPortJob,
-  runScreenshotJob,
   runHttpsRedirectJob,
   runSslJob,
   runCertWatchJob,
@@ -163,6 +199,17 @@ export const DAILY_JOBS = [
   runScoreJob,
   runMonthlyReportJob,
 ];
+
+/**
+ * The jobs of one tick, in order. The daily jobs start one place later every
+ * minute, so on busy ticks, when not all of them fit, none is always left out.
+ * @param {number} tickTime
+ * @returns {DailyJob[]}
+ */
+export function jobsForTick(tickTime) {
+  const start = Math.floor(tickTime / 60_000) % DAILY_JOBS.length;
+  return [...FIRST_JOBS, ...DAILY_JOBS.slice(start), ...DAILY_JOBS.slice(0, start)];
+}
 
 /**
  * A short, single-line description of an error, without stack traces.
