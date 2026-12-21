@@ -26,7 +26,7 @@ const PUSHOVER_KEY = /^[A-Za-z0-9]{30}$/;
 /** Alerts that mean something is down right now. */
 export const URGENT = new Set(['down', 'still_down', 'port_down', 'heartbeat_late', 'heartbeat_failed']);
 /** Alerts that need a look today. */
-const HIGH = new Set(['exposed_file', 'takeover', 'seo_spam', 'dnsbl', 'unexpected_cert', 'dns_changed', 'new_script', 'script_changed', 'ssl_expiring', 'keyword', 'header_lost', 'score_dropped', 'lookalike', 'outdated_cms', 'integration']);
+const HIGH = new Set(['exposed_file', 'takeover', 'seo_spam', 'dnsbl', 'unexpected_cert', 'dns_changed', 'new_script', 'script_changed', 'search_blocked', 'ssl_expiring', 'keyword', 'header_lost', 'score_dropped', 'lookalike', 'outdated_cms', 'integration']);
 /** Good news and long reads. */
 const LOW = new Set(['monthly_report']);
 

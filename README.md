@@ -32,6 +32,7 @@ Sentinel does more than check whether your sites are up. It looks at them from t
 - **Certificate and subdomain watch:** alerts on unexpected certificates and newly seen subdomains in Certificate Transparency logs
 - **Subdomain takeover check:** flags subdomains whose CNAME points to a deprovisioned service
 - **SEO spam and cloaking detection:** compares what visitors and search engines see, and looks for injected spam links
+- **Search visibility:** alerts when a `noindex` tag or header, or `robots.txt`, starts hiding the homepage from search engines
 - **CMS version check:** flags outdated WordPress core versions
 - **Lookalike domain watch:** finds registered typo and lookalike variants of your domain
 - **Security score:** an A–F grade per site that sums up all security checks
@@ -135,6 +136,7 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 | **Unexpected certificate** | a certificate is issued by a CA you have not approved, or for a subdomain not seen before |
 | **Takeover risk** | a subdomain's CNAME points to a service that returns a known "unclaimed" fingerprint |
 | **SEO spam** | the page served to search engines differs markedly from the one served to visitors, or contains spam links |
+| **Hidden from search engines** | a `noindex` tag or header, or a `robots.txt` rule, newly blocks the homepage |
 | **Outdated CMS** | the detected WordPress version is older than the latest release |
 | **Lookalike domain** | a newly registered domain resembles yours |
 | **Blocklisted** | the site's IP address or domain appears in a DNS blocklist |
@@ -335,6 +337,11 @@ Hacked sites often show spam only to search engines. Sentinel fetches the homepa
 - the page contains hidden links or spam keywords from a configurable list, including a Turkish list for illegal betting and gambling spam, a common injection on hacked Turkish sites
 
 The check runs once a day per site (up to four requests). "Differ markedly" means the visible text of the two versions shares less than half of its words (on pages with at least 40 distinct words), or the crawler version links to three or more other sites that the visitor version does not. A link counts as hidden when it sits inside an element hidden with inline CSS (`display:none`, `visibility:hidden`, zero font size or opacity, or pushed off screen). The keyword list is edited in the dashboard's "SEO spam keywords" panel; matching is case-insensitive on the visible text. Only the reason, a few domain names and the matched phrases are kept, never the page.
+
+### Search visibility
+A `noindex` left over from a staging site, or a `robots.txt` with `Disallow: /`, can take a site out of Google without anything looking broken. Once a day per site (up to four requests), Sentinel checks three things on the homepage: the `robots` and `googlebot` meta tags, the `X-Robots-Tag` header, and whether `robots.txt` keeps Googlebot from crawling the page.
+
+The first check only records the state, because some sites are hidden on purpose; the reasons are listed on the site card. After that, each new reason alerts once. If the page or `robots.txt` cannot be read, the last known state is kept. The check does not affect the security grade.
 
 ### CMS version check
 If a page announces a WordPress version (for example, in its `generator` meta tag), Sentinel compares it with the latest release from the WordPress.org API and alerts when the site is behind. A site that hides its version is not penalised.
@@ -604,7 +611,7 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 **v0.8: free plan safety and silent changes**
 - [x] D1 query budget: a tick never goes over the free plan's 50 queries
 - [x] Script content changes on approved domains
-- [ ] Search visibility alert: `noindex` or a `robots.txt` that blocks the site
+- [x] Search visibility alert: `noindex` or a `robots.txt` that blocks the site
 
 ## License
 
@@ -630,6 +637,7 @@ Yalnızca sitenin açık olup olmadığına bakmaz; hacklendiğine dair işaretl
 - **Sertifika ve alt alan adı:** Onaylanmamış bir kurumdan sertifika ya da ilk kez görülen bir alt alan adı çıkarsa uyarı
 - **Alt alan adı ele geçirme:** Kapatılmış bir servisi gösteren CNAME kayıtları
 - **SEO spam ve gizleme:** Arama motoruna ve ziyaretçiye farklı sayfa gösterilmesi, gizli linkler, yasa dışı bahis ve kumar spam'i için Türkçe kelime listesi
+- **Arama görünürlüğü:** `noindex` etiketi ya da başlığı veya `robots.txt` ana sayfayı arama motorlarına kapatırsa uyarı
 - **CMS sürümü:** Eski WordPress sürümü
 - **Sahte alan adları:** Alan adının kayıtlı yazım hatası ve benzer harf varyasyonları
 - **Kara liste (DNSBL):** Sitenin IP adresi SpamCop, PSBL ya da Mailspike listelerine girerse uyarı; ücretsiz bir Spamhaus anahtarıyla (`SPAMHAUS_DQS_KEY`) Spamhaus ZEN ve alan adı için DBL de sorgulanır

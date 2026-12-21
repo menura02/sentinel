@@ -102,7 +102,7 @@ describe('D1 query limit', () => {
     const missed = db.raw.prepare(
       `SELECT site_id FROM site_state WHERE https_checked_at IS NULL OR ssl_checked_at IS NULL OR certs_checked_at IS NULL OR dns_checked_at IS NULL
           OR dnsbl_checked_at IS NULL OR exposed_checked_at IS NULL OR spam_checked_at IS NULL OR cms_checked_at IS NULL
-          OR links_checked_at IS NULL OR script_files_checked_at IS NULL OR score_checked_at IS NULL`,
+          OR links_checked_at IS NULL OR script_files_checked_at IS NULL OR search_checked_at IS NULL OR score_checked_at IS NULL`,
     ).all();
     expect(missed).toEqual([]);
     expect(db.raw.prepare('SELECT COUNT(*) AS n FROM reports').get().n).toBe(5);

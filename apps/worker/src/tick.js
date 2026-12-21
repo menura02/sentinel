@@ -18,6 +18,7 @@ import { runDnsJob } from '../../../packages/core/dns.js';
 import { runDnsblJob } from '../../../packages/core/dnsbl.js';
 import { runCertWatchJob } from '../../../packages/core/certs.js';
 import { runScriptFilesJob } from '../../../packages/core/script-files.js';
+import { runSearchVisibilityJob } from '../../../packages/core/search-visibility.js';
 import { runScoreJob } from '../../../packages/core/score.js';
 import { runTakeoverJob } from '../../../packages/core/takeover.js';
 import { runCmsJob } from '../../../packages/core/cms.js';
@@ -171,6 +172,7 @@ export const JOB_QUERIES = new Map(/** @type {[DailyJob, number][]} */ ([
   [runDnsblJob, 5],
   [runExposedFilesJob, 5],
   [runSeoSpamJob, 6],
+  [runSearchVisibilityJob, 3],
   [runCmsJob, 7],
   [runBrokenLinksJob, 2],
   [runIntegrationsJob, 6],
@@ -195,6 +197,7 @@ export const DAILY_JOBS = [
   runDnsblJob,
   runExposedFilesJob,
   runSeoSpamJob,
+  runSearchVisibilityJob,
   runCmsJob,
   runBrokenLinksJob,
   runIntegrationsJob,
