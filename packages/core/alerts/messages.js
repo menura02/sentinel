@@ -72,6 +72,13 @@ const TEXT = {
       p.more ? `ve ${p.more} dosya daha` : null,
       'Uzun süredir aynı kalan bu dosyaların içeriği değişti. Bir güncelleme yapılmadıysa dosyalara zararlı kod eklenmiş olabilir. Panelden onayla ya da incele.',
     ],
+    page_changed: (p) => [
+      `🔴 SAYFADA YENİ KAYNAK: ${p.site_name}`,
+      p.site_url,
+      ...(p.items ?? []).map((i) => `- ${pageItem('tr', i)}`),
+      p.more ? `ve ${p.more} kaynak daha` : null,
+      'Bu değişikliği sen yapmadıysan sayfaya zararlı kod eklenmiş olabilir. Panelden onayla ya da incele.',
+    ],
     search_blocked: (p) => [
       `🔴 ARAMA MOTORLARINA KAPALI: ${p.site_name}`,
       p.site_url,
@@ -177,6 +184,13 @@ const TEXT = {
       p.more ? `and ${p.more} more` : null,
       'These files had stayed the same for a while and now have different content. If nothing was updated, malicious code may have been added. Approve or review them in the dashboard.',
     ],
+    page_changed: (p) => [
+      `🔴 NEW ON THE PAGE: ${p.site_name}`,
+      p.site_url,
+      ...(p.items ?? []).map((i) => `- ${pageItem('en', i)}`),
+      p.more ? `and ${p.more} more` : null,
+      'If you did not make this change, malicious code may have been added to the page. Approve or review it in the dashboard.',
+    ],
     search_blocked: (p) => [
       `🔴 HIDDEN FROM SEARCH ENGINES: ${p.site_name}`,
       p.site_url,
@@ -248,13 +262,13 @@ const TEXT = {
 const SUBJECTS = {
   tr: {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
-    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', search_blocked: 'Arama motorlarına kapalı', weak_cookie: 'Zayıf çerez',
+    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', page_changed: 'Sayfada yeni kaynak', search_blocked: 'Arama motorlarına kapalı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
     heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı', private_address: 'İç ağ adresi', resolved: 'Çözüldü',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
-    header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', search_blocked: 'Hidden from search engines', weak_cookie: 'Weak cookie',
+    header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', page_changed: 'New on the page', search_blocked: 'Hidden from search engines', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
     heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert', private_address: 'Private address', resolved: 'Resolved',
   },
@@ -535,6 +549,7 @@ const RESOLVED = {
       weak_cookie: (s) => `Çerez artık zayıf değil: ${s}`,
       script_domain: (s) => `Onaylanmamış script alan adı sayfadan kalktı: ${s}`,
       script_changed: (s) => `Script eski içeriğine döndü: ${s}`,
+      page_resource: (s) => `Onaylanmamış kaynak sayfadan kalktı ya da eski haline döndü: ${resourceSubject('tr', s)}`,
       no_https_redirect: () => 'HTTPS yönlendirmesi çalışıyor',
       ssl_expiring: () => 'SSL sertifikası yenilendi',
       dns_record: (s) => `Onaylanmamış DNS kaydı kalktı: ${s}`,
@@ -564,6 +579,7 @@ const RESOLVED = {
       weak_cookie: (s) => `Cookie is no longer weak: ${s}`,
       script_domain: (s) => `Unapproved script domain is gone from the page: ${s}`,
       script_changed: (s) => `Script has its previous content again: ${s}`,
+      page_resource: (s) => `Unapproved item is gone from the page or as it was before: ${resourceSubject('en', s)}`,
       no_https_redirect: () => 'The HTTPS redirect works',
       ssl_expiring: () => 'The SSL certificate was renewed',
       dns_record: (s) => `Unapproved DNS record is gone: ${s}`,
@@ -599,6 +615,32 @@ function resolved(lang, p) {
     return `- ${t.integration(INTEGRATION[lang].names[type] ?? type, t.problems[code] ?? code, detail.join(':'))}`;
   });
   return [`🟢 ${t.title}: ${p.label || p.site_name}`, p.site_url || null, ...lines, p.more ? t.more(p.more) : null];
+}
+
+const RESOURCE_KIND = {
+  tr: { script: 'Script', inline_script: 'Satır içi script', iframe: 'Iframe', style: 'Stil dosyası', form: 'Form hedefi', embed: 'Gömülü nesne' },
+  en: { script: 'Script', inline_script: 'Inline script', iframe: 'Iframe', style: 'Stylesheet', form: 'Form target', embed: 'Embedded object' },
+};
+
+/** @param {Language} lang @param {string} subject  "<kind> <name>" */
+function resourceSubject(lang, subject) {
+  const [kind, ...name] = subject.split(' ');
+  return `${RESOURCE_KIND[lang][kind] ?? kind} ${name.join(' ')}`;
+}
+
+/** @param {Language} lang @param {Record<string, any>} i  an item of a page_changed alert */
+function pageItem(lang, i) {
+  const t = {
+    tr: { changed: 'içeriği değişti', host: 'yeni alan adı', nth: (n) => `sayfadaki ${n}. script`, hosts: 'geçen adresler' },
+    en: { changed: 'content changed', host: 'new domain', nth: (n) => `script ${n} on the page`, hosts: 'addresses in it' },
+  }[lang];
+  const notes = [
+    i.changed && t.changed,
+    i.new_host && t.host,
+    i.kind === 'inline_script' && i.position && t.nth(i.position),
+    i.hosts && `${t.hosts}: ${i.hosts}`,
+  ].filter(Boolean);
+  return `${RESOURCE_KIND[lang][i.kind] ?? i.kind}: ${i.label}${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
 
 const SEARCH_REASON = {

@@ -744,7 +744,7 @@ async function setMaintenance(id, enabled) {
 async function openScriptsDialog(site) {
   const dialog = /** @type {HTMLDialogElement} */ ($('scripts-dialog'));
   $('scripts-title').textContent = t('scripts.title', { name: site.name });
-  await Promise.all([renderScripts(site), renderScriptFiles(site)]);
+  await Promise.all([renderScripts(site), renderResources(site), renderScriptFiles(site)]);
   if (!dialog.open) dialog.showModal();
 }
 
@@ -783,7 +783,71 @@ async function renderScripts(site) {
 async function reviewScript(site, domain, action) {
   const result = await api(`/sites/${site.id}/scripts`, { method: 'POST', body: { domain, action } });
   toast(t(result.ok ? 'toast.saved' : 'error.generic'));
-  await renderScripts(site);
+  await Promise.all([renderScripts(site), renderResources(site)]);
+  $('scripts-title').focus();
+  await load();
+}
+
+const RESOURCE_BADGE = { pending: 'badge-review', approved: 'badge-UP', learning: 'badge-UNKNOWN', ignored: 'badge-PAUSED' };
+
+/** @param {any} site */
+async function renderResources(site) {
+  const result = await api(`/sites/${site.id}/resources`);
+  /** @type {any[]} */
+  const resources = result.ok ? result.data.resources : [];
+  const pending = resources.filter((r) => r.status === 'pending');
+  const known = resources.filter((r) => r.status !== 'pending');
+  $('resources-empty').hidden = resources.length > 0;
+  $('resources-pending').replaceChildren(...pending.map((r) => resourceItem(site, r)));
+  $('resources-list').replaceChildren(...known.map((r) => resourceItem(site, r)));
+  $('resources-known').hidden = known.length === 0;
+  $('resources-known-title').textContent = t('resources.known', { n: known.length });
+  const all = $('resources-approve-all');
+  all.hidden = pending.length < 2;
+  all.textContent = t('resources.approveAll', { n: pending.length });
+  // Only what is on screen is approved, not what a scan adds meanwhile.
+  all.onclick = () => reviewResources(site, pending, 'approve');
+}
+
+/** @param {any} site @param {any} r */
+function resourceItem(site, r) {
+  const inline = r.kind === 'inline_script';
+  const action = (name, label, primary) =>
+    h('button', { type: 'button', class: `button ${primary ? 'button-primary' : 'button-ghost'} button-small`, text: t(label), onclick: () => reviewResources(site, [r], name) });
+  const details = [
+    inline && r.position && t('resources.position', { n: r.position }),
+    inline && r.sample && t('resources.hosts', { hosts: r.sample }),
+    `${t('scripts.firstSeen')}: ${formatTime(r.first_seen)}`,
+  ].filter(Boolean);
+  return h('li', {}, [
+    h('span', {}, [
+      h('span', { text: `${t(`resources.kind.${r.kind}`)}: ` }),
+      h('span', { class: 'script-domain', text: inline ? `#${r.key.slice(0, 8)}` : r.key }),
+      ' ',
+      h('span', { class: `badge ${RESOURCE_BADGE[r.status]}`, text: t(r.changed ? 'resources.status.changed' : `resources.status.${r.status}`) }),
+      ' ',
+      h('span', { class: 'hint', text: details.join(' · ') }),
+    ]),
+    h('span', { class: 'site-actions' }, [
+      r.status === 'pending' && action('approve', 'action.approve', true),
+      inline && (r.status === 'ignored' ? action('watch', 'scriptFiles.watch', false) : action('ignore', 'scriptFiles.ignore', false)),
+    ]),
+  ]);
+}
+
+/**
+ * @param {any} site
+ * @param {any[]} resources
+ * @param {'approve' | 'ignore' | 'watch'} action
+ */
+async function reviewResources(site, resources, action) {
+  const items = resources.map(({ kind, key }) => ({ kind, key }));
+  let ok = true;
+  for (let i = 0; i < items.length && ok; i += 300) {
+    ok = (await api(`/sites/${site.id}/resources`, { method: 'POST', body: { action, items: items.slice(i, i + 300) } })).ok;
+  }
+  toast(t(ok ? 'toast.saved' : 'error.generic'));
+  await renderResources(site);
   $('scripts-title').focus();
   await load();
 }

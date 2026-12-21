@@ -9,6 +9,7 @@ Sentinel looks at your sites from the outside, the way an attacker would. The ch
 | Check | What it can reveal | When |
 |---|---|---|
 | [Script domains](#script-change-detection) | injected third-party code | every check |
+| [What the page loads](#change-tracking) | new code or a new receiver of form data on a known page | daily |
 | [Script content](#script-content-changes) | a file changed in place | daily |
 | [DNS changes](#dns-change-monitoring) | a hijacked domain | daily |
 | [Exposed files](#exposed-file-scan) | leaked source code, passwords, backups | daily |
@@ -22,7 +23,7 @@ Sentinel looks at your sites from the outside, the way an attacker would. The ch
 
 ## The approval pattern
 
-Script domains, DNS records and certificate issuers work the same way: learn what is normal, then ask you about anything new.
+Script domains, page resources, DNS records and certificate issuers work the same way: learn what is normal, then ask you about anything new.
 
 ```mermaid
 stateDiagram-v2
@@ -36,6 +37,28 @@ stateDiagram-v2
 ## Script change detection
 
 Sentinel uses Cloudflare's `HTMLRewriter` to collect the domains of all `<script src>` and `<iframe src>` elements on the page. The first scan becomes the **approved list**. When a later scan finds a domain that is not on the list, Sentinel sends an alert and marks the site for review. In the dashboard you can **approve** the new domain (for example, after adding an analytics tool yourself) or keep it flagged.
+
+## Change tracking
+
+The domain check misses a new script on a domain you already trust, and code written straight into the page. Once a day per site, Sentinel records everything the homepage loads or sends data to and compares it with what it knows:
+
+| Item | Waits for your approval when |
+|---|---|
+| Script | it is new, even on a known domain |
+| Inline script | it is new, or its code changed after 7 unchanged scans |
+| Iframe, stylesheet, embedded object | its domain is unknown |
+| Form target on another host | that host is unknown |
+
+The first scan is approved. Later findings are put together in **one** alert, and the site is marked for review. Approve items one by one or all at once in the **Scripts** dialog; an approved item never alerts again, even if it leaves the page and returns. An unapproved item that two scans in a row no longer find is reported as resolved. A script or iframe from a new domain is reported as a new script domain instead, and approving the domain approves what the page loads from it.
+
+**Values that change on every load** do not count as a change:
+
+- `nonce` attributes are not read. Parameters such as `v`, `ver`, `t` and `_` are dropped.
+- Version numbers and build hashes in addresses become `*`: `app.3f2a9c1b.js` is kept as `app.*.js`.
+- Inline scripts are compared by their code. Text in quotes and numbers are left out, so a new token, time or price makes no difference. Only a hash is stored, never the code. JSON blocks are data and are skipped.
+- An inline script that still changes 3 times while it is being learned is set to **not watched**. You can start watching it again in the dialog.
+
+**What it does not see:** scripts are not run, so code that a tag manager adds later is invisible. A file with a new build hash in a known pattern counts as the same file; the [content check](#script-content-changes) looks inside files. A change only inside quoted text of an inline script goes unnoticed. The first 1 MB of the page and 300 items are read.
 
 ## Script content changes
 

@@ -10,6 +10,7 @@ import * as channelsRoute from './channels/index.js';
 import * as channelRoute from './channels/[id]/index.js';
 import * as scriptsRoute from './sites/[id]/scripts.js';
 import * as scriptFilesRoute from './sites/[id]/script-files.js';
+import * as resourcesRoute from './sites/[id]/resources.js';
 import * as detailRoute from './sites/[id]/detail.js';
 import * as dnsRoute from './sites/[id]/dns.js';
 import * as certsRoute from './sites/[id]/certs.js';
@@ -187,6 +188,21 @@ describe('sites and channels API', () => {
     expect(await (await edit({ url: 'https://inside.example' })).json()).toEqual({ error: 'validation', fields: { url: 'private_address' } });
     expect((await edit({ name: 'Renamed' })).status).toBe(200);
     vi.stubGlobal('fetch', real);
+  });
+
+  it('lists what the page loads and takes reviews', async () => {
+    db.raw.prepare("INSERT INTO sites (id, name, url, created_at, updated_at) VALUES (1, 'a', 'https://a.example', 0, 0)").run();
+    db.raw.prepare("INSERT INTO page_resources (site_id, kind, key, host, sample, status, first_seen, last_seen) VALUES (1, 'script', 'a.example/x.js', 'a.example', 'https://a.example/x.js', 'pending', 1, 1)").run();
+    const get = async () => (await (await call(resourcesRoute.onRequestGet, { params: { id: '1' } })).json()).resources;
+    const post = (body) => call(resourcesRoute.onRequestPost, { method: 'POST', params: { id: '1' }, body });
+    expect(await get()).toMatchObject([{ kind: 'script', key: 'a.example/x.js', status: 'pending', changed: false }]);
+    const items = [{ kind: 'script', key: 'a.example/x.js' }];
+    for (const body of [{}, { action: 'approve' }, { action: 'approve', items: [] }, { action: 'approve', items: [null] }, { action: 'approve', items: [{ kind: 'script' }] }, { action: 'drop', items }, { action: 'approve', items: Array(301).fill(items[0]) }]) {
+      expect((await post(body)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
+    }
+    expect(await (await post({ action: 'approve', items })).json()).toEqual({ ok: true, reviewed: 1 });
+    expect((await post({ action: 'approve', items })).status).toBe(404);
+    expect((await get())[0].status).toBe('approved');
   });
 
   it('serves the site detail page data', async () => {

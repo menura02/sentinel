@@ -3,6 +3,7 @@
  */
 import { closeIncident, reviewAndClose } from './alerts/security-incidents.js';
 import { openIncidentsStatement } from './page-incidents.js';
+import { followDomainReview } from './resources.js';
 
 /**
  * Loads what the page checks compare with, in one query: each site's known
@@ -78,5 +79,5 @@ export async function reviewScriptDomain(db, siteId, domain, action, now) {
     action === 'approve'
       ? db.prepare("UPDATE script_baseline SET status = 'approved', approved_at = ?3 WHERE site_id = ?1 AND domain = ?2").bind(siteId, domain, now)
       : db.prepare('DELETE FROM script_baseline WHERE site_id = ?1 AND domain = ?2').bind(siteId, domain);
-  return reviewAndClose(db, statement, closeIncident(db, siteId, 'script_domain', domain, now));
+  return reviewAndClose(db, statement, closeIncident(db, siteId, 'script_domain', domain, now), ...followDomainReview(db, siteId, domain, action, now));
 }

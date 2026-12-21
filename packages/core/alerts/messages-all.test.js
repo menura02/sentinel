@@ -21,6 +21,7 @@ const PAYLOADS = {
   no_https_redirect: { ...site },
   new_script: { ...site, domain: 'cdn.evil.example' },
   script_changed: { ...site, files: ['https://cdn.example/app.js'], more: 2 },
+  page_changed: { ...site, items: [{ kind: 'script', label: 'https://cdn.example/a.js', changed: false, new_host: true }, { kind: 'inline_script', label: '#1a2b3c4d', position: 3, hosts: 'cdn.example', changed: true }], more: 2 },
   search_blocked: { ...site, reasons: ['noindex_meta', 'noindex_header', 'robots_txt'] },
   test: {},
   private_address: { ...site, host: 'shop.example', addresses: ['10.0.0.5'] },
