@@ -52,7 +52,7 @@ describe('check', () => {
     expect(result.ok).toBe(false);
     expect(result.metrics).toEqual({
       checked: 7,
-      requests: 9,
+      requests: 8,
       error: null,
       broken: [
         { url: 'https://example.com/gone', status: 410 },
@@ -72,9 +72,9 @@ describe('check', () => {
     expect((await check({ url: 'https://example.com/' })).metrics.checked).toBe(MAX_LINKS);
     fetchMock.mockClear();
     const short = await check({ url: 'https://example.com/' }, {}, { budget: 7 });
-    expect(short.metrics.checked).toBe(5);
+    expect(short.metrics.checked).toBe(6);
     expect(short.metrics.requests).toBe(7);
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
   it('resolves links against the final URL after a redirect', async () => {
@@ -89,7 +89,7 @@ describe('check', () => {
 
   it('reports an error without testing links when the homepage fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 502 })));
-    expect((await check({ url: 'https://example.com/' })).metrics).toEqual({ checked: null, broken: [], requests: 2, error: 'page_502' });
+    expect((await check({ url: 'https://example.com/' })).metrics).toEqual({ checked: null, broken: [], requests: 1, error: 'page_502' });
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('x'); }));
     expect((await check({ url: 'https://example.com/' })).metrics.error).toBe('network');
   });

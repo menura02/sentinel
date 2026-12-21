@@ -4,6 +4,7 @@
  * the same list resolves it.
  */
 import { check as dnsblCheck, LIST_NAMES, REQUESTS } from './security/dnsbl.js';
+import { resolvedAlert } from './alerts/security-incidents.js';
 import { recordFindings } from './findings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -20,7 +21,7 @@ export async function runDnsblJob(env, now, budget) {
   const site = await db
     .prepare(
       `SELECT s.id, s.url FROM sites s JOIN site_state st ON st.site_id = s.id
-        WHERE s.active = 1 AND (st.dnsbl_checked_at IS NULL OR st.dnsbl_checked_at <= ?1)
+        WHERE s.active = 1 AND s.private_dns = 0 AND (st.dnsbl_checked_at IS NULL OR st.dnsbl_checked_at <= ?1)
         ORDER BY COALESCE(st.dnsbl_checked_at, 0), s.id
         LIMIT 1`,
     )
@@ -33,13 +34,12 @@ export async function runDnsblJob(env, now, budget) {
   if (!metrics.checked) return { requests: metrics.requests, alerts: [] };
 
   const siteId = Number(site.id);
-  const opened = new Set(await recordFindings(db, siteId, 'dnsbl', findings, metrics.clean, now));
+  const result = await recordFindings(db, siteId, 'dnsbl', findings, metrics.clean, now);
+  const opened = new Set(result.opened);
+  const alerts = resolvedAlert(siteId, result.resolved.map((subject) => ({ kind: 'dnsbl', subject })), `dnsbl:${now}`);
   const listings = findings.filter((f) => opened.has(f.subject)).map((f) => ({ target: f.target, list: LIST_NAMES[f.list] ?? f.list }));
-  if (listings.length === 0) return { requests: metrics.requests, alerts: [] };
-  return {
-    requests: metrics.requests,
-    alerts: [{ dedupKey: `dnsbl:${siteId}:${now}`, type: /** @type {const} */ ('dnsbl'), siteId, payload: { listings } }],
-  };
+  if (listings.length > 0) alerts.push({ dedupKey: `dnsbl:${siteId}:${now}`, type: 'dnsbl', siteId, payload: /** @type {any} */ ({ listings }) });
+  return { requests: metrics.requests, alerts };
 }
 
 /**

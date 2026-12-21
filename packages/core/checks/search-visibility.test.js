@@ -78,7 +78,7 @@ describe('check', () => {
 
   it('does not judge an unreachable page or robots.txt', async () => {
     serve(() => new Response('', { status: 503 }), () => new Response('User-agent: *\nDisallow: /'));
-    expect(await check(site)).toEqual({ ok: true, metrics: { reasons: { noindex_meta: null, noindex_header: null, robots_txt: null }, requests: 2 }, findings: [] });
+    expect(await check(site)).toEqual({ ok: true, metrics: { reasons: { noindex_meta: null, noindex_header: null, robots_txt: null }, requests: 1 }, findings: [] });
     serve(() => new Response('ok'), () => { throw new TypeError('failed'); });
     expect((await check(site)).metrics.reasons.robots_txt).toBeNull();
   });

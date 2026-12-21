@@ -5,12 +5,14 @@
  * not exist" answer, or, for services matched by NXDOMAIN, if the CNAME target
  * no longer resolves. Only the service name and CNAME target are returned.
  */
+import { requestsOf, safeFetch } from '../net/safe-fetch.js';
 import { readText, USER_AGENT } from '../checks/page.js';
 import { resolve, RR } from '../integrations/doh.js';
 import { SERVICES } from './takeover-fingerprints.js';
 
-/** One DNS lookup, then at most one page request allowing for one redirect. */
-export const REQUESTS = 3;
+const MAX_REDIRECTS = 2;
+/** One DNS lookup, then at most one page with its redirects. */
+export const REQUESTS = 2 + MAX_REDIRECTS;
 const TIMEOUT_MS = 8_000;
 const MAX_BYTES = 64 * 1024;
 
@@ -50,12 +52,13 @@ export async function check(subdomain, _env) {
     return lookup.nxdomain ? risky() : clean;
   }
   let response;
+  let requests;
   try {
-    response = await fetch(`http://${subdomain}/`, { redirect: 'follow', headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch {
-    return { ...clean, metrics: { ...clean.metrics, checked: false, requests: 2 } };
+    ({ response, requests } = await safeFetch(`http://${subdomain}/`, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) }, { maxRedirects: MAX_REDIRECTS }));
+  } catch (err) {
+    return { ...clean, metrics: { ...clean.metrics, checked: false, requests: 1 + requestsOf(err) } };
   }
-  const withRequests = (/** @type {any} */ r) => ({ ...r, metrics: { ...r.metrics, requests: 2 } });
+  const withRequests = (/** @type {any} */ r) => ({ ...r, metrics: { ...r.metrics, requests: 1 + requests } });
   const status = match.fingerprint.match(/^HTTP_STATUS=(\d{3})$/);
   if (status) {
     await response.body?.cancel().catch(() => {});

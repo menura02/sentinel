@@ -19,7 +19,7 @@ describe('uptime check', () => {
     expect(result).toEqual({ ok: true, metrics: { status_code: 200, response_ms: 234, error: null }, findings: [] });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://example.com/');
-    expect(init).toMatchObject({ method: 'GET', redirect: 'follow', headers: { 'User-Agent': USER_AGENT } });
+    expect(init).toMatchObject({ method: 'GET', redirect: 'manual', headers: { 'User-Agent': USER_AGENT } });
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 

@@ -4,11 +4,13 @@
  * often slip in with a staging configuration and go unnoticed until the site
  * drops out of search results. Rules for all crawlers and for Googlebot count.
  */
+import { MAX_REDIRECTS, requestsOf, safeFetch } from '../net/safe-fetch.js';
 import { fetchPage, readText, USER_AGENT } from './page.js';
 
 export const REASONS = /** @type {const} */ (['noindex_meta', 'noindex_header', 'robots_txt']);
-/** The page and robots.txt, each allowing for one redirect. */
-export const REQUESTS = 4;
+const ROBOTS_REDIRECTS = 2;
+/** The page and robots.txt, with their redirects. */
+export const REQUESTS = 1 + MAX_REDIRECTS + 1 + ROBOTS_REDIRECTS;
 const TIMEOUT_MS = 8_000;
 /** Google reads the first 500 KiB of robots.txt; real files are far smaller. */
 const MAX_ROBOTS_BYTES = 64 * 1024;
@@ -125,20 +127,23 @@ function matches(pattern, path) {
 
 /**
  * @param {string} pageUrl
- * @returns {Promise<boolean | null>}  null when robots.txt could not be read
+ * @returns {Promise<{ blocked: boolean | null, requests: number }>}  blocked: null when robots.txt could not be read
  */
 async function checkRobots(pageUrl) {
   const url = new URL(pageUrl);
+  let requests = 0;
   try {
-    const response = await fetch(`${url.origin}/robots.txt`, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const result = await safeFetch(`${url.origin}/robots.txt`, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) }, { maxRedirects: ROBOTS_REDIRECTS });
+    const { response } = result;
+    requests = result.requests;
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => {});
       // No robots.txt means nothing is blocked; a server error says nothing.
-      return response.status >= 400 && response.status < 500 && response.status !== 429 ? false : null;
+      return { blocked: response.status >= 400 && response.status < 500 && response.status !== 429 ? false : null, requests };
     }
-    return robotsBlocks(await readText(response, MAX_ROBOTS_BYTES), `${url.pathname}${url.search}`);
-  } catch {
-    return null;
+    return { blocked: robotsBlocks(await readText(response, MAX_ROBOTS_BYTES), `${url.pathname}${url.search}`), requests };
+  } catch (err) {
+    return { blocked: null, requests: requests || requestsOf(err) };
   }
 }
 
@@ -152,12 +157,13 @@ export async function check(site, _env) {
   const page = await fetchPage(site.url, { readBody: true });
   /** @type {Record<typeof REASONS[number], boolean | null>} */
   const reasons = { noindex_meta: null, noindex_header: null, robots_txt: null };
-  let requests = 2;
+  let requests = page.requests ?? 1;
   if (page.status !== null && page.status < 400) {
-    requests = REQUESTS;
     reasons.noindex_header = headerBlocks(page.headers?.get('x-robots-tag'));
     reasons.noindex_meta = page.body === null ? null : await metaBlocks(page.body);
-    reasons.robots_txt = await checkRobots(page.finalUrl || site.url);
+    const robots = await checkRobots(page.finalUrl || site.url);
+    reasons.robots_txt = robots.blocked;
+    requests += robots.requests;
   }
   const findings = REASONS.filter((r) => reasons[r]).map((reason) => ({ type: /** @type {const} */ ('search_blocked'), reason }));
   return { ok: findings.length === 0, metrics: { reasons, requests }, findings };

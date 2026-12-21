@@ -101,14 +101,14 @@ describe('runTakeoverJob', () => {
     expect((await runTakeoverJob({ DB: db }, t0 + DAY, 20)).alerts).toEqual([]);
 
     vi.stubGlobal('fetch', net({ ...dangling, 'app.shop.example': { a: ['192.0.2.9'] } }));
-    await runTakeoverJob({ DB: db }, t0 + 2 * DAY, 20);
+    expect((await runTakeoverJob({ DB: db }, t0 + 2 * DAY, 20)).alerts).toMatchObject([{ type: 'resolved', payload: { items: [{ kind: 'takeover', subject: 'app.shop.example' }] } }]);
     expect(open()).toEqual([]);
   });
 
   it('spends at most its budget', async () => {
     vi.stubGlobal('fetch', net(dangling));
-    expect(await runTakeoverJob({ DB: db }, t0, 2)).toEqual({ requests: 0, alerts: [] });
-    expect((await runTakeoverJob({ DB: db }, t0, 3)).requests).toBe(1);
+    expect(await runTakeoverJob({ DB: db }, t0, 3)).toEqual({ requests: 0, alerts: [] });
+    expect((await runTakeoverJob({ DB: db }, t0, 4)).requests).toBe(1);
   });
 
   it('resolves the risk when the subdomain is removed from the list', async () => {

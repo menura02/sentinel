@@ -65,7 +65,7 @@ export async function runScoreJob(env, now, budget) {
   const site = await db
     .prepare(
       `SELECT s.id, s.url FROM sites s JOIN site_state st ON st.site_id = s.id
-        WHERE s.active = 1 AND st.headers IS NOT NULL AND (st.score_checked_at IS NULL OR st.score_checked_at <= ?1)
+        WHERE s.active = 1 AND s.private_dns = 0 AND st.headers IS NOT NULL AND (st.score_checked_at IS NULL OR st.score_checked_at <= ?1)
         ORDER BY COALESCE(st.score_checked_at, 0), s.id
         LIMIT 1`,
     )

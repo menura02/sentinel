@@ -42,7 +42,7 @@ Sentinel uses Cloudflare's `HTMLRewriter` to collect the domains of all `<script
 An attacker who can edit a file the page already loads does not need a new domain. Once a day per site, Sentinel downloads the homepage's script files and compares their SHA-256 hashes with the previous scan. Only the hash is stored, never the content.
 
 - **Learning first:** many scripts, such as tag managers, are rebuilt all the time. A file is watched only after 7 daily scans in a row found it unchanged; one that changes 3 times before that is not watched. Files are told apart by their full address, so a release under a new address (`app.js?ver=2`) starts learning again instead of alerting.
-- **On a change:** one alert names the files, the site is marked for review, and the grade loses points until you approve the change in the **Scripts** dialog. If the old content comes back, the file is watched again on its own. You can also stop watching a file there, or start again.
+- **On a change:** one alert names the files, the site is marked for review, and the grade loses points until you approve the change in the **Scripts** dialog. If the old content comes back, the file is watched again on its own and a resolved message is sent. You can also stop watching a file there, or start again.
 - **Limits:** up to 8 files per scan, those scanned longest ago first, so a page with more scripts takes longer to learn. The first 512 KB of each file is hashed, and no further file is started after 1.5 MB. Redirects, error answers and inline scripts are skipped, and so are scripts that other scripts load.
 
 ```mermaid
@@ -59,7 +59,7 @@ stateDiagram-v2
 
 Sentinel resolves the A, AAAA, NS and MX records of each domain through Cloudflare's DNS-over-HTTPS service and compares them with an **approved set**. A change to name servers or to the IP address is often the first sign that a domain has been hijacked. As with script domains, you can approve an intended change in the dashboard.
 
-Each site is checked once a day (one site per tick, six lookups; NS and MX fall back to the parent domain when the host has none of its own). The first scan is approved automatically. After that, any new NS or MX record waits for approval and alerts. Large hosts and CDNs rotate addresses within a pool, so a new A or AAAA address is approved on its own while at least one current address of that type is already approved; when every address changes at once, the new ones wait for approval and alert.
+Each site is checked once a day (one site per tick, six lookups; NS and MX fall back to the parent domain when the host has none of its own). The first scan is approved automatically. After that, any new NS or MX record waits for approval and alerts. Large hosts and CDNs rotate addresses within a pool, so a new A or AAAA address is approved on its own while at least one current address of that type is already approved; when every address changes at once, the new ones wait for approval and alert. A waiting record that disappears again is dropped, with a resolved message.
 
 ## Exposed file scan
 
@@ -76,7 +76,7 @@ Sentinel requests a short list of paths that should never be public:
 
 Sentinel checks only whether the response **looks like** the real file (for example, a `.git/HEAD` that starts with `ref:`). **It never stores the content**, because the content may itself be a secret. The alert names the path and tells you to block it and rotate any credentials it may have exposed.
 
-The scan runs once a day per site, against the site's origin, with one request per path (`/.git/HEAD`, `/.git/config`, `/.env`, `/wp-content/debug.log`, `/.DS_Store`, `/phpinfo.php`, `/info.php`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/dump.sql`). Redirects are not followed and only the first kilobyte is read. A path alerts once when it becomes reachable; when it is blocked again the finding is resolved, and it alerts again if it comes back.
+The scan runs once a day per site, against the site's origin, with one request per path (`/.git/HEAD`, `/.git/config`, `/.env`, `/wp-content/debug.log`, `/.DS_Store`, `/phpinfo.php`, `/info.php`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/dump.sql`). Redirects are not followed and only the first kilobyte is read. A path alerts once when it becomes reachable; when it is blocked again a resolved message is sent, and it alerts again if it comes back.
 
 ## Certificate and subdomain watch
 
@@ -101,11 +101,11 @@ Hacked sites often show spam only to search engines. Sentinel fetches the homepa
 - either version redirects to an unrelated domain
 - the page contains hidden links or spam keywords from a configurable list, including a Turkish list for illegal betting and gambling spam, a common injection on hacked Turkish sites
 
-The check runs once a day per site (up to four requests). "Differ markedly" means the visible text of the two versions shares less than half of its words (on pages with at least 40 distinct words), or the crawler version links to three or more other sites that the visitor version does not. A link counts as hidden when it sits inside an element hidden with inline CSS (`display:none`, `visibility:hidden`, zero font size or opacity, or pushed off screen). The keyword list is edited in the dashboard's "SEO spam keywords" panel; matching is case-insensitive on the visible text. Only the reason, a few domain names and the matched phrases are kept, never the page.
+The check runs once a day per site (two requests, plus redirects). "Differ markedly" means the visible text of the two versions shares less than half of its words (on pages with at least 40 distinct words), or the crawler version links to three or more other sites that the visitor version does not. A link counts as hidden when it sits inside an element hidden with inline CSS (`display:none`, `visibility:hidden`, zero font size or opacity, or pushed off screen). The keyword list is edited in the dashboard's "SEO spam keywords" panel; matching is case-insensitive on the visible text. Only the reason, a few domain names and the matched phrases are kept, never the page.
 
 ## Search visibility
 
-A `noindex` left over from a staging site, or a `robots.txt` with `Disallow: /`, can take a site out of Google without anything looking broken. Once a day per site (up to four requests), Sentinel checks three things on the homepage: the `robots` and `googlebot` meta tags, the `X-Robots-Tag` header, and whether `robots.txt` keeps Googlebot from crawling the page.
+A `noindex` left over from a staging site, or a `robots.txt` with `Disallow: /`, can take a site out of Google without anything looking broken. Once a day per site (two requests, plus redirects), Sentinel checks three things on the homepage: the `robots` and `googlebot` meta tags, the `X-Robots-Tag` header, and whether `robots.txt` keeps Googlebot from crawling the page.
 
 The first check only records the state, because some sites are hidden on purpose; the reasons are listed on the site card. After that, each new reason alerts once. If the page or `robots.txt` cannot be read, the last known state is kept. The check does not affect the security grade.
 

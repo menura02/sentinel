@@ -3,6 +3,8 @@
  * comes back, and resolved when a later check of the same subject is clean.
  */
 
+import { closeIncident, openIncident } from './alerts/security-incidents.js';
+
 /**
  * Records one scan of a site for one kind of finding.
  * @param {D1Database} db
@@ -11,11 +13,11 @@
  * @param {{ subject: string, severity: string }[]} found  subjects found now
  * @param {string[]} clean  subjects checked and found clean now
  * @param {number} now
- * @returns {Promise<string[]>}  subjects that are new or reopened
+ * @returns {Promise<{ opened: string[], resolved: string[] }>}  subjects that are new or reopened, and those that ended
  */
 export async function recordFindings(db, siteId, kind, found, clean, now) {
-  const [opened] = await recordScans(db, kind, [{ siteId, found, clean }], now);
-  return opened;
+  const [result] = await recordScans(db, kind, [{ siteId, found, clean }], now);
+  return result;
 }
 
 /**
@@ -26,7 +28,7 @@ export async function recordFindings(db, siteId, kind, found, clean, now) {
  * @param {{ siteId: number, found: { subject: string, severity: string }[], clean: string[] }[]} scans
  * @param {number} now
  * @param {D1PreparedStatement[]} [extra]  other writes to send in the same batch
- * @returns {Promise<string[][]>}  per scan, the subjects that are new or reopened
+ * @returns {Promise<{ opened: string[], resolved: string[] }[]>}  per scan
  */
 export async function recordScans(db, kind, scans, now, extra = []) {
   /** @type {Map<number, Set<string>>} */
@@ -49,14 +51,17 @@ export async function recordScans(db, kind, scans, now, extra = []) {
   );
   const resolve = db.prepare('UPDATE findings SET resolved_at = ?4 WHERE site_id = ?1 AND kind = ?2 AND subject = ?3 AND resolved_at IS NULL');
   const statements = [...extra];
-  const opened = scans.map(({ siteId, found, clean }) => {
+  const outcome = scans.map(({ siteId, found, clean }) => {
     const open = /** @type {Set<string>} */ (openBySite.get(siteId));
+    const fresh = found.filter((f) => !open.has(f.subject));
+    const resolved = clean.filter((s) => open.has(s));
     statements.push(
       ...found.map((f) => upsert.bind(siteId, kind, f.subject, f.severity, now)),
-      ...clean.filter((s) => open.has(s)).map((s) => resolve.bind(siteId, kind, s, now)),
+      ...fresh.map((f) => openIncident(db, siteId, kind, f.subject, now, f.severity)),
+      ...resolved.flatMap((s) => [resolve.bind(siteId, kind, s, now), closeIncident(db, siteId, kind, s, now)]),
     );
-    return found.filter((f) => !open.has(f.subject)).map((f) => f.subject);
+    return { opened: fresh.map((f) => f.subject), resolved };
   });
   if (statements.length) await db.batch(statements);
-  return opened;
+  return outcome;
 }

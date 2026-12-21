@@ -2,7 +2,7 @@
 
 # Roadmap
 
-Every milestone below is done. The versions are planning milestones: there are no tagged releases yet.
+Every milestone up to v0.8 is done; v0.9 is in progress. The versions are planning milestones: there are no tagged releases yet.
 
 ```mermaid
 timeline
@@ -16,6 +16,7 @@ timeline
     v0.6 : Maintenance windows : Blocklists
     v0.7 : Phone alerts : Team roles
     v0.8 : D1 query budget : Script content : Search visibility
+    v0.9 : Safe requests : Change tracking : Vulnerability scan : Public status page
 ```
 
 ## Known gaps
@@ -98,3 +99,11 @@ Found while checking the documentation against the code:
 - [x] D1 query budget: a tick never goes over the free plan's 50 queries
 - [x] Script content changes on approved domains
 - [x] Search visibility alert: `noindex` or a `robots.txt` that blocks the site
+
+### v0.9: security monitoring
+
+- [x] Foundation: requests only to public addresses, a history of security problems, and a message when a problem is resolved
+- [ ] Change tracking: scripts, iframes and outside domains on the page, with approval
+- [ ] Security score: how it is calculated, how to fix each item, and "unknown" for what could not be measured
+- [ ] Vulnerability scan: JavaScript libraries and their versions, compared with OSV
+- [ ] Incident history with charts, and a public status page that shows availability only

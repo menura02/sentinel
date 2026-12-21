@@ -23,6 +23,8 @@ const PAYLOADS = {
   script_changed: { ...site, files: ['https://cdn.example/app.js'], more: 2 },
   search_blocked: { ...site, reasons: ['noindex_meta', 'noindex_header', 'robots_txt'] },
   test: {},
+  private_address: { ...site, host: 'shop.example', addresses: ['10.0.0.5'] },
+  resolved: { ...site, items: [{ kind: 'script_domain', subject: 'cdn.example' }, { kind: 'ssl_expiring', subject: '' }], more: 1 },
   dns_changed: { ...site, host: 'shop.example', changes: ['A 203.0.113.9'] },
   exposed_file: { ...site, paths: ['/.env'] },
   unexpected_cert: { ...site, domain: 'shop.example', issuers: ['Example CA'], subdomains: ['dev.shop.example'], more: 3 },

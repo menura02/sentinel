@@ -7,9 +7,9 @@
  * "port back" alert after recovery. Alerts go to the default channels.
  */
 import { CHECK_INTERVALS } from './db.js';
+import { canonicalHost, isPublicHost } from './net/address.js';
 
 const HOSTNAME = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.?$/;
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
 /**
  * A public host name or IP address, lower-cased, or null. Private, loopback and
@@ -18,33 +18,9 @@ const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
  */
 export function normalizeHost(input) {
   if (typeof input !== 'string') return null;
-  let host = input.trim().toLowerCase();
-  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
-  if (!host || host.length > 253) return null;
-  const v4 = host.match(IPV4);
-  if (v4) {
-    const [a, b, c, d] = v4.slice(1).map(Number);
-    if ([a, b, c, d].some((n) => n > 255)) return null;
-    if (a === 0 || a === 10 || a === 127 || a >= 224) return null;
-    if (a === 169 && b === 254) return null;
-    if (a === 172 && b >= 16 && b <= 31) return null;
-    if (a === 192 && b === 168) return null;
-    if (a === 100 && b >= 64 && b <= 127) return null;
-    return host;
-  }
-  if (host.includes(':')) {
-    if (!/^[0-9a-f:.]+$/.test(host)) return null;
-    try {
-      host = new URL(`http://[${host}]/`).hostname.slice(1, -1);
-    } catch {
-      return null;
-    }
-    if (host === '::' || host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || host.startsWith('::ffff:')) return null;
-    return host;
-  }
-  if (!HOSTNAME.test(host) || !host.includes('.')) return null;
-  if (host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return null;
-  return host.replace(/\.$/, '');
+  const host = canonicalHost(input.trim());
+  if (!host || !isPublicHost(host)) return null;
+  return host.includes(':') || HOSTNAME.test(host) ? host : null;
 }
 
 /**

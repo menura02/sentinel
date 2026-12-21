@@ -5,6 +5,7 @@
  * dropped: the content itself is never returned or stored, because it may be
  * a secret.
  */
+import { fetchPublic } from '../net/safe-fetch.js';
 import { USER_AGENT } from '../checks/page.js';
 
 const TIMEOUT_MS = 8_000;
@@ -69,8 +70,7 @@ export async function check(site, _env) {
   for (const { path, matches } of PATHS) {
     let response;
     try {
-      response = await fetch(origin + path, {
-        redirect: 'manual',
+      response = await fetchPublic(origin + path, {
         headers: { 'User-Agent': USER_AGENT, Range: `bytes=0-${SNIFF_BYTES - 1}` },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

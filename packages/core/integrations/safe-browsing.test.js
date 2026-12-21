@@ -85,5 +85,7 @@ describe('through the integration runner', () => {
     expect(alerts.map((a) => a.payload)).toEqual([{ integration: 'safe_browsing', label: 'Google', code: 'flagged_unsafe', params: { site: 'Shop', threats: 'MALWARE' } }]);
     const text = renderAlert('integration', alerts[0].payload, 'tr').text;
     expect(text).toContain('"Shop" sitesini güvenli değil olarak işaretledi (MALWARE)');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+    expect((await runIntegrationsJob(env, t0 + 864e5, 20)).alerts).toMatchObject([{ type: 'resolved', siteId: 1, payload: { items: [{ kind: 'unsafe' }] } }]);
   });
 });

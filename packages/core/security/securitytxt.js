@@ -4,12 +4,14 @@
  * Contact: line; an Expires: date in the past makes it 'expired'. Only that
  * result is kept, not the file.
  */
+import { requestsOf, safeFetch } from '../net/safe-fetch.js';
 import { readText, USER_AGENT } from '../checks/page.js';
 
-export const REQUESTS = 2;
+const MAX_REDIRECTS = 2;
 const TIMEOUT_MS = 8_000;
 const MAX_BYTES = 32 * 1024;
 const PATHS = ['/.well-known/security.txt', '/security.txt'];
+export const REQUESTS = PATHS.length * (1 + MAX_REDIRECTS);
 
 /**
  * @param {string} text
@@ -38,11 +40,13 @@ export async function check(site, _env, options = {}) {
   let requests = 0;
   let unreachable = 0;
   for (const path of PATHS) {
-    requests++;
     let response;
     try {
-      response = await fetch(origin + path, { redirect: 'follow', headers: { 'User-Agent': USER_AGENT, Accept: 'text/plain' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch {
+      const result = await safeFetch(origin + path, { headers: { 'User-Agent': USER_AGENT, Accept: 'text/plain' }, signal: AbortSignal.timeout(TIMEOUT_MS) }, { maxRedirects: MAX_REDIRECTS });
+      response = result.response;
+      requests += result.requests;
+    } catch (err) {
+      requests += requestsOf(err);
       unreachable++;
       continue;
     }
@@ -60,6 +64,6 @@ export async function check(site, _env, options = {}) {
     if (result) return { ok: result === 'ok', metrics: { security_txt: result, requests }, findings: [] };
   }
   // when every request failed, the answer is unknown rather than missing
-  const value = unreachable === requests ? null : 'missing';
+  const value = unreachable === PATHS.length ? null : 'missing';
   return { ok: value !== 'missing', metrics: { security_txt: value, requests }, findings: [] };
 }

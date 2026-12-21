@@ -21,6 +21,7 @@ erDiagram
         text keyword
         int maintenance
         int active "0 = paused"
+        int private_dns "1 = name resolves to a private address"
         text auth_secret "secret name only"
     }
     site_state {
@@ -44,6 +45,7 @@ erDiagram
         int id PK
         int site_id FK
         text kind "down, keyword"
+        text severity
         text cause
         int opened_at
         int closed_at "empty while open"
@@ -72,6 +74,7 @@ erDiagram
     sites ||--o{ lookalikes : "similar domains"
     sites ||--o{ findings : "open problems"
     sites ||--o{ scores : "one grade a day"
+    sites ||--o{ security_incidents : "history of problems"
     script_files {
         int site_id PK
         text url PK
@@ -92,6 +95,16 @@ erDiagram
         text subject "for example /.env"
         text severity
         int resolved_at "empty while open"
+    }
+    security_incidents {
+        int id PK
+        int site_id FK
+        text kind
+        text subject
+        text severity "critical, high, medium, low"
+        int opened_at
+        int closed_at "empty while open"
+        int clear_since "gone, not yet long enough to close"
     }
     scores {
         int site_id PK
@@ -179,6 +192,7 @@ erDiagram
 | `cert_baseline` | known certificate issuers and subdomains | with the site |
 | `lookalikes` | variants of the domain and whether they are registered | with the site |
 | `findings` | security problems with first seen, last seen and resolved dates | with the site |
+| `security_incidents` | every time a security problem opened and closed; unlike `findings`, a problem that returns gets a new row | with the site |
 | `scores` | grade, points and issues per day | with the site |
 | `channels` | alert channels, by secret name | until deleted |
 | `site_channels` | which sites use which channels | with either side |
@@ -204,7 +218,7 @@ Deleting a site deletes its history (`ON DELETE CASCADE`). Its rows in `events` 
 
 ## Changing the schema
 
-1. Add the next numbered file, for example `migrations/0032_<name>.sql`. Never edit a migration that is already merged.
+1. Add the next numbered file, for example `migrations/0033_<name>.sql`. Never edit a migration that is already merged.
 2. Apply it locally: `npm run db:migrate:local`.
 3. A new value in a `CHECK (… IN (…))` list needs a table rebuild, because SQLite cannot alter the constraint. `0021_safe_browsing.sql` is an example.
 4. Add the table to this page. A test fails if one is missing.

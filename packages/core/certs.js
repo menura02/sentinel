@@ -5,6 +5,7 @@
  * approved, and a subdomain seen for the first time is added to the list; both
  * send one unexpected_cert alert.
  */
+import { closeIncident, openIncident } from './alerts/security-incidents.js';
 import { check as ctCheck, REQUESTS } from './security/ct.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -59,6 +60,7 @@ export async function runCertWatchJob(env, now, budget) {
   const seenSubdomains = metrics.subdomains.filter((v) => known.has(`subdomain ${v}`));
   await db.batch([
     ...newIssuers.map((v) => (firstScan ? insert.bind(site.id, 'issuer', v, 'approved', now, now) : insert.bind(site.id, 'issuer', v, 'pending', now, null))),
+    ...(firstScan ? [] : newIssuers.map((v) => openIncident(db, Number(site.id), 'cert_issuer', v, now))),
     ...newSubdomains.map((v) => insertSubdomain.bind(site.id, v, now)),
     ...seenIssuers.map((v) => touch.bind(site.id, 'issuer', v, now)),
     ...seenSubdomains.map((v) => touch.bind(site.id, 'subdomain', v, now)),
@@ -108,13 +110,13 @@ export async function reviewCertEntry(db, siteId, kind, value, action, now) {
           .prepare("UPDATE cert_baseline SET status = 'approved', approved_at = ?4 WHERE site_id = ?1 AND kind = ?2 AND value = ?3 AND kind = 'issuer'")
           .bind(siteId, kind, value, now)
       : db.prepare('DELETE FROM cert_baseline WHERE site_id = ?1 AND kind = ?2 AND value = ?3').bind(siteId, kind, value);
-  const result = await statement.run();
+  const [result] = await db.batch([statement, ...(kind === 'issuer' ? [closeIncident(db, siteId, 'cert_issuer', value, now)] : [])]);
   if (result.meta.changes > 0 && action === 'remove' && kind === 'subdomain') {
     // A subdomain that is no longer watched cannot stay an open takeover risk.
-    await db
-      .prepare("UPDATE findings SET resolved_at = ?3 WHERE site_id = ?1 AND kind = 'takeover' AND subject = ?2 AND resolved_at IS NULL")
-      .bind(siteId, value, now)
-      .run();
+    await db.batch([
+      db.prepare("UPDATE findings SET resolved_at = ?3 WHERE site_id = ?1 AND kind = 'takeover' AND subject = ?2 AND resolved_at IS NULL").bind(siteId, value, now),
+      closeIncident(db, siteId, 'takeover', value, now),
+    ]);
   }
   return result.meta.changes > 0;
 }

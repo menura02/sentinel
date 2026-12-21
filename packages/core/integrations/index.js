@@ -4,7 +4,7 @@
  * Every module exports check(config, env) → { status, metrics, alerts } plus
  * REQUESTS, the most outbound requests one run can make. An integration alert
  * is sent when it first appears and again only after it has cleared, so a
- * standing problem does not repeat every day.
+ * standing problem does not repeat every day. Its end is reported once too.
  */
 import * as brevo from './brevo.js';
 import * as domainExpiry from './domain-expiry.js';
@@ -13,6 +13,7 @@ import * as gsc from './gsc.js';
 import * as hibp from './hibp.js';
 import * as safeBrowsing from './safe-browsing.js';
 import { normalizeDomain } from './doh.js';
+import { closeIncident, openIncident, resolvedAlert } from '../alerts/security-incidents.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -210,17 +211,39 @@ export async function runIntegrationsJob(env, now, budget) {
   const current = result.status === 'error' ? previous : new Set(result.alerts.map((a) => a.key));
   const fresh = result.status === 'error' ? [] : result.alerts.filter((a) => !previous.has(a.key));
 
-  await env.DB.prepare('UPDATE integrations SET last_run_at = ?2, status = ?3, metrics = ?4, alert_keys = ?5 WHERE id = ?1')
-    .bind(row.id, now, result.status, JSON.stringify(result.metrics), JSON.stringify([...current]))
-    .run();
+  const problems = new Set([...current].map(problemOf));
+  const before = new Set([...previous].map(problemOf));
+  const gone = [...before].filter((p) => !problems.has(p));
+  // Safe Browsing keeps its own incidents, one per site (kind `unsafe`).
+  const recorded = row.site_id != null && row.type !== 'safe_browsing';
+  await env.DB.batch([
+    env.DB.prepare('UPDATE integrations SET last_run_at = ?2, status = ?3, metrics = ?4, alert_keys = ?5 WHERE id = ?1')
+      .bind(row.id, now, result.status, JSON.stringify(result.metrics), JSON.stringify([...current])),
+    ...(recorded ? [...problems].filter((p) => !before.has(p)).map((p) => openIncident(env.DB, row.site_id, 'integration', `${row.type}:${p}`, now)) : []),
+    ...(recorded ? gone.map((p) => closeIncident(env.DB, row.site_id, 'integration', `${row.type}:${p}`, now)) : []),
+  ]);
+  const label = integration.config.domain ?? integration.config.property ?? ({ brevo: 'Brevo', safe_browsing: 'Google' }[row.type] ?? '');
+  const resolved =
+    row.type === 'safe_browsing'
+      ? gone.flatMap((p) => resolvedAlert(Number(p.split(':')[1]), [{ kind: 'unsafe', subject: '' }], `unsafe:${now}`))
+      : resolvedAlert(row.site_id ?? null, gone.map((p) => ({ kind: 'integration', subject: `${row.type}:${p}` })), `integration:${row.id}:${now}`, { label });
 
   return {
     requests: Math.min(result.requests ?? module.REQUESTS, module.REQUESTS),
-    alerts: fresh.map((a) => ({
+    alerts: [...fresh.map((a) => ({
       dedupKey: `integration:${row.id}:${a.key}:${now}`,
       type: /** @type {const} */ ('integration'),
       siteId: row.site_id ?? null,
-      payload: { integration: row.type, label: integration.config.domain ?? integration.config.property ?? ({ brevo: 'Brevo', safe_browsing: 'Google' }[row.type] ?? ''), code: a.code, params: a.params ?? {} },
-    })),
+      payload: /** @type {any} */ ({ integration: row.type, label, code: a.code, params: a.params ?? {} }),
+    })), ...resolved],
   };
+}
+
+/**
+ * The problem behind an alert key. The domain expiry key changes as the date
+ * gets closer (`domain_expiring:30`, then `:14`), but it is one problem.
+ * @param {string} key
+ */
+function problemOf(key) {
+  return key.startsWith('domain_expiring:') ? 'domain_expiring' : key;
 }

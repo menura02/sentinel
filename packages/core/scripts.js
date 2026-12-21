@@ -1,27 +1,28 @@
 /**
  * D1 queries for the script baseline (approved and pending script domains).
  */
+import { closeIncident, reviewAndClose } from './alerts/security-incidents.js';
+import { openIncidentsStatement } from './page-incidents.js';
 
 /**
- * Loads the known domains for the given sites.
+ * Loads what the page checks compare with, in one query: each site's known
+ * script domains and its open incidents.
  * @param {D1Database} db
  * @param {number[]} siteIds
- * @returns {Promise<Map<number, string[]>>}
+ * @returns {Promise<{ domains: Map<number, string[]>, incidents: Map<number, import('./page-incidents.js').OpenIncident[]> }>}
  */
 export async function loadBaselines(db, siteIds) {
-  /** @type {Map<number, string[]>} */
-  const map = new Map();
-  if (siteIds.length === 0) return map;
-  const { results } = await db
-    .prepare('SELECT site_id, domain FROM script_baseline WHERE site_id IN (SELECT value FROM json_each(?1))')
-    .bind(JSON.stringify(siteIds))
-    .all();
-  for (const row of results) {
-    const list = map.get(row.site_id) ?? [];
-    list.push(row.domain);
-    map.set(row.site_id, list);
-  }
-  return map;
+  const domains = new Map();
+  const incidents = new Map();
+  if (siteIds.length === 0) return { domains, incidents };
+  const [baseline, open] = await db.batch([
+    db.prepare('SELECT site_id, domain FROM script_baseline WHERE site_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(siteIds)),
+    openIncidentsStatement(db, siteIds),
+  ]);
+  const add = (map, key, value) => map.set(key, [...(map.get(key) ?? []), value]);
+  for (const row of baseline.results) add(domains, row.site_id, row.domain);
+  for (const row of open.results) add(incidents, row.site_id, { kind: row.kind, subject: row.subject, clear_since: row.clear_since });
+  return { domains, incidents };
 }
 
 /**
@@ -77,6 +78,5 @@ export async function reviewScriptDomain(db, siteId, domain, action, now) {
     action === 'approve'
       ? db.prepare("UPDATE script_baseline SET status = 'approved', approved_at = ?3 WHERE site_id = ?1 AND domain = ?2").bind(siteId, domain, now)
       : db.prepare('DELETE FROM script_baseline WHERE site_id = ?1 AND domain = ?2').bind(siteId, domain);
-  const result = await statement.run();
-  return result.meta.changes > 0;
+  return reviewAndClose(db, statement, closeIncident(db, siteId, 'script_domain', domain, now));
 }

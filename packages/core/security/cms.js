@@ -3,11 +3,12 @@
  * generator meta tag and compares it with the latest release from the
  * WordPress.org API. A page that announces no version is not judged.
  */
+import { MAX_REDIRECTS } from '../net/safe-fetch.js';
 import { fetchPage, readText, USER_AGENT } from '../checks/page.js';
 
 export const LATEST_URL = 'https://api.wordpress.org/core/version-check/1.7/';
-/** Homepage (allowing for one redirect) and the WordPress.org lookup. */
-export const REQUESTS = 3;
+/** Homepage with its redirects, and the WordPress.org lookup. */
+export const REQUESTS = 2 + MAX_REDIRECTS;
 const TIMEOUT_MS = 10_000;
 
 /**
@@ -68,7 +69,7 @@ export async function fetchLatestWordPress() {
  */
 export async function check(site, _env, options = {}) {
   const page = await fetchPage(site.url, { readBody: true });
-  let requests = 2;
+  let requests = page.requests ?? 1;
   if (page.status === null || page.status >= 400 || page.body === null) {
     return { ok: true, metrics: { checked: false, cms: null, version: null, latest: null, requests }, findings: [] };
   }

@@ -63,7 +63,7 @@ describe('check', () => {
     const result = await check(site, {}, { known: new Map([['https://shop.example/a.js', { hash: 'f'.repeat(64), last_seen: 1 }]]) });
     expect(result.ok).toBe(false);
     expect(result.findings).toEqual([{ type: 'script_changed', url: 'https://shop.example/a.js' }]);
-    expect(result.metrics.requests).toBe(4);
+    expect(result.metrics.requests).toBe(3);
     expect(JSON.stringify(result)).not.toContain('evil()');
   });
 
@@ -73,8 +73,9 @@ describe('check', () => {
     const known = new Map(names.slice(0, 6).map((n, i) => [n, { hash: 'x', last_seen: 100 - i }]));
     const { metrics } = await check(site, {}, { known });
     expect(metrics.files?.map((f) => f.url)).toEqual([...names.slice(6), names[5], names[4]]);
-    expect(metrics.requests).toBe(REQUESTS);
-    expect(mock.mock.calls.length).toBeLessThanOrEqual(REQUESTS);
+    expect(metrics.requests).toBe(1 + MAX_FILES);
+    expect(mock).toHaveBeenCalledTimes(1 + MAX_FILES);
+    expect(REQUESTS).toBeGreaterThanOrEqual(1 + MAX_FILES);
   });
 
   it('starts no further file once enough has been downloaded', async () => {

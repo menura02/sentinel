@@ -24,7 +24,7 @@ describe('script baseline', () => {
       { domain: 'a.example', status: 'approved', first_seen: t0, last_seen: t0 + 1, approved_at: t0 },
       { domain: 'cdn.example', status: 'approved', first_seen: t0, last_seen: t0, approved_at: t0 },
     ]);
-    expect((await loadBaselines(db, [siteId])).get(siteId).sort()).toEqual(['a.example', 'cdn.example', 'evil.example']);
+    expect((await loadBaselines(db, [siteId])).domains.get(siteId).sort()).toEqual(['a.example', 'cdn.example', 'evil.example']);
 
     expect(await reviewScriptDomain(db, siteId, 'evil.example', 'approve', t0 + 2)).toBe(true);
     expect(await reviewScriptDomain(db, siteId, 'cdn.example', 'remove', t0 + 2)).toBe(true);
@@ -33,6 +33,6 @@ describe('script baseline', () => {
   });
 
   it('returns an empty map for no sites', async () => {
-    expect((await loadBaselines(db, [])).size).toBe(0);
+    expect(await loadBaselines(db, [])).toEqual({ domains: new Map(), incidents: new Map() });
   });
 });
