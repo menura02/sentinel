@@ -107,7 +107,7 @@ The free plan allows only 5 Cron Triggers per account, so Sentinel uses a single
 3. If the request fails, **retry once after a few seconds** in the same invocation.
 4. Write the result to `checks` and update `site_state`.
 5. Evaluate the alert rules (below) and open or close incidents.
-6. Queue the alerts, then run the daily jobs that are due. Each job runs on its own: if one fails, its error is logged, the rest wait for the next tick, and the alerts already queued are still sent.
+6. Queue the alerts, then run the daily jobs that are due and fit the request and query limits. Each job runs on its own: if one fails, its error is logged, the rest wait for the next tick, and the alerts already queued are still sent.
 7. Send notifications to the site's channels and log them in `events`, so the same alert is never sent twice.
 
 ### Alert rules
@@ -261,6 +261,7 @@ To enable it, add a "Google Safe Browsing / Web Risk" integration in the dashboa
 
 - **SSL expiry:** Cloudflare Workers cannot read a remote site's TLS certificate directly. Sentinel looks up the latest certificate in public Certificate Transparency logs ([crt.sh](https://crt.sh)) once a day. Sites on `*.pages.dev` are skipped because Cloudflare renews their certificates automatically.
 - **Subrequest limit:** on the free plan, one Worker invocation can make at most 50 outbound requests. Sentinel caps the number of due sites per tick and spreads daily jobs across ticks: broken-link scanning, for example, covers **one** site per tick (up to 20 links).
+- **D1 query limit:** on the free plan, one Worker invocation can also make at most [50 D1 queries](https://developers.cloudflare.com/d1/platform/limits/); a batch counts as one. The worker counts its queries, keeps enough for sending alerts, and leaves out a daily job that could go over the limit. The daily jobs start with a different one every minute, so each gets its turn.
 - **Email:** alerts are sent with Cloudflare's `send_email` binding, which delivers only to addresses verified in Email Routing. This requires a domain with Email Routing enabled in your Cloudflare account. Per-site email channels must also be verified there.
 - **Single location:** Sentinel's own checks run from one location; outages can optionally be confirmed from elsewhere (see [Alert reliability](#alert-reliability)).
 
@@ -588,6 +589,11 @@ Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of 
 **v0.7: phone alerts and team access**
 - [x] ntfy and Pushover channels, with outage alerts at the highest priority and optional Pushover emergency repeats
 - [x] Team roles (admin and read-only) and API access with Cloudflare Access service tokens
+
+**v0.8: free plan safety and silent changes**
+- [x] D1 query budget: a tick never goes over the free plan's 50 queries
+- [ ] Script content changes on approved domains
+- [ ] Search visibility alert: `noindex` or a `robots.txt` that blocks the site
 
 ## License
 

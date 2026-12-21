@@ -3,7 +3,7 @@
  * watch: a few subdomains per tick, the ones checked longest ago first.
  */
 import { check as takeoverCheck, REQUESTS } from './security/takeover.js';
-import { recordFindings } from './findings.js';
+import { recordScans } from './findings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_PER_TICK = 5;
@@ -28,6 +28,11 @@ export async function runTakeoverJob(env, now, budget) {
     .bind(now - DAY, limit)
     .all();
 
+  if (results.length === 0) return { requests: 0, alerts: [] };
+
+  const markChecked = db.prepare("UPDATE cert_baseline SET checked_at = ?3 WHERE site_id = ?1 AND kind = 'subdomain' AND value = ?2");
+  const marks = [];
+  const scans = [];
   let requests = 0;
   /** @type {import('./alerts/outbox.js').Alert[]} */
   const alerts = [];
@@ -36,14 +41,14 @@ export async function runTakeoverJob(env, now, budget) {
     const subdomain = String(row.subdomain);
     const { metrics, findings } = await takeoverCheck(subdomain, env);
     requests += metrics.requests;
-    await db
-      .prepare("UPDATE cert_baseline SET checked_at = ?3 WHERE site_id = ?1 AND kind = 'subdomain' AND value = ?2")
-      .bind(siteId, subdomain, now)
-      .run();
-    if (!metrics.checked) continue;
-    const opened = await recordFindings(db, siteId, 'takeover', findings, findings.length ? [] : [subdomain], now);
-    if (opened.length) {
-      const f = findings[0];
+    marks.push(markChecked.bind(siteId, subdomain, now));
+    if (metrics.checked) scans.push({ siteId, subdomain, found: findings, clean: findings.length ? [] : [subdomain] });
+  }
+
+  const opened = await recordScans(db, 'takeover', scans, now, marks);
+  scans.forEach(({ siteId, subdomain, found }, i) => {
+    if (opened[i].length) {
+      const f = found[0];
       alerts.push({
         dedupKey: `takeover:${siteId}:${subdomain}:${now}`,
         type: /** @type {const} */ ('takeover'),
@@ -51,6 +56,6 @@ export async function runTakeoverJob(env, now, budget) {
         payload: { subdomain, service: f.service, cname: f.cname },
       });
     }
-  }
+  });
   return { requests, alerts };
 }

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../../test/d1.js';
 import { FakeHTMLRewriter } from '../../../test/htmlrewriter.js';
 import worker from './index.js';
+import { runHttpsRedirectJob } from '../../../packages/core/daily.js';
 import { MAX_SITES_PER_TICK, RETRY_DELAY_MS, runTick, SUBREQUEST_LIMIT } from './tick.js';
 
 const MINUTE = 60_000;
@@ -468,7 +469,7 @@ describe('cookies, version leaks and the HTTPS redirect', () => {
       return new Response('', { status: 503 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0 + MINUTE, { sleep: async () => {} });
+    await runTick({ DB: db, TELEGRAM_BOT_TOKEN: 't', ALERT_TELEGRAM_OPS: '1' }, t0 + MINUTE, { sleep: async () => {}, jobs: [runHttpsRedirectJob] });
 
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(SUBREQUEST_LIMIT);
     expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith('http://'))).toHaveLength(3);
