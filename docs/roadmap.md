@@ -103,7 +103,7 @@ Found while checking the documentation against the code:
 ### v0.9: security monitoring
 
 - [x] Foundation: requests only to public addresses, a history of security problems, and a message when a problem is resolved
-- [ ] Change tracking: scripts, iframes and outside domains on the page, with approval
+- [x] Change tracking: scripts, iframes and outside domains on the page, with approval
 - [ ] Security score: how it is calculated, how to fix each item, and "unknown" for what could not be measured
 - [ ] Vulnerability scan: JavaScript libraries and their versions, compared with OSV
 - [ ] Incident history with charts, and a public status page that shows availability only

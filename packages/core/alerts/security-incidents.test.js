@@ -56,6 +56,7 @@ describe('resolved alert', () => {
       { kind: 'seo_spam', subject: 'cloaking' },
       { kind: 'search_blocked', subject: 'robots_txt' },
       { kind: 'dnsbl', subject: 'spamcop:192.0.2.1' },
+      { kind: 'page_resource', subject: 'inline_script #1a2b3c4d' },
       { kind: 'integration', subject: 'email_dns:dkim_missing:s1' },
     ];
     for (const lang of /** @type {const} */ (['tr', 'en'])) {

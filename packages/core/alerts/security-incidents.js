@@ -11,6 +11,7 @@
 export const SEVERITY = /** @type {const} */ ({
   script_domain: 'critical',
   script_changed: 'high',
+  page_resource: 'high',
   dns_record: 'high',
   cert_issuer: 'high',
   private_address: 'high',
@@ -63,11 +64,11 @@ export function closeIncident(db, siteId, kind, subject, now) {
  * closes its incident. No "resolved" alert: the person did it themselves.
  * @param {D1Database} db
  * @param {D1PreparedStatement} write
- * @param {D1PreparedStatement} close
+ * @param {...D1PreparedStatement} close
  * @returns {Promise<boolean>}  whether the write changed a row
  */
-export async function reviewAndClose(db, write, close) {
-  const [result] = await db.batch([write, close]);
+export async function reviewAndClose(db, write, ...close) {
+  const [result] = await db.batch([write, ...close]);
   return result.meta.changes > 0;
 }
 

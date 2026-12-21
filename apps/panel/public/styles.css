@@ -348,6 +348,7 @@ dialog::backdrop {
     padding: .5rem .75rem;
   }
 }
+#resources-approve-all, #resources-known { margin-top: 1rem; }
 .script-domain { font-family: var(--font-mono); overflow-wrap: anywhere; }
 
 /* ---------- site detail page ---------- */

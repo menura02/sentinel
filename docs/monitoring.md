@@ -56,6 +56,7 @@ stateDiagram-v2
 | **API check failed** | counts as **Down**: the status is not one of the expected codes, the response is not JSON, or a JSON assertion does not hold |
 | **Header lost** | a security header present in the previous check is missing |
 | **New script domain** | the page loads a script from a domain not in its approved list |
+| **New on the page** | the daily scan finds a new script or inline script, a changed inline script, or an iframe, stylesheet, form target or embed from an unknown domain |
 | **Script content changed** | a script file that was unchanged for 7 daily scans now has different content |
 | **Weak cookie** | a cookie is missing `Secure`, `HttpOnly` or `SameSite` |
 | **No HTTPS redirect** | `http://` does not redirect to `https://` (checked daily) |

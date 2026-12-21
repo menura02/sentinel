@@ -170,7 +170,9 @@ export async function listSites(db, now = Date.now()) {
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest, st.search_blocked,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending')
-                + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed') AS scripts_pending,
+                + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed')
+                + (SELECT COUNT(*) FROM page_resources pr WHERE pr.site_id = s.id AND pr.status = 'pending'
+                      AND NOT (pr.kind IN ('script', 'iframe') AND EXISTS (SELECT 1 FROM script_baseline b2 WHERE b2.site_id = s.id AND b2.status = 'pending' AND b2.domain = pr.host))) AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
               (SELECT COUNT(*) FROM cert_baseline c WHERE c.site_id = s.id AND c.status = 'pending') AS certs_pending,
@@ -212,7 +214,9 @@ export async function getSite(db, id, now = Date.now()) {
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
               st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest, st.search_blocked,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending')
-                + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed') AS scripts_pending,
+                + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed')
+                + (SELECT COUNT(*) FROM page_resources pr WHERE pr.site_id = s.id AND pr.status = 'pending'
+                      AND NOT (pr.kind IN ('script', 'iframe') AND EXISTS (SELECT 1 FROM script_baseline b2 WHERE b2.site_id = s.id AND b2.status = 'pending' AND b2.domain = pr.host))) AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
               (SELECT COUNT(*) FROM dns_baseline d WHERE d.site_id = s.id AND d.status = 'pending') AS dns_pending,
               (SELECT COUNT(*) FROM cert_baseline c WHERE c.site_id = s.id AND c.status = 'pending') AS certs_pending,

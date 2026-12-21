@@ -69,6 +69,7 @@ erDiagram
 erDiagram
     sites ||--o{ script_baseline : "script domains"
     sites ||--o{ script_files : "script contents"
+    sites ||--o{ page_resources : "what the page loads"
     sites ||--o{ dns_baseline : "DNS records"
     sites ||--o{ cert_baseline : "issuers, subdomains"
     sites ||--o{ lookalikes : "similar domains"
@@ -81,6 +82,13 @@ erDiagram
         text approved_hash "SHA-256"
         text current_hash
         text status
+    }
+    page_resources {
+        int site_id PK
+        text kind PK "script, inline_script, iframe, style, form, embed"
+        text key PK "address without changing parts"
+        text status "learning, approved, pending, ignored"
+        text current_hash "inline scripts only"
     }
     dns_baseline {
         int site_id PK
@@ -188,6 +196,7 @@ erDiagram
 | `maintenance_windows` | planned maintenance | one-off windows: 30 days after they end |
 | `script_baseline` | known script and iframe domains | with the site |
 | `script_files` | hash and review state of each script file | with the site; files no longer seen are dropped after 30 days |
+| `page_resources` | what the homepage loads and its review state; inline scripts as a hash | with the site; items not seen for a year are dropped |
 | `dns_baseline` | known DNS records | with the site |
 | `cert_baseline` | known certificate issuers and subdomains | with the site |
 | `lookalikes` | variants of the domain and whether they are registered | with the site |
@@ -218,7 +227,7 @@ Deleting a site deletes its history (`ON DELETE CASCADE`). Its rows in `events` 
 
 ## Changing the schema
 
-1. Add the next numbered file, for example `migrations/0033_<name>.sql`. Never edit a migration that is already merged.
+1. Add the next numbered file, for example `migrations/0034_<name>.sql`. Never edit a migration that is already merged.
 2. Apply it locally: `npm run db:migrate:local`.
 3. A new value in a `CHECK (… IN (…))` list needs a table rebuild, because SQLite cannot alter the constraint. `0021_safe_browsing.sql` is an example.
 4. Add the table to this page. A test fails if one is missing.

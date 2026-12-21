@@ -94,6 +94,7 @@ curl -X POST https://sentinel-panel.pages.dev/api/sites \
 |---|---|
 | `GET`, `POST /api/sites/:id/scripts` | `{ "domain": "cdn.example.com", "action": "approve" \| "remove" }` |
 | `GET`, `POST /api/sites/:id/script-files` | `{ "url": "https://…/app.js", "action": "approve" \| "ignore" \| "watch" }` |
+| `GET`, `POST /api/sites/:id/resources` | `{ "action": "approve" \| "ignore" \| "watch", "items": [{ "kind": "script", "key": "shop.example/app.js" }] }`, up to 300 items as listed by `GET`; `ignore` and `watch` are for inline scripts |
 | `GET`, `POST /api/sites/:id/dns` | `{ "type": "A", "value": "192.0.2.1", "action": "approve" \| "remove" }` |
 | `GET`, `POST /api/sites/:id/certs` | `{ "kind": "issuer" \| "subdomain", "value": "…", "action": "approve" \| "remove" }`; subdomains can only be removed |
 

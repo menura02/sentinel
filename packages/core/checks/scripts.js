@@ -8,10 +8,11 @@
  * domain or keep it flagged.
  */
 import { fetchPage } from './page.js';
+import { resolveBase } from './resources.js';
 
 /**
  * Domains (lower-case host names) of external scripts and iframes in the HTML.
- * Relative sources resolve against the page URL, so the site's own host counts too.
+ * Relative sources resolve against the page URL (or its <base>), so the site's own host counts too.
  * Returns null when HTMLRewriter is not available (outside the Workers runtime).
  * @param {string} html
  * @param {string} baseUrl
@@ -21,15 +22,23 @@ export async function extractScriptDomains(html, baseUrl) {
   if (typeof HTMLRewriter === 'undefined') return null;
   /** @type {Set<string>} */
   const domains = new Set();
+  /** @type {string[]} */
+  const sources = [];
+  let base = null;
   const handler = {
     /** @param {{ getAttribute: (name: string) => string | null }} element */
     element(element) {
-      const host = hostOf(element.getAttribute('src'), baseUrl);
-      if (host) domains.add(host);
+      const src = element.getAttribute('src');
+      if (src) sources.push(src);
     },
   };
   // HTMLRewriter streams the document natively, which keeps CPU time low.
-  await new HTMLRewriter().on('script[src]', handler).on('iframe[src]', handler).transform(new Response(html)).arrayBuffer();
+  await new HTMLRewriter().on('base[href]', { element: (e) => { base ??= e.getAttribute('href'); } }).on('script[src]', handler).on('iframe[src]', handler).transform(new Response(html)).arrayBuffer();
+  const from = resolveBase(base, baseUrl);
+  for (const src of sources) {
+    const host = hostOf(src, from);
+    if (host) domains.add(host);
+  }
   return [...domains].sort();
 }
 
