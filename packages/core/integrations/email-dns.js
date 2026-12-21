@@ -4,6 +4,7 @@
  *
  * config: { domain: "example.com", dkim_selectors?: ["google", "mail"] }
  */
+import { evaluateDmarc, evaluateSpf } from '../security/email-auth.js';
 import { resolve, txtValues } from './doh.js';
 
 export const MAX_SELECTORS = 5;
@@ -25,18 +26,14 @@ export async function check(config, _env) {
   requests++;
   const spfLookup = await resolve(domain, 'TXT');
   if (!spfLookup.ok) return { status: 'error', metrics: { error: spfLookup.error }, alerts: [], requests };
-  const spf = txtValues(spfLookup.answers).filter((v) => /^v=spf1(\s|$)/i.test(v));
-  if (spf.length === 0) alerts.push({ key: 'spf_missing', code: 'spf_missing' });
-  else if (spf.length > 1) alerts.push({ key: 'spf_multiple', code: 'spf_multiple' });
-  else if (/(^|\s)\+?all(\s|$)/i.test(spf[0])) alerts.push({ key: 'spf_permissive', code: 'spf_permissive' });
+  const spf = evaluateSpf(txtValues(spfLookup.answers));
+  if (spf.result !== 'ok') alerts.push({ key: `spf_${spf.result}`, code: `spf_${spf.result}` });
 
   requests++;
   const dmarcLookup = await resolve(`_dmarc.${domain}`, 'TXT');
   if (!dmarcLookup.ok) return { status: 'error', metrics: { error: dmarcLookup.error }, alerts: [], requests };
-  const dmarc = txtValues(dmarcLookup.answers).find((v) => /^v=DMARC1(\s*;|$)/i.test(v)) ?? null;
-  const policy = dmarc ? (dmarc.match(/(?:^|;)\s*p\s*=\s*(none|quarantine|reject)/i)?.[1]?.toLowerCase() ?? null) : null;
-  if (!dmarc) alerts.push({ key: 'dmarc_missing', code: 'dmarc_missing' });
-  else if (policy === 'none' || policy === null) alerts.push({ key: 'dmarc_none', code: 'dmarc_none' });
+  const dmarc = evaluateDmarc(txtValues(dmarcLookup.answers));
+  if (dmarc.result === 'missing' || dmarc.result === 'none') alerts.push({ key: `dmarc_${dmarc.result}`, code: `dmarc_${dmarc.result}` });
 
   /** @type {Record<string, boolean>} */
   const dkim = {};
@@ -52,7 +49,7 @@ export async function check(config, _env) {
 
   return {
     status: alerts.length ? 'warn' : 'ok',
-    metrics: { spf: spf[0] ?? null, dmarc_policy: policy, dmarc: dmarc !== null, dkim },
+    metrics: { spf: spf.record, dmarc_policy: dmarc.policy, dmarc: dmarc.result !== 'missing', dkim },
     alerts,
     requests,
   };

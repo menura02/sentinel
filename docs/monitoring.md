@@ -75,7 +75,7 @@ stateDiagram-v2
 | **Lookalike domain** | a newly registered domain resembles yours |
 | **Blocklisted** | the site's IP address or domain appears in a DNS blocklist |
 | **Breach** | an address on your domain appears in a new data breach (HIBP integration) |
-| **Score dropped** | a site's security grade falls by one letter or more |
+| **Score dropped** | a site's security grade falls by one letter or more, but not when only Sentinel's rules changed |
 | **Resolved** | a problem from this list is gone; see [One alert when it starts, one when it ends](#one-alert-when-it-starts-one-when-it-ends) |
 
 Sites in maintenance mode are still checked, but no alerts are sent for them.

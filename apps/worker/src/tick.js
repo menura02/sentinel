@@ -486,6 +486,7 @@ async function checkSite(site, env, thresholds, sleep, baseline, budget) {
       error: uptime.metrics.error,
       keywordOk: keyword.metrics.keyword_ok,
       headers: headers.metrics.present,
+      headerValues: headers.metrics.values,
       failures: confirmation.failures,
       successes: confirmation.successes,
       // site_state.status holds the health (UP, DOWN, UNKNOWN); pause and

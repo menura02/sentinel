@@ -10,6 +10,7 @@ import { check as exposedCheck, REQUESTS as EXPOSED_REQUESTS } from './security/
 import { closeIncident, openIncident, resolvedAlert } from './alerts/security-incidents.js';
 import { recordFindings } from './findings.js';
 import { check as spamCheck, parseKeywords, REASONS as SPAM_REASONS, REQUESTS as SPAM_REQUESTS } from './security/seo-spam.js';
+import { measuredSql } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -166,7 +167,8 @@ export async function runExposedFilesJob(env, now, budget) {
 
   const { metrics, findings } = await exposedCheck(site, env);
   const { opened, resolved } = await recordFindings(env.DB, site.id, 'exposed_file', findings, metrics.clean, now);
-  await env.DB.prepare('UPDATE site_state SET exposed_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
+  const conclusive = metrics.exposed.length + metrics.clean.length === metrics.requests;
+  await env.DB.prepare(`UPDATE site_state SET exposed_checked_at = ?2, ${measuredSql('exposed', '?3')} WHERE site_id = ?1`).bind(site.id, now, conclusive ? now : null).run();
   const alerts = opened.length
     ? [{ dedupKey: `exposed_file:${site.id}:${now}`, type: /** @type {const} */ ('exposed_file'), siteId: site.id, payload: { paths: opened } }]
     : [];
@@ -197,7 +199,7 @@ export async function runSeoSpamJob(env, now, budget) {
 
   const setting = await env.DB.prepare("SELECT value FROM settings WHERE key = 'spam_keywords'").first();
   const { metrics, findings } = await spamCheck(site, env, { keywords: parseKeywords(/** @type {any} */ (setting?.value)) });
-  await env.DB.prepare('UPDATE site_state SET spam_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
+  await env.DB.prepare(`UPDATE site_state SET spam_checked_at = ?2, ${measuredSql('spam', '?3')} WHERE site_id = ?1`).bind(site.id, now, metrics.checked ? now : null).run();
   if (!metrics.checked) return { requests: metrics.requests, alerts: [] };
 
   const found = new Set(findings.map((f) => f.subject));

@@ -9,6 +9,7 @@
  */
 import { closeIncident, openIncident, resolvedAlert, reviewAndClose } from './alerts/security-incidents.js';
 import { check as filesCheck, REQUESTS } from './checks/script-files.js';
+import { measuredSql } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const LEARN_SCANS = 7;
@@ -77,7 +78,7 @@ export async function runScriptFilesJob(env, now, budget) {
        same_scans = excluded.same_scans, changes = excluded.changes, last_seen = excluded.last_seen,
        changed_at = COALESCE(excluded.changed_at, script_files.changed_at)`,
   );
-  const statements = [db.prepare('UPDATE site_state SET script_files_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now)];
+  const statements = [db.prepare(`UPDATE site_state SET script_files_checked_at = ?2, ${measuredSql('script_files', '?3')} WHERE site_id = ?1`).bind(site.id, now, metrics.files ? now : null)];
   const changed = [];
   const restored = [];
   for (const { url, hash } of metrics.files ?? []) {

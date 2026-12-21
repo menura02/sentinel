@@ -6,6 +6,7 @@
 import { check as cmsCheck, fetchLatestWordPress, REQUESTS } from './security/cms.js';
 import { resolvedAlert } from './alerts/security-incidents.js';
 import { recordFindings } from './findings.js';
+import { measuredSql } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -61,7 +62,7 @@ export async function runCmsJob(env, now, budget) {
     return { requests, alerts: [] };
   }
   await db
-    .prepare('UPDATE site_state SET cms_checked_at = ?2, cms_name = ?3, cms_version = ?4, cms_latest = ?5 WHERE site_id = ?1')
+    .prepare(`UPDATE site_state SET cms_checked_at = ?2, cms_name = ?3, cms_version = ?4, cms_latest = ?5, ${measuredSql('cms', '?2')} WHERE site_id = ?1`)
     .bind(site.id, now, metrics.cms, metrics.version, metrics.latest)
     .run();
   const { opened, resolved } = await recordFindings(db, site.id, 'outdated_cms', findings, findings.length ? [] : ['WordPress'], now);

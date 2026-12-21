@@ -155,18 +155,40 @@ Lookups go through DNS-over-HTTPS (up to ten per site). Only a listing code (`12
 
 ## Security score
 
-Each site gets an **A–F grade** that sums up its security checks:
+Each site gets an **A–F grade** that sums up its security checks. Every item has one of four results:
 
-| Weight | Checks |
+| Result | Meaning | Costs points |
+|---|---|---|
+| Passed | measured and fine | no |
+| To fix | measured and not fine | yes |
+| Unknown | could not be measured, or not yet | no |
+| Not applicable | does not concern this site, such as cookie flags on a page without cookies | no |
+
+The detail page lists all of them: the points each problem costs, how to fix it, why an item is unknown, and how many items were measured.
+
+| Weight | Items |
 |---|---|
 | Critical | exposed files, takeover risk, SEO spam, flagged unsafe, unapproved script domain |
-| High | HTTPS redirect, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, changed script awaiting review, blocklisted IP or domain |
-| Medium | other security headers, cookie flags, version leaks, DMARC policy |
-| Low | `security.txt` present |
+| High (−15) | HTTPS redirect, SSL connection, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, changed script or page resource awaiting review, blocklisted IP or domain |
+| Medium (−5) | SSL expiry, other security headers, cookie flags, version leaks, SPF, DMARC |
+| Low (−3) | `security.txt` |
 
-Any critical finding caps the grade at **F**. The grade appears on site cards, in the detail page and in monthly reports, and a drop of one letter or more triggers an alert.
+Each site starts at 100 points: 90 and above is A, 80 B, 70 C, 60 D, below that F. Each open finding costs its own points, so two blocklists cost twice. Any critical finding caps the grade at **F**. The grade appears on site cards, in the detail page and in monthly reports, and a drop of one letter or more triggers an alert.
 
-The grade is computed once a day per site (after the first page check), right after the `security.txt` check: `/.well-known/security.txt`, then `/security.txt`, which counts when it is plain text with a `Contact:` line and an `Expires:` date that has not passed. Each site starts at 100 points and loses 15 per high, 5 per medium and 3 per low issue: 90 and above is A, 80 B, 70 C, 60 D, below that F. DMARC counts only for sites that have an email DNS integration. Each day's grade and its issues are kept in `scores`.
+What some items look at:
+
+- **`Strict-Transport-Security`:** missing or `max-age=0` is high, less than 180 days is medium.
+- **`Content-Security-Policy`:** missing is high. Medium when it does not limit scripts, or allows `*`, `http:`, `https:`, `data:` or `'unsafe-inline'` without a nonce or hash. Only the response header is read, not a `<meta>` tag.
+- **`X-Frame-Options`:** `DENY` or `SAMEORIGIN`; `frame-ancestors` in the CSP counts too.
+- **`Referrer-Policy`:** `unsafe-url` and `no-referrer-when-downgrade` cost 3 points.
+- **SSL connection:** a Worker cannot read a certificate, but its request fails with status 525 or 526 when the certificate is not valid.
+- **SSL expiry:** 14 days or less costs points. The date comes from certificate logs, whose newest certificate may not be the installed one. When the logs do not answer, the item is unknown.
+- **SPF and DMARC:** looked up once a day for the site's registered domain (two DNS queries). SPF fails when it is missing, duplicated or allows everyone; DMARC fails when it is missing or `p=none`. On shared hosts such as `pages.dev` they do not apply, unless the site has an email DNS integration.
+- **Daily scans:** an item passes only after a run that could measure something, and turns unknown after 7 days without one.
+
+The grade is computed once a day per site (after the first page check), right after the `security.txt` check: `/.well-known/security.txt`, then `/security.txt`, which counts when it is plain text with a `Contact:` line and an `Expires:` date that has not passed. Each day's grade and items are kept in `scores`.
+
+The items are in `packages/core/security/score-rules.js`. When a change there can move the grade of a site that did not change, raise `RULES_VERSION`: the first grade under new rules never sends a "score dropped" alert.
 
 ```mermaid
 flowchart LR

@@ -1,32 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../test/d1.js';
+import { cleanScoreInput as clean, HEADER_VALUES } from '../../test/score-input.js';
 import { computeScore, gradeDrop } from './security/score.js';
 import { check as securityTxt, evaluate } from './security/securitytxt.js';
 import { loadScoreInput, runScoreJob } from './score.js';
+import { getSite, listSites } from './sites.js';
+import { CHECK_IDS, RULES_VERSION } from './security/score-rules.js';
 import { renderAlert, scoreIssue } from './alerts/messages.js';
 
 const DAY = 864e5;
 const t0 = Date.UTC(2026, 5, 10, 12);
 const ALL_HEADERS = ['Strict-Transport-Security', 'Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy'];
 
-/** @returns {import('./security/score.js').ScoreInput} */
-const clean = (over = {}) => ({
-  url: 'https://shop.example/',
-  headers: ALL_HEADERS,
-  cookies: [{ secure: true, httponly: true, samesite: 'Lax' }],
-  version_leaks: [],
-  https_redirect_ok: 1,
-  scripts_pending: 0,
-  certs_pending: 0,
-  findings: [],
-  dmarc_policy: undefined,
-  security_txt: 'ok',
-  ...over,
-});
-
 describe('computeScore', () => {
   it('gives a clean site A with 100 points', () => {
-    expect(computeScore(clean())).toEqual({ grade: 'A', points: 100, issues: [] });
+    expect(computeScore(clean())).toMatchObject({ grade: 'A', points: 100, issues: [] });
   });
 
   it('subtracts 15 per high, 5 per medium and 3 per low issue', () => {
@@ -51,12 +39,6 @@ describe('computeScore', () => {
   it('caps the grade at F on any critical issue', () => {
     expect(computeScore(clean({ findings: [{ kind: 'exposed_file', severity: 'critical', subject: '/.env' }] }))).toMatchObject({ grade: 'F', points: 100 });
     expect(computeScore(clean({ scripts_pending: 2 })).grade).toBe('F');
-  });
-
-  it('counts DMARC only when an email DNS integration exists', () => {
-    expect(computeScore(clean({ dmarc_policy: 'reject' })).points).toBe(100);
-    expect(computeScore(clean({ dmarc_policy: 'none' })).points).toBe(95);
-    expect(computeScore(clean({ dmarc_policy: null })).points).toBe(95);
   });
 
   it('waits for the first page check', () => {
@@ -102,12 +84,17 @@ describe('runScoreJob', () => {
     db = createTestD1();
     id = Number(db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('Shop', 'https://shop.example/', 0, 0)").run().lastInsertRowid);
     db.raw.prepare("INSERT INTO site_state (site_id, headers, cookies, version_leaks, https_redirect_ok, updated_at) VALUES (?, ?, '[]', '[]', 1, 0)").run(id, JSON.stringify(ALL_HEADERS));
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('Contact: mailto:a@shop.example\n')));
+    db.raw.prepare('UPDATE site_state SET header_values = ?').run(JSON.stringify(HEADER_VALUES));
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (!String(url).startsWith('https://cloudflare-dns.com/')) return new Response('Contact: mailto:a@shop.example\n');
+      const data = String(url).includes('_dmarc') ? '"v=DMARC1; p=reject"' : '"v=spf1 -all"';
+      return Response.json({ Status: 0, Answer: [{ type: 16, data }] });
+    }));
   });
   const scores = () => db.raw.prepare('SELECT day, grade, points FROM scores WHERE site_id = ? ORDER BY day').all(id).map((r) => `${r.day} ${r.grade} ${r.points}`);
 
   it('grades once a day and alerts when the grade falls', async () => {
-    expect(await runScoreJob({ DB: db }, t0, 10)).toEqual({ requests: 1, alerts: [] });
+    expect(await runScoreJob({ DB: db }, t0, 10)).toEqual({ requests: 3, alerts: [] });
     expect(scores()).toEqual(['2026-06-10 A 100']);
     expect(await runScoreJob({ DB: db }, t0 + 3600e3, 10)).toEqual({ requests: 0, alerts: [] });
 
@@ -130,15 +117,46 @@ describe('runScoreJob', () => {
     db.raw.prepare('UPDATE site_state SET headers = NULL').run();
     expect(await runScoreJob({ DB: db }, t0, 10)).toEqual({ requests: 0, alerts: [] });
     db.raw.prepare("UPDATE site_state SET headers = '[]'").run();
-    expect(await runScoreJob({ DB: db }, t0, 1)).toEqual({ requests: 0, alerts: [] });
+    expect(await runScoreJob({ DB: db }, t0, 7)).toEqual({ requests: 0, alerts: [] });
   });
 
   it('reads pending reviews, findings and the DMARC policy', async () => {
     db.raw.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (?, 'x.example', 'pending', 0, 0)").run(id);
     db.raw.prepare("INSERT INTO cert_baseline (site_id, kind, value, status, first_seen, last_seen, approved_at) VALUES (?, 'issuer', 'Shady', 'pending', 0, 0, NULL)").run(id);
     db.raw.prepare("INSERT INTO integrations (type, site_id, config, enabled, status, metrics, created_at) VALUES ('email_dns', ?, '{}', 1, 'warn', '{\"dmarc_policy\":\"none\"}', 0)").run(id);
-    const input = await loadScoreInput(db, id);
-    expect(input).toMatchObject({ scripts_pending: 1, certs_pending: 1, dmarc_policy: 'none', https_redirect_ok: 1 });
+    const input = await loadScoreInput(db, id, t0);
+    expect(input).toMatchObject({ scripts_pending: 1, certs_pending: 1, email_integration: { spf: 'missing', dmarc: 'none' }, https_redirect_ok: 1 });
+  });
+
+  it('counts pending page resources, but not those of a script domain already waiting', async () => {
+    db.raw.prepare("INSERT INTO script_baseline (site_id, domain, status, first_seen, last_seen) VALUES (?, 'x.example', 'pending', 0, 0)").run(id);
+    const add = db.raw.prepare("INSERT INTO page_resources (site_id, kind, key, host, status, first_seen, last_seen) VALUES (?, ?, ?, ?, 'pending', 0, 0)");
+    add.run(id, 'script', 'x.example/a.js', 'x.example');
+    add.run(id, 'form', 'pay.example', 'pay.example');
+    expect(await loadScoreInput(db, id, t0)).toMatchObject({ scripts_pending: 1, resources_pending: 1 });
+  });
+
+  it('stores every item and shows it on the site, but not in the list', async () => {
+    await runScoreJob({ DB: db }, t0, 10);
+    const site = /** @type {any} */ (await getSite(db, id));
+    expect(site.score.checks.map((c) => c.id)).toEqual(CHECK_IDS);
+    expect(site.score.checks.find((c) => c.id === 'spf')).toEqual({ id: 'spf', result: 'pass', weight: 'medium', lost: 0 });
+    expect((await listSites(db))[0].score).not.toHaveProperty('checks');
+  });
+
+  it('does not report a drop that comes from new rules', async () => {
+    db.raw.prepare("INSERT INTO scores (site_id, day, grade, points, issues) VALUES (?, '2026-06-09', 'A', 100, '[]')").run(id);
+    db.raw.prepare("UPDATE site_state SET headers = '[]'").run();
+    expect((await runScoreJob({ DB: db }, t0, 10)).alerts).toEqual([]);
+    expect(scores().at(-1)).toMatch(/^2026-06-10 F/);
+    expect(db.raw.prepare("SELECT rules_version AS v FROM scores WHERE day = '2026-06-10'").get().v).toBe(RULES_VERSION);
+  });
+
+  it('keeps the last SPF and DMARC result when DNS does not answer', async () => {
+    await runScoreJob({ DB: db }, t0, 10);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('x'); }));
+    await runScoreJob({ DB: db }, t0 + DAY, 10);
+    expect((await loadScoreInput(db, id, t0 + DAY))?.email_auth).toEqual({ domain: 'shop.example', spf: 'ok', dmarc: 'reject', checked_at: t0 });
   });
 });
 

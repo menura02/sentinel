@@ -202,7 +202,7 @@ erDiagram
 | `lookalikes` | variants of the domain and whether they are registered | with the site |
 | `findings` | security problems with first seen, last seen and resolved dates | with the site |
 | `security_incidents` | every time a security problem opened and closed; unlike `findings`, a problem that returns gets a new row | with the site |
-| `scores` | grade, points and issues per day | with the site |
+| `scores` | grade, points, issues, the result of every item and the version of the rules, per day | with the site |
 | `channels` | alert channels, by secret name | until deleted |
 | `site_channels` | which sites use which channels | with either side |
 | `outbox` | alerts waiting to be sent | until delivered or given up |
@@ -227,7 +227,7 @@ Deleting a site deletes its history (`ON DELETE CASCADE`). Its rows in `events` 
 
 ## Changing the schema
 
-1. Add the next numbered file, for example `migrations/0034_<name>.sql`. Never edit a migration that is already merged.
+1. Add the next numbered file, for example `migrations/0035_<name>.sql`. Never edit a migration that is already merged.
 2. Apply it locally: `npm run db:migrate:local`.
 3. A new value in a `CHECK (… IN (…))` list needs a table rebuild, because SQLite cannot alter the constraint. `0021_safe_browsing.sql` is an example.
 4. Add the table to this page. A test fails if one is missing.

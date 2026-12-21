@@ -91,6 +91,7 @@ export function nextCheckAt(intervalMin, tickTime) {
  * @property {string | null} error
  * @property {boolean | null} [keywordOk]  keyword check result, or null when not evaluated
  * @property {string[] | null} [headers]   security headers present, or null to keep the previous list
+ * @property {Record<string, string> | null} [headerValues]  values of those headers
  * @property {number} [failures]   consecutive failed checks including this one
  * @property {number} [successes]  consecutive successful checks including this one
  * @property {string} [status]     site status after this check (see status.js)
@@ -114,8 +115,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
   const upsertState = db.prepare(
     `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error,
                              keyword_ok, headers, consecutive_failures, consecutive_successes, status,
-                             cookies, version_leaks, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?2)
+                             cookies, version_leaks, header_values, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?2)
      ON CONFLICT (site_id) DO UPDATE SET
        last_check_at    = excluded.last_check_at,
        next_check_at    = excluded.next_check_at,
@@ -129,6 +130,7 @@ export async function saveCheckResults(db, rows, tickTime, now) {
        status           = excluded.status,
        cookies          = COALESCE(excluded.cookies, site_state.cookies),
        version_leaks    = COALESCE(excluded.version_leaks, site_state.version_leaks),
+       header_values    = COALESCE(excluded.header_values, site_state.header_values),
        updated_at       = excluded.updated_at`,
   );
   const statements = rows.flatMap((r) => [
@@ -147,6 +149,7 @@ export async function saveCheckResults(db, rows, tickTime, now) {
       r.status ?? 'UNKNOWN',
       r.cookies ? JSON.stringify(r.cookies) : null,
       r.versionLeaks ? JSON.stringify(r.versionLeaks) : null,
+      r.headerValues ? JSON.stringify(r.headerValues) : null,
     ),
   ]);
   await db.batch(statements);
@@ -212,3 +215,12 @@ export async function setMaintenance(db, siteId, enabled, now) {
     .run();
   return result.meta.changes > 0;
 }
+
+/**
+ * SQL that notes a conclusive run of a daily check in site_state.measured. The
+ * *_checked_at columns also move when a check could not measure anything.
+ * @param {'exposed' | 'spam' | 'dnsbl' | 'cms' | 'certs' | 'takeover' | 'script_files' | 'unsafe'} check
+ * @param {string} at  SQL parameter with the time, NULL when the run was not conclusive
+ */
+export const measuredSql = (check, at) =>
+  `measured = CASE WHEN ${at} IS NULL THEN measured ELSE json_set(COALESCE(measured, '{}'), '$.${check}', ${at}) END`;

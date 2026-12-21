@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1 } from '../../test/d1.js';
-import { runBrokenLinksJob, runHttpsRedirectJob, runSslJob } from './daily.js';
+import { runBrokenLinksJob, runExposedFilesJob, runHttpsRedirectJob, runSeoSpamJob, runSslJob } from './daily.js';
 import { FakeHTMLRewriter } from '../../test/htmlrewriter.js';
 
 const DAY = 864e5;
@@ -167,5 +167,21 @@ describe('runBrokenLinksJob', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect(await runBrokenLinksJob({ DB: db }, t0, 2)).toEqual({ requests: 0, alerts: [] });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('conclusive runs', () => {
+  it('are noted only when the check could measure something', async () => {
+    const db = createTestD1();
+    const id = Number(db.raw.prepare("INSERT INTO sites (name, url, created_at, updated_at) VALUES ('A', 'https://a.example/', 0, 0)").run().lastInsertRowid);
+    db.raw.prepare('INSERT INTO site_state (site_id, updated_at) VALUES (?, 0)').run(id);
+    const measured = () => db.raw.prepare('SELECT measured FROM site_state').get().measured;
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('x'); }));
+    await runExposedFilesJob({ DB: db }, 1000, 50);
+    await runSeoSpamJob({ DB: db }, 1000, 50);
+    expect(measured()).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 404 })));
+    await runExposedFilesJob({ DB: db }, 1000 + 864e5, 50);
+    expect(JSON.parse(String(measured()))).toEqual({ exposed: 1000 + 864e5 });
   });
 });

@@ -5,6 +5,7 @@
 import { check as takeoverCheck, REQUESTS } from './security/takeover.js';
 import { resolvedAlert } from './alerts/security-incidents.js';
 import { recordScans } from './findings.js';
+import { measuredSql } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_PER_TICK = 5;
@@ -32,6 +33,7 @@ export async function runTakeoverJob(env, now, budget) {
   if (results.length === 0) return { requests: 0, alerts: [] };
 
   const markChecked = db.prepare("UPDATE cert_baseline SET checked_at = ?3 WHERE site_id = ?1 AND kind = 'subdomain' AND value = ?2");
+  const measured = db.prepare(`UPDATE site_state SET ${measuredSql('takeover', '?2')} WHERE site_id = ?1`);
   const marks = [];
   const scans = [];
   let requests = 0;
@@ -43,6 +45,7 @@ export async function runTakeoverJob(env, now, budget) {
     const { metrics, findings } = await takeoverCheck(subdomain, env);
     requests += metrics.requests;
     marks.push(markChecked.bind(siteId, subdomain, now));
+    if (metrics.checked) marks.push(measured.bind(siteId, now));
     if (metrics.checked) scans.push({ siteId, subdomain, found: findings, clean: findings.length ? [] : [subdomain] });
   }
 
