@@ -277,6 +277,9 @@ function renderSites() {
         Array.isArray(site.seo_spam) && site.seo_spam.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('spam.list') }, site.seo_spam.map((code) =>
             h('li', {}, [h('span', { text: t('spam.tag') }), t(`spam.reason.${code}`)]))),
+        Array.isArray(site.search_blocked) && site.search_blocked.length > 0 &&
+          h('ul', { class: 'broken-links', 'aria-label': t('search.list') }, site.search_blocked.map((code) =>
+            h('li', {}, [h('span', { text: t('search.tag') }), t(`search.reason.${code}`)]))),
         Array.isArray(site.broken_links) && site.broken_links.length > 0 &&
           h('ul', { class: 'broken-links', 'aria-label': t('site.linksBrokenList') }, site.broken_links.map((link) =>
             h('li', {}, [

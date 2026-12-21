@@ -72,6 +72,12 @@ const TEXT = {
       p.more ? `ve ${p.more} dosya daha` : null,
       'Uzun süredir aynı kalan bu dosyaların içeriği değişti. Bir güncelleme yapılmadıysa dosyalara zararlı kod eklenmiş olabilir. Panelden onayla ya da incele.',
     ],
+    search_blocked: (p) => [
+      `🔴 ARAMA MOTORLARINA KAPALI: ${p.site_name}`,
+      p.site_url,
+      ...(p.reasons ?? []).map((r) => `- ${SEARCH_REASON.tr[r] ?? r}`),
+      'Bu ayar kalırsa site Google sonuçlarından düşebilir. Bilerek yapmadıysan kaldır.',
+    ],
     test: () => ['✅ Sentinel test bildirimi', 'Bu kanal çalışıyor.'],
     dns_changed: (p) => [
       `🔴 DNS DEĞİŞTİ: ${p.site_name}`,
@@ -164,6 +170,12 @@ const TEXT = {
       p.more ? `and ${p.more} more` : null,
       'These files had stayed the same for a while and now have different content. If nothing was updated, malicious code may have been added. Approve or review them in the dashboard.',
     ],
+    search_blocked: (p) => [
+      `🔴 HIDDEN FROM SEARCH ENGINES: ${p.site_name}`,
+      p.site_url,
+      ...(p.reasons ?? []).map((r) => `- ${SEARCH_REASON.en[r] ?? r}`),
+      'If this stays, the site can drop out of Google results. Remove it unless it is intended.',
+    ],
     test: () => ['✅ Sentinel test notification', 'This channel works.'],
     dns_changed: (p) => [
       `🔴 DNS CHANGED: ${p.site_name}`,
@@ -222,13 +234,13 @@ const TEXT = {
 const SUBJECTS = {
   tr: {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
-    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', weak_cookie: 'Zayıf çerez',
+    header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', search_blocked: 'Arama motorlarına kapalı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
     heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
-    header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', weak_cookie: 'Weak cookie',
+    header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', search_blocked: 'Hidden from search engines', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
     heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert',
   },
@@ -498,6 +510,19 @@ export function scoreIssue(lang, issue) {
   const text = SCORE_ISSUES[lang][issue.code];
   return text ? text(issue.detail ?? '') : issue.code;
 }
+
+const SEARCH_REASON = {
+  tr: {
+    noindex_meta: 'Sayfada "noindex" robots etiketi var',
+    noindex_header: 'Sunucu "noindex" içeren X-Robots-Tag başlığı gönderiyor',
+    robots_txt: 'robots.txt ana sayfanın taranmasını engelliyor',
+  },
+  en: {
+    noindex_meta: 'The page has a "noindex" robots tag',
+    noindex_header: 'The server sends an X-Robots-Tag header with "noindex"',
+    robots_txt: 'robots.txt blocks crawling of the homepage',
+  },
+};
 
 const SPAM_REASON = {
   tr: {

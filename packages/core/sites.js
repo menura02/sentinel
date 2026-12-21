@@ -7,6 +7,7 @@ import { AUTH_SECRET, BODY_METHODS, formatAssertionLines, formatHeaderLines, HTT
 import { displayStatus } from './status.js';
 import { windowOpenSql } from './maintenance.js';
 import { listingsFromSubjects } from './dnsbl.js';
+import { parseReasons } from './search-visibility.js';
 
 const MAX_NAME = 200;
 const MAX_URL = 2048;
@@ -165,7 +166,7 @@ export async function listSites(db, now = Date.now()) {
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
-              st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest,
+              st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest, st.search_blocked,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending')
                 + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
@@ -207,7 +208,7 @@ export async function getSite(db, id, now = Date.now()) {
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
               st.ssl_not_after, st.ssl_issuer, st.ssl_error,
-              st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest,
+              st.links_checked, st.broken_links, st.cms_name, st.cms_version, st.cms_latest, st.search_blocked,
               (SELECT COUNT(*) FROM script_baseline b WHERE b.site_id = s.id AND b.status = 'pending')
                 + (SELECT COUNT(*) FROM script_files sf WHERE sf.site_id = s.id AND sf.status = 'changed') AS scripts_pending,
               (SELECT json_group_array(sc.channel_id) FROM site_channels sc WHERE sc.site_id = s.id) AS channel_ids,
@@ -373,6 +374,7 @@ function toApiSite(row) {
     score: parse(row.score) ?? null,
     exposed_files: (parse(row.exposed_files) ?? []).sort(),
     seo_spam: (parse(row.seo_spam) ?? []).sort(),
+    search_blocked: parseReasons(row.search_blocked) ?? [],
     takeover: (parse(row.takeover) ?? []).sort(),
     dnsbl: listingsFromSubjects(parse(row.dnsbl) ?? []),
     lookalikes: (parse(row.lookalikes) ?? []).sort(),
