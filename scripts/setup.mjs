@@ -159,7 +159,7 @@ export async function main() {
   console.log(`
 ✔ Sentinel is deployed.
 
-Before you open the dashboard, protect it with Cloudflare Access (see "Getting started" in README.md).
+Before you open the dashboard, protect it with Cloudflare Access (see docs/deployment.md).
 Until ACCESS_TEAM_DOMAIN and ACCESS_AUD are set, every /api request is refused.`);
   if (!workerSecrets) console.log('No worker secrets were given: set TELEGRAM_BOT_TOKEN and ALERT_EMAIL_FROM to send alerts.');
 }

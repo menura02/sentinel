@@ -23,7 +23,7 @@
 export function healthStatus({ downOpen, successes, previous }) {
   if (downOpen) return 'DOWN';
   if (successes > 0) return 'UP';
-  // A failure that is not confirmed yet keeps an UP site UP (README "Alert reliability").
+  // A failure that is not confirmed yet keeps an UP site UP (docs/monitoring.md, "Alert reliability").
   if (previous === 'UP') return 'UP';
   return 'UNKNOWN';
 }

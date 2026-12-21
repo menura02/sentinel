@@ -3,7 +3,7 @@
  *
  * One cron trigger fires every minute. Each tick picks the sites that are due,
  * runs their checks, evaluates the alert rules and sends notifications (see
- * README.md).
+ * docs/architecture.md).
  *
  * The worker has no public URL (workers_dev = false, no routes). Its fetch
  * handler is reachable only from the dashboard through the WORKER service

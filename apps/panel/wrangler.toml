@@ -11,7 +11,7 @@ database_name = "sentinel"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "../../migrations"
 
-# "Check now" calls the cron worker through this binding; the worker has no public URL.
+# "Send test" calls the cron worker through this binding; the worker has no public URL.
 [[services]]
 binding = "WORKER"
 service = "sentinel-worker"
