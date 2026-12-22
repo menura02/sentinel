@@ -329,6 +329,7 @@ dialog::backdrop {
   gap: .375rem;
 }
 .score-section {
+  a { color: var(--accent); }
   summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .875rem; }
   h4 { margin: 1rem 0 0; font-size: 1rem; }
   code { font-family: var(--font-mono); font-size: .8125rem; overflow-wrap: anywhere; }

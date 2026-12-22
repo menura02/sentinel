@@ -72,6 +72,7 @@ stateDiagram-v2
 | **SEO spam** | the page served to search engines differs markedly from the one served to visitors, or contains spam links |
 | **Hidden from search engines** | a `noindex` tag or header, or a `robots.txt` rule, newly blocks the homepage |
 | **Outdated CMS** | the detected WordPress version is older than the latest release |
+| **Vulnerable library** | a JavaScript library on the homepage has a known vulnerability, or a new one is published for it; versions that are only a guess never alert |
 | **Lookalike domain** | a newly registered domain resembles yours |
 | **Blocklisted** | the site's IP address or domain appears in a DNS blocklist |
 | **Breach** | an address on your domain appears in a new data breach (HIBP integration) |

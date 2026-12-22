@@ -14,6 +14,7 @@ Sentinel looks at your sites from the outside, the way an attacker would. The ch
 | [DNS changes](#dns-change-monitoring) | a hijacked domain | daily |
 | [Exposed files](#exposed-file-scan) | leaked source code, passwords, backups | daily |
 | [Certificates and subdomains](#certificate-and-subdomain-watch) | certificates you did not ask for | daily |
+| [Vulnerability scan](#vulnerability-scan) | JavaScript libraries with known security problems | daily |
 | [Subdomain takeover](#subdomain-takeover-check) | a forgotten DNS record anyone can claim | daily |
 | [SEO spam and cloaking](#seo-spam-and-cloaking-detection) | spam shown only to search engines | daily |
 | [Search visibility](#search-visibility) | a site hidden from search by mistake | daily |
@@ -111,6 +112,25 @@ The watch runs once a day per https site with one crt.sh query for every name un
 
 CT monitoring does not catch lookalike domains such as `examp1e.com`. That is what the lookalike domain watch is for.
 
+## Vulnerability scan
+
+Finds the JavaScript libraries a homepage loads and compares their versions with [OSV.dev](https://osv.dev), an open vulnerability database. Only library names and versions are sent there, never the site. Scripts are read, never run, and no attack is tried.
+
+How sure the version is decides what happens:
+
+| Shown as | Read from | Alert | Grade |
+|---|---|---|---|
+| Exact version | a public CDN address such as `cdn.jsdelivr.net/npm/jquery@3.4.1` | yes | yes |
+| Likely version | the file's own comment, such as `/*! jQuery v3.4.1`, bundles included | yes, marked as likely | yes |
+| Needs confirming | a file name, `?ver=`, or an open version such as `@3` | no | no |
+
+- **When:** libraries are collected by the daily script content scan (up to 8 files per site and day), and every version in use is looked up once a day. When OSV does not answer, the lookup is tried again after an hour and nothing is assumed.
+- **On a match:** one alert names the library, the severity, up to three advisories and the version that fixes all of them. A new advisory for the same version alerts again. When the version is gone from the page, a "resolved" message follows.
+- **Grade:** each vulnerable library costs points by its severity, at most as a high issue: whether a flaw can be used on your site cannot be seen from outside.
+- **Site page:** lists every recognized library with its files, advisories, severity, source link and fixed version.
+
+What it does not see: libraries that do not name themselves (many bundlers remove the comments), inline scripts, scripts added by other scripts, and pages other than the homepage. "No known vulnerabilities" therefore speaks only about the recognized libraries. The recognized names are in `packages/core/security/library-signatures.js`.
+
 ## Subdomain takeover check
 
 For each known subdomain, Sentinel resolves its CNAME. If the target is a hosted service (GitHub Pages, cloud storage buckets, Heroku and others) and the response matches a known "this resource does not exist" fingerprint, the subdomain can be claimed by anyone. Sentinel flags it so you can delete the DNS record. The fingerprint list is based on the open-source [can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz) project.
@@ -169,7 +189,7 @@ The detail page lists all of them: the points each problem costs, how to fix it,
 | Weight | Items |
 |---|---|
 | Critical | exposed files, takeover risk, SEO spam, flagged unsafe, unapproved script domain |
-| High (−15) | HTTPS redirect, SSL connection, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, changed script or page resource awaiting review, blocklisted IP or domain |
+| High (−15) | HTTPS redirect, SSL connection, `Strict-Transport-Security`, `Content-Security-Policy`, outdated CMS, unexpected certificate, changed script or page resource awaiting review, vulnerable JavaScript library (by its severity), blocklisted IP or domain |
 | Medium (−5) | SSL expiry, other security headers, cookie flags, version leaks, SPF, DMARC |
 | Low (−3) | `security.txt` |
 

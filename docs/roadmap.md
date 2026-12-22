@@ -105,5 +105,5 @@ Found while checking the documentation against the code:
 - [x] Foundation: requests only to public addresses, a history of security problems, and a message when a problem is resolved
 - [x] Change tracking: scripts, iframes and outside domains on the page, with approval
 - [x] Security score: how it is calculated, how to fix each item, and "unknown" for what could not be measured
-- [ ] Vulnerability scan: JavaScript libraries and their versions, compared with OSV
+- [x] Vulnerability scan: JavaScript libraries and their versions, compared with OSV
 - [ ] Incident history with charts, and a public status page that shows availability only

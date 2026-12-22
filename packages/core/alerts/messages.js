@@ -125,6 +125,7 @@ const TEXT = {
       ...(p.listings ?? []).map((l) => `- ${l.target}: ${l.list}`),
       'Bu sunucudan giden e-postalar reddedilebilir; sunucu ya da site spam veya zararlı yazılım için kötüye kullanılmış olabilir. Nedeni bulup düzelttikten sonra listenin sitesinden kaldırma iste.',
     ],
+    vulnerable_library: (p) => vulnerableLibraries('tr', p),
     outdated_cms: (p) => [
       `🟠 GÜNCEL OLMAYAN CMS: ${p.site_name}`,
       `${p.cms} ${p.version} kullanılıyor, son sürüm ${p.latest}.`,
@@ -237,6 +238,7 @@ const TEXT = {
       ...(p.listings ?? []).map((l) => `- ${l.target}: ${l.list}`),
       'Mail sent from this server may be rejected, and the server or site may have been abused for spam or malware. Find and fix the cause, then ask the list to remove the entry on its website.',
     ],
+    vulnerable_library: (p) => vulnerableLibraries('en', p),
     outdated_cms: (p) => [
       `🟠 OUTDATED CMS: ${p.site_name}`,
       `${p.cms} ${p.version} is in use; the latest release is ${p.latest}.`,
@@ -264,13 +266,13 @@ const SUBJECTS = {
     down: 'Çöktü', recovered: 'Düzeldi', still_down: 'Hâlâ çökük', keyword: 'Anahtar kelime',
     header_lost: 'Güvenlik başlığı kayboldu', new_script: 'Yeni script alan adı', script_changed: 'Script içeriği değişti', page_changed: 'Sayfada yeni kaynak', search_blocked: 'Arama motorlarına kapalı', weak_cookie: 'Zayıf çerez',
     no_https_redirect: 'HTTPS yönlendirmesi yok', ssl_expiring: 'SSL sertifikası bitiyor', heartbeat_late: 'Heartbeat gecikti', heartbeat_failed: 'Heartbeat hata bildirdi',
-    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı', private_address: 'İç ağ adresi', resolved: 'Çözüldü',
+    heartbeat_back: 'Heartbeat düzeldi', port_down: 'Port kapalı', port_up: 'Port açıldı', test: 'Test bildirimi', monthly_report: 'Aylık rapor', dns_changed: 'DNS değişti', exposed_file: 'Açık dosya', unexpected_cert: 'Beklenmeyen sertifika', score_dropped: 'Güvenlik notu düştü', seo_spam: 'SEO spam', takeover: 'Alt alan adı ele geçirme riski', dnsbl: 'Kara listede', outdated_cms: 'Güncel olmayan CMS', lookalike: 'Benzer alan adı', integration: 'Entegrasyon uyarısı', private_address: 'İç ağ adresi', vulnerable_library: 'Açık bulunan JavaScript kütüphanesi', resolved: 'Çözüldü',
   },
   en: {
     down: 'Down', recovered: 'Recovered', still_down: 'Still down', keyword: 'Keyword',
     header_lost: 'Security header lost', new_script: 'New script domain', script_changed: 'Script content changed', page_changed: 'New on the page', search_blocked: 'Hidden from search engines', weak_cookie: 'Weak cookie',
     no_https_redirect: 'No HTTPS redirect', ssl_expiring: 'SSL certificate expiring', heartbeat_late: 'Heartbeat late', heartbeat_failed: 'Heartbeat failed',
-    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert', private_address: 'Private address', resolved: 'Resolved',
+    heartbeat_back: 'Heartbeat back', port_down: 'Port down', port_up: 'Port back', test: 'Test notification', monthly_report: 'Monthly report', dns_changed: 'DNS changed', exposed_file: 'Exposed file', unexpected_cert: 'Unexpected certificate', score_dropped: 'Security grade dropped', seo_spam: 'SEO spam', takeover: 'Subdomain takeover risk', dnsbl: 'Blocklisted', outdated_cms: 'Outdated CMS', lookalike: 'Lookalike domain', integration: 'Integration alert', private_address: 'Private address', vulnerable_library: 'Vulnerable JavaScript library', resolved: 'Resolved',
   },
 };
 
@@ -491,6 +493,40 @@ function dnsblDetail(subject) {
   return list ? `${target} (${LIST_NAMES[list] ?? list})` : target;
 }
 
+const LIBRARY_TEXT = {
+  tr: {
+    title: (name) => `🔴 AÇIK BULUNAN KÜTÜPHANE: ${name}`,
+    severity: { critical: 'kritik', high: 'yüksek', medium: 'orta', low: 'düşük' }, unknown: 'önem derecesi belirtilmemiş',
+    likely: ' (olası sürüm)', fixed: (v) => `düzeltilmiş sürüm: ${v}`, noFix: 'tümünü düzelten bir sürüm belirtilmemiş', others: (n) => ` ve ${n} açık daha`,
+    more: (n) => `ve ${n} kütüphane daha`,
+    advice: 'Kütüphaneyi güncelle ve siteyi dene. "Olası" sürüm dosyanın kendi açıklamasından okundu; önce doğrula. Ayrıntılar sitenin sayfasında. Kaynak: OSV.dev',
+  },
+  en: {
+    title: (name) => `🔴 VULNERABLE LIBRARY: ${name}`,
+    severity: { critical: 'critical', high: 'high', medium: 'medium', low: 'low' }, unknown: 'severity not given',
+    likely: ' (likely version)', fixed: (v) => `fixed in ${v}`, noFix: 'no version named that fixes all of them', others: (n) => ` and ${n} more`,
+    more: (n) => `and ${n} more libraries`,
+    advice: 'Update the library and test the site. A "likely" version was read from the file\'s own comment, so confirm it first. Details are on the site\'s page. Source: OSV.dev',
+  },
+};
+
+/**
+ * @param {Language} lang
+ * @param {Record<string, any>} p  { site_name, libraries, more }
+ */
+function vulnerableLibraries(lang, p) {
+  const t = LIBRARY_TEXT[lang];
+  return [
+    t.title(p.site_name),
+    ...(p.libraries ?? []).map((l) => {
+      const ids = (l.ids ?? []).join(', ') + (l.count > (l.ids ?? []).length ? t.others(l.count - l.ids.length) : '');
+      return `- ${l.name} ${l.version}${l.certainty === 'likely' ? t.likely : ''}: ${t.severity[l.severity] ?? t.unknown}, ${ids}; ${l.fixed ? t.fixed(l.fixed) : t.noFix}`;
+    }),
+    ...(p.more > 0 ? [t.more(p.more)] : []),
+    t.advice,
+  ];
+}
+
 const SCORE_ISSUES = {
   tr: {
     exposed_file: (d) => `Herkese açık dosya: ${d}`,
@@ -502,6 +538,7 @@ const SCORE_ISSUES = {
     script_changed: (d) => `İçeriği değişen, onaylanmamış script: ${d}`,
     no_https_redirect: () => "HTTP'den HTTPS'e yönlendirme yok",
     header_missing: (d) => `Eksik başlık: ${d}`,
+    vulnerable_library: (d) => `Bilinen açığı olan kütüphane: ${d}`,
     outdated_cms: (d) => `Güncel olmayan CMS: ${d}`,
     cert_pending: (d) => `Onaylanmamış sertifika sağlayıcısı: ${d}`,
     weak_cookie: (d) => `Zayıf çerez: ${d}`,
@@ -534,6 +571,7 @@ const SCORE_ISSUES = {
     script_changed: (d) => `Changed scripts awaiting review: ${d}`,
     no_https_redirect: () => 'No HTTP to HTTPS redirect',
     header_missing: (d) => `Missing header: ${d}`,
+    vulnerable_library: (d) => `Library with known vulnerabilities: ${d}`,
     outdated_cms: (d) => `Outdated CMS: ${d}`,
     cert_pending: (d) => `Unapproved certificate issuers: ${d}`,
     weak_cookie: (d) => `Weak cookies: ${d}`,
@@ -586,6 +624,7 @@ const RESOLVED = {
       seo_spam: (s) => `SEO spam belirtisi kalktı: ${SPAM_REASON.tr[s] ?? s}`,
       takeover: (s) => `Alt alan adı artık ele geçirilemez: ${s}`,
       dnsbl: (s) => `Kara listeden çıktı: ${dnsblDetail(s)}`,
+      vulnerable_library: (s) => `Kütüphanenin bu sürümü sayfadan kalktı ya da açık kaydı geri çekildi: ${s}`,
       outdated_cms: (s) => `CMS güncellendi: ${s}`,
       search_blocked: (s) => `Arama motorlarını engelleyen ayar kalktı: ${SEARCH_REASON.tr[s] ?? s}`,
       unsafe: () => 'Google siteyi artık güvenli değil olarak işaretlemiyor',
@@ -616,6 +655,7 @@ const RESOLVED = {
       seo_spam: (s) => `Sign of SEO spam is gone: ${SPAM_REASON.en[s] ?? s}`,
       takeover: (s) => `Subdomain can no longer be taken over: ${s}`,
       dnsbl: (s) => `No longer blocklisted: ${dnsblDetail(s)}`,
+      vulnerable_library: (s) => `This library version is gone from the page, or its advisory was withdrawn: ${s}`,
       outdated_cms: (s) => `CMS updated: ${s}`,
       search_blocked: (s) => `No longer hidden from search engines: ${SEARCH_REASON.en[s] ?? s}`,
       unsafe: () => 'Google no longer flags the site as unsafe',

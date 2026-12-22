@@ -14,7 +14,7 @@ flowchart TB
     S[[Sentinel]]
     sites[Monitored sites,<br/>APIs and ports]
     channels[Telegram · email · Slack · Discord<br/>webhook · ntfy · Pushover]
-    lookups[Public data: DNS-over-HTTPS · crt.sh<br/>RDAP · WordPress.org · blocklists]
+    lookups[Public data: DNS-over-HTTPS · crt.sh<br/>OSV.dev · RDAP · WordPress.org · blocklists]
     optional[Optional: Globalping · Brevo · Google<br/>Have I Been Pwned · outside watchdog]
 
     admin -->|manage| S
@@ -157,7 +157,7 @@ pie showData
 | 5 cron triggers per account | one trigger; daily work is spread over the minutes of the day |
 | 3 MiB worker size | no runtime dependencies; checked in CI |
 
-There are 17 daily jobs. Each handles one site (or a few names) per tick, and the list starts one place later every minute, so on busy ticks every job still gets its turn:
+There are 18 daily jobs. Each handles one site (or a few names) per tick, and the list starts one place later every minute, so on busy ticks every job still gets its turn:
 
 ```mermaid
 flowchart LR

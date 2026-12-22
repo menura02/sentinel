@@ -28,7 +28,7 @@ export const cleanScoreInput = (over = {}) => ({
   ssl_not_after: NOW + 60 * 864e5,
   email_auth: { domain: 'shop.example', spf: 'ok', dmarc: 'reject', checked_at: NOW },
   email_integration: null,
-  measured: Object.fromEntries(['exposed', 'spam', 'dnsbl', 'cms', 'certs', 'takeover', 'script_files', 'unsafe'].map((k) => [k, NOW])),
+  measured: Object.fromEntries(['exposed', 'spam', 'dnsbl', 'cms', 'certs', 'takeover', 'script_files', 'unsafe', 'libraries'].map((k) => [k, NOW])),
   scripts_scanned: true,
   resources_scanned: true,
   subdomains: 2,
@@ -40,6 +40,8 @@ export const cleanScoreInput = (over = {}) => ({
   cms_name: 'WordPress',
   cms_version: '6.8',
   cms_latest: '6.8',
+  libraries: 1,
+  libraries_unsure: 0,
   security_txt: 'ok',
   ...over,
 });
