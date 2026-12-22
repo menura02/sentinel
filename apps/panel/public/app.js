@@ -258,6 +258,7 @@ function renderSites() {
           site.scripts_pending > 0 && h('span', { class: 'badge badge-review', text: t('scripts.review', { n: site.scripts_pending }) }),
           site.dns_pending > 0 && h('span', { class: 'badge badge-review', text: t('dns.review', { n: site.dns_pending }) }),
           site.certs_pending > 0 && h('span', { class: 'badge badge-review', text: t('certs.review', { n: site.certs_pending }) }),
+          site.vulnerable_libraries > 0 && h('span', { class: 'badge badge-review', text: t('libraries.badge', { n: site.vulnerable_libraries }) }),
           site.exposed_files?.length > 0 && h('span', { class: 'badge badge-DOWN', text: t('exposed.badge', { n: site.exposed_files.length }) }),
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
@@ -1404,6 +1405,10 @@ async function loadDetail() {
   $('detail-message').hidden = true;
   detail = data;
   renderDetail();
+  const libraries = await api(`/sites/${id}/libraries`);
+  if (detailId() !== id || !detail) return;
+  detail.libraries = libraries.ok ? libraries.data : null;
+  renderLibraries();
 }
 
 /** @param {number | null} n */
@@ -1505,6 +1510,40 @@ function renderScoreChecks(score) {
   ].filter((el) => el !== null));
 }
 
+const CERTAINTY_BADGE = { certain: 'badge-UP', likely: 'badge-UNKNOWN', uncertain: 'badge-PAUSED' };
+
+/** Libraries of the open site, the vulnerable ones first. Every text comes from the scanned page or OSV, so it is set as text. */
+function renderLibraries() {
+  const data = detail.libraries;
+  const list = data?.libraries ?? [];
+  const message = $('libraries-message');
+  const compared = list.length > 0 && list.every((l) => !l.vulnerabilities.length) && list.some((l) => l.checked_at && l.certainty !== 'uncertain');
+  message.hidden = data === undefined || (list.length > 0 && !compared);
+  message.textContent = data === null ? t('error.generic') : !data?.scanned_at ? t('libraries.notScanned') : list.length ? t('libraries.none') : t('libraries.empty');
+
+  const vulnerability = (v) =>
+    h('li', {}, [
+      h('span', { class: `badge weight-${v.severity ?? 'low'}`, text: v.severity ? t(`score.weight.${v.severity}`) : t('libraries.severityUnknown') }),
+      ' ',
+      h('a', { href: `https://osv.dev/vulnerability/${encodeURIComponent(v.id)}`, target: '_blank', rel: 'noopener noreferrer', class: 'num', text: v.cve ?? v.id }),
+      ` ${v.summary} `,
+      h('span', { class: 'muted', text: v.fixed ? t('libraries.fixed', { version: v.fixed }) : t('libraries.noFix') }),
+    ]);
+  $('libraries-list').replaceChildren(...list.map((l) =>
+    h('li', { class: 'score-item' }, [
+      h('div', { class: 'score-item-head' }, [
+        h('strong', { class: 'num', text: `${l.package} ${l.version || `(${t('libraries.unknownVersion')})`}` }),
+        h('span', { class: `badge ${CERTAINTY_BADGE[l.certainty]}`, text: t(`libraries.certainty.${l.certainty}`) }),
+      ]),
+      h('p', { class: 'hint score-what', text: t(`libraries.why.${l.certainty}`) }),
+      ...l.files.slice(0, 3).map((f) => h('p', { class: 'hint score-what num', text: f })),
+      l.vulnerabilities.length
+        ? h('ul', { class: 'score-issues' }, l.vulnerabilities.map(vulnerability))
+        : h('p', { class: 'score-what', text: t(!l.exact ? 'libraries.notComparable' : l.checked_at ? 'libraries.ok' : 'libraries.pending') }),
+      l.fixed && l.vulnerabilities.length > 1 ? h('p', { class: 'score-what' }, [h('strong', { text: t('libraries.updateTo', { version: l.fixed }) })]) : null,
+    ])));
+}
+
 function renderDetail() {
   const { site } = detail;
   document.title = `${site.name} · ${t('app.title')}`;
@@ -1522,6 +1561,7 @@ function renderDetail() {
   const score = site.score;
   $('score-summary').textContent = score ? t('score.summary', { grade: score.grade, points: score.points, day: formatDay(score.day) }) : t('score.none');
   renderScoreChecks(score);
+  renderLibraries();
 
   const answered = detail.response.filter((p) => p.avg_ms != null);
   const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);

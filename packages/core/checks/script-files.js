@@ -1,9 +1,11 @@
 /**
  * Script content: downloads the script files a page loads and hashes them, so
- * a file changed in place at an approved address is noticed. Only the hash is
- * returned; the content is never kept.
+ * a file changed in place at an approved address is noticed, and reads which
+ * libraries the files name in their comments. Only the hash and those names
+ * are returned; the content is never kept.
  */
 import { fetchPublic, MAX_REDIRECTS } from '../net/safe-fetch.js';
+import { bannerLibraries } from '../security/libraries.js';
 import { fetchPage, USER_AGENT } from './page.js';
 
 /** Most script files downloaded in one scan. */
@@ -51,7 +53,7 @@ export async function extractScriptUrls(html, baseUrl) {
  * Downloads one script and hashes it. Anything that is not a plain 200 answer
  * with a non-HTML body is skipped: an error page is not a changed script.
  * @param {string} url
- * @returns {Promise<{ hash: string, bytes: number } | null>}
+ * @returns {Promise<{ hash: string, bytes: number, libraries: import('../security/libraries.js').Library[] } | null>}
  */
 export async function hashScript(url) {
   try {
@@ -66,7 +68,7 @@ export async function hashScript(url) {
     const data = await readBytes(response.body, MAX_FILE_BYTES);
     if (data.byteLength === 0) return null;
     const digest = await crypto.subtle.digest('SHA-256', data);
-    return { hash: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''), bytes: data.byteLength };
+    return { hash: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''), bytes: data.byteLength, libraries: bannerLibraries(new TextDecoder('latin1').decode(data)) };
   } catch {
     return null;
   }
@@ -103,7 +105,7 @@ async function readBytes(stream, limit) {
  * @param {{ known?: Map<string, { hash: string, last_seen: number }> }} [options]
  *   known: the files on record. Files never scanned come first, then those
  *   scanned longest ago, so a page with many scripts is covered over a few days.
- * @returns {Promise<{ ok: boolean, metrics: { files: { url: string, hash: string }[] | null, requests: number }, findings: { type: 'script_changed', url: string }[] }>}
+ * @returns {Promise<{ ok: boolean, metrics: { files: { url: string, hash: string, libraries: import('../security/libraries.js').Library[] }[] | null, urls: string[], requests: number }, findings: { type: 'script_changed', url: string }[] }>}
  */
 export async function check(site, _env, options = {}) {
   const known = options.known ?? new Map();
@@ -112,10 +114,10 @@ export async function check(site, _env, options = {}) {
   const type = page.headers?.get('content-type') ?? '';
   const readable = page.status !== null && page.status < 400 && page.body !== null && (!type || /html/i.test(type));
   const urls = readable ? await extractScriptUrls(/** @type {string} */ (page.body), page.finalUrl || site.url) : null;
-  if (urls === null) return { ok: true, metrics: { files: null, requests }, findings: [] };
+  if (urls === null) return { ok: true, metrics: { files: null, urls: [], requests }, findings: [] };
 
   const lastSeen = (url) => known.get(url)?.last_seen ?? 0;
-  const queue = urls.sort((a, b) => lastSeen(a) - lastSeen(b)).slice(0, MAX_FILES);
+  const queue = [...urls].sort((a, b) => lastSeen(a) - lastSeen(b)).slice(0, MAX_FILES);
   const files = [];
   let total = 0;
   for (const url of queue) {
@@ -124,10 +126,10 @@ export async function check(site, _env, options = {}) {
     const result = await hashScript(url);
     if (!result) continue;
     total += result.bytes;
-    files.push({ url, hash: result.hash });
+    files.push({ url, hash: result.hash, libraries: result.libraries });
   }
   const findings = files
     .filter((f) => known.has(f.url) && known.get(f.url)?.hash !== f.hash)
     .map((f) => ({ type: /** @type {const} */ ('script_changed'), url: f.url }));
-  return { ok: findings.length === 0, metrics: { files, requests }, findings };
+  return { ok: findings.length === 0, metrics: { files, urls, requests }, findings };
 }

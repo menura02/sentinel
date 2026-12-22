@@ -219,7 +219,7 @@ export async function setMaintenance(db, siteId, enabled, now) {
 /**
  * SQL that notes a conclusive run of a daily check in site_state.measured. The
  * *_checked_at columns also move when a check could not measure anything.
- * @param {'exposed' | 'spam' | 'dnsbl' | 'cms' | 'certs' | 'takeover' | 'script_files' | 'unsafe'} check
+ * @param {'exposed' | 'spam' | 'dnsbl' | 'cms' | 'certs' | 'takeover' | 'script_files' | 'unsafe' | 'libraries'} check
  * @param {string} at  SQL parameter with the time, NULL when the run was not conclusive
  */
 export const measuredSql = (check, at) =>

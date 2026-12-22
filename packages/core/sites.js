@@ -184,6 +184,8 @@ export async function listSites(db, now = Date.now()) {
                 WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
+              (SELECT COUNT(*) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'vulnerable_library' AND f.resolved_at IS NULL) AS vulnerable_libraries,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'dnsbl' AND f.resolved_at IS NULL) AS dnsbl,
               (SELECT json_group_array(l.domain) FROM lookalikes l
@@ -228,6 +230,8 @@ export async function getSite(db, id, now = Date.now()) {
                 WHERE f.site_id = s.id AND f.kind = 'seo_spam' AND f.resolved_at IS NULL) AS seo_spam,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'takeover' AND f.resolved_at IS NULL) AS takeover,
+              (SELECT COUNT(*) FROM findings f
+                WHERE f.site_id = s.id AND f.kind = 'vulnerable_library' AND f.resolved_at IS NULL) AS vulnerable_libraries,
               (SELECT json_group_array(f.subject) FROM findings f
                 WHERE f.site_id = s.id AND f.kind = 'dnsbl' AND f.resolved_at IS NULL) AS dnsbl,
               (SELECT json_group_array(l.domain) FROM lookalikes l
@@ -384,6 +388,7 @@ function toApiSite(row) {
     seo_spam: (parse(row.seo_spam) ?? []).sort(),
     search_blocked: parseReasons(row.search_blocked) ?? [],
     takeover: (parse(row.takeover) ?? []).sort(),
+    vulnerable_libraries: Number(row.vulnerable_libraries ?? 0),
     dnsbl: listingsFromSubjects(parse(row.dnsbl) ?? []),
     lookalikes: (parse(row.lookalikes) ?? []).sort(),
     cms: row.cms_name

@@ -33,7 +33,7 @@ describe('extractScriptUrls', () => {
 describe('hashScript', () => {
   it('returns the SHA-256 of the file', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => js('abc')));
-    expect(await hashScript('https://shop.example/a.js')).toEqual({ hash: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', bytes: 3 });
+    expect(await hashScript('https://shop.example/a.js')).toEqual({ hash: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', bytes: 3, libraries: [] });
   });
 
   it.each([

@@ -9,20 +9,21 @@ import { lookupNames, WARN_DAYS } from '../checks/tls.js';
 import { registeredDomain } from './ct.js';
 
 /** Raise this when a change here can move the grade of a site that did not change. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 /** Header values are stored up to this length. */
 export const MAX_HEADER_VALUE = 4000;
 /** HSTS below 180 days protects too short a time. */
 export const MIN_HSTS_SECONDS = 180 * 86_400;
 export const PENALTY = { critical: 0, high: 15, medium: 5, low: 3 };
 
+const WEIGHTS = ['critical', 'high', 'medium', 'low'];
 const DAY = 24 * 60 * 60 * 1000;
 /** A daily check without a conclusive run for this long counts as not measured. */
 const STALE_MS = 7 * DAY;
 
 /** @typedef {'critical' | 'high' | 'medium' | 'low'} Weight */
-/** @typedef {{ result: 'pass' } | { result: 'unknown' | 'na', reason: string } | { result: 'fail', weight: Weight, code: string, details: string[] }} Outcome */
-/** @typedef {{ id: string, result: 'pass' | 'fail' | 'unknown' | 'na', weight: Weight, lost: number, code?: string, details?: string[], reason?: string }} ScoreCheck */
+/** @typedef {{ result: 'pass' } | { result: 'unknown' | 'na', reason: string } | { result: 'fail', weight: Weight, code: string, details: string[], weights?: Weight[] }} Outcome */
+/** @typedef {{ id: string, result: 'pass' | 'fail' | 'unknown' | 'na', weight: Weight, lost: number, code?: string, details?: string[], weights?: Weight[], reason?: string }} ScoreCheck */
 
 /** @type {Outcome} */
 const PASS = { result: 'pass' };
@@ -146,7 +147,11 @@ function email(input, part) {
  */
 function findings(input, kind, measured, options = {}) {
   const open = input.findings.filter((f) => f.kind === kind);
-  if (open.length) return fail(/** @type {Weight} */ (open[0].severity), options.code ?? kind, ...open.map((f) => f.subject));
+  if (open.length) {
+    open.sort((a, b) => WEIGHTS.indexOf(a.severity) - WEIGHTS.indexOf(b.severity));
+    const outcome = fail(/** @type {Weight} */ (open[0].severity), options.code ?? kind, ...open.map((f) => f.subject));
+    return { .../** @type {any} */ (outcome), weights: open.map((f) => f.severity) };
+  }
   const at = input.measured?.[measured];
   if (!at) return unknown(options.never ?? 'not_checked');
   return input.now - at < STALE_MS ? PASS : unknown('unavailable');
@@ -218,6 +223,14 @@ const RULES = [
     },
   },
   {
+    id: 'libraries', weight: 'high', kind: 'vulnerable_library',
+    run: (i) => {
+      const outcome = findings(i, 'vulnerable_library', 'libraries');
+      if (outcome.result !== 'pass' || i.libraries > 0) return outcome;
+      return i.libraries_unsure > 0 ? unknown('version_unsure') : na('no_libraries');
+    },
+  },
+  {
     id: 'security_txt', weight: 'low',
     run: (i) => (i.security_txt === null ? unknown('not_checked') : i.security_txt === 'ok' ? PASS : fail('low', `security_txt_${i.security_txt}`)),
   },
@@ -241,7 +254,8 @@ export function evaluateChecks(input) {
     if (outcome.result === 'pass') return { id, result: outcome.result, weight, lost: 0 };
     if (outcome.result !== 'fail') return { id, result: outcome.result, weight, lost: 0, reason: outcome.reason };
     // Findings and only they can hold several problems, each with its own cost.
-    const lost = PENALTY[outcome.weight] * Math.max(1, outcome.details.length);
-    return { id, result: outcome.result, weight: outcome.weight, lost, code: outcome.code, details: outcome.details };
+    const weights = outcome.weights ?? [outcome.weight];
+    const lost = weights.reduce((sum, w) => sum + PENALTY[w], 0);
+    return { id, result: outcome.result, weight: outcome.weight, lost, code: outcome.code, details: outcome.details, ...(outcome.weights && { weights }) };
   });
 }

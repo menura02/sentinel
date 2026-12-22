@@ -99,6 +99,7 @@ The code is in `packages/core/net/`. Use `safeFetch` or `fetchPublic` for every 
 | Your alert channels | site name, address and the problem | on an alert |
 | Cloudflare DNS-over-HTTPS | host names, lookalike names, blocklist lookups | daily |
 | crt.sh | the domain | daily |
+| OSV.dev | names and versions of the JavaScript libraries found, never the site | daily |
 | RDAP servers | the domain | daily, with a domain expiry integration |
 | WordPress.org | nothing about your site | daily, if a site runs WordPress |
 | Globalping | the site's address | only if second-location confirmation is on |

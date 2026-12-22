@@ -29,12 +29,16 @@ beforeEach(() => {
   requests = 0;
   vi.stubGlobal('HTMLRewriter', FakeHTMLRewriter);
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.stubGlobal('fetch', vi.fn(async (input) => {
+  vi.stubGlobal('fetch', vi.fn(async (input, init) => {
     requests++;
     const url = new URL(String(input));
     if (url.hostname === 'hooks.slack.com') return new Response('ok');
     if (url.hostname === 'safebrowsing.googleapis.com') return Response.json({ threats: url.searchParams.getAll('urls').map((u) => ({ url: u, threatTypes: ['MALWARE'] })) });
     if (url.hostname === 'api.wordpress.org') return Response.json({ offers: [{ current: '9.9' }] });
+    if (url.hostname === 'api.osv.dev') {
+      if (url.pathname.includes('/vulns/')) return Response.json({ id: url.pathname.split('/').pop(), affected: [] });
+      return Response.json({ results: JSON.parse(init.body).queries.map((q) => ({ vulns: [{ id: `GHSA-${q.version.replaceAll('.', '-')}`, modified: '1' }] })) });
+    }
     if (url.hostname === 'crt.sh') {
       const domain = String(url.searchParams.get('q')).replace('%.', '');
       return Response.json([1, 2, 3, 4, 5, 6].map((n) => ({
@@ -54,7 +58,7 @@ beforeEach(() => {
     if (!up) return new Response('', { status: 503 });
     if (url.pathname === '/.git/HEAD') return new Response('ref: refs/heads/main\n');
     return new Response(
-      `<html><head><meta name="generator" content="WordPress 6.0"><script src="https://cdn${round}.example/x.js"></script></head><body><a href="/a">a</a></body></html>`,
+      `<html><head><meta name="generator" content="WordPress 6.0"><script src="https://cdn${round}.example/x.js"></script><script src="https://unpkg.com/jquery@3.${round}.0"></script></head><body><a href="/a">a</a></body></html>`,
       { headers: { 'content-type': 'text/html', 'set-cookie': `c${round}=1` } },
     );
   }));

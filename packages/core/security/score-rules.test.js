@@ -72,6 +72,10 @@ const CASES = /** @type {[string, object, string][]} */ ([
   ['blocklists', { findings: ['a', 'b'].map((l) => ({ kind: 'dnsbl', severity: 'high', subject: `203.0.113.9 ${l}` })) }, 'fail high dnsbl 203.0.113.9 a,203.0.113.9 b -30'],
   ['cms', { cms_name: null }, 'na no_cms'],
   ['cms', { cms_version: null }, 'unknown version_hidden'],
+  ['libraries', { libraries: 0 }, 'na no_libraries'],
+  ['libraries', { libraries: 0, libraries_unsure: 2 }, 'unknown version_unsure'],
+  ['libraries', { measured: {} }, 'unknown not_checked'],
+  ['libraries', { findings: [{ kind: 'vulnerable_library', severity: 'medium', subject: 'vue@2.0.0' }] }, 'fail medium vulnerable_library vue@2.0.0 -5'],
   ['security_txt', { security_txt: null }, 'unknown not_checked'],
   ['security_txt', { security_txt: 'missing' }, 'fail low security_txt_missing -3'],
 ]);

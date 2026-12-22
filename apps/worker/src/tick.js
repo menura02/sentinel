@@ -32,6 +32,7 @@ import { check as uptimeCheck } from '../../../packages/core/checks/uptime.js';
 import { healthStatus } from '../../../packages/core/status.js';
 import { isEligible, MAX_PER_TICK as MAX_SECOND_OPINIONS, REQUESTS_PER_CONFIRMATION, secondOpinion } from '../../../packages/core/second-location.js';
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
+import { runLibrariesJob } from '../../../packages/core/libraries.js';
 import { runResourcesJob } from '../../../packages/core/resources.js';
 import { MAX_REDIRECTS } from '../../../packages/core/net/safe-fetch.js';
 import { pageIncidents } from '../../../packages/core/page-incidents.js';
@@ -186,6 +187,7 @@ export const JOB_QUERIES = new Map(/** @type {[DailyJob, number][]} */ ([
   [runBrokenLinksJob, 2],
   [runIntegrationsJob, 6],
   [runLookalikeJob, 5],
+  [runLibrariesJob, 6],
   [runScoreJob, 6],
   [runMonthlyReportJob, 6],
 ]));
@@ -212,6 +214,7 @@ export const DAILY_JOBS = [
   runBrokenLinksJob,
   runIntegrationsJob,
   runLookalikeJob,
+  runLibrariesJob,
   runScoreJob,
   runMonthlyReportJob,
 ];

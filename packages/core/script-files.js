@@ -10,6 +10,8 @@
 import { closeIncident, openIncident, resolvedAlert, reviewAndClose } from './alerts/security-incidents.js';
 import { check as filesCheck, REQUESTS } from './checks/script-files.js';
 import { measuredSql } from './db.js';
+import { saveLibraries } from './libraries.js';
+import { pageLibraries } from './security/libraries.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const LEARN_SCANS = 7;
@@ -65,7 +67,10 @@ export async function runScriptFilesJob(env, now, budget) {
     .first();
   if (!site) return { requests: 0, alerts: [] };
 
-  const { results } = await db.prepare('SELECT * FROM script_files WHERE site_id = ?1').bind(site.id).all();
+  const [{ results }, libraries] = await db.batch([
+    db.prepare('SELECT * FROM script_files WHERE site_id = ?1').bind(site.id),
+    db.prepare("SELECT * FROM site_libraries WHERE site_id = ?1 AND source = 'banner'").bind(site.id),
+  ]);
   const rows = new Map(results.map((r) => [String(r.url), r]));
   const known = new Map(results.map((r) => [String(r.url), { hash: String(r.approved_hash), last_seen: Number(r.last_seen) }]));
   const { metrics } = await filesCheck(/** @type {{ url: string }} */ (site), env, { known });
@@ -98,6 +103,7 @@ export async function runScriptFilesJob(env, now, budget) {
   // A page that could not be read says nothing about which files are gone.
   if (metrics.files) {
     statements.push(
+      ...saveLibraries(db, Number(site.id), pageLibraries(metrics.urls, metrics.files, /** @type {any} */ (libraries.results)), now),
       db.prepare('DELETE FROM script_files WHERE site_id = ?1 AND last_seen < ?2').bind(site.id, now - FORGET_MS),
       db
         .prepare(

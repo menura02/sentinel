@@ -39,6 +39,8 @@ const WEIGHTS = /** @type {const} */ (['critical', 'high', 'medium', 'low']);
  * @property {string | null} cms_name
  * @property {string | null} cms_version
  * @property {string | null} cms_latest
+ * @property {number} libraries          libraries on the page whose version is known
+ * @property {number} libraries_unsure   libraries whose version is only a guess
  * @property {'ok' | 'missing' | 'expired' | null} security_txt
  */
 
@@ -58,7 +60,7 @@ export function computeScore(input) {
     .flatMap((c) => {
       if (c.result !== 'fail') return [];
       const issue = { weight: c.weight, code: String(c.code) };
-      return c.details?.length ? c.details.map((detail) => ({ ...issue, detail })) : [issue];
+      return c.details?.length ? c.details.map((detail, i) => ({ ...issue, weight: c.weights?.[i] ?? c.weight, detail })) : [issue];
     })
     .sort((a, b) => WEIGHTS.indexOf(a.weight) - WEIGHTS.indexOf(b.weight));
 
