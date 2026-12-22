@@ -134,6 +134,7 @@ curl -X POST https://sentinel-panel.pages.dev/api/sites \
 | `GET /api/worker` | the worker's last tick and latest job error |
 | `GET /api/incidents?days=30\|90\|365` | outages and security problems with start, end and severity, the newest 200, plus the numbers for the chart; optional `site`, `severity`, `type=availability\|security`, `tz` |
 | `GET /api/incidents/:id/screenshot` | the failure screenshot |
+| `GET`, `PUT /api/settings/alerts` | `{ "language": "tr" \| "en", "fail_confirm_count", "recover_confirm_count", "reminder_first_min", "reminder_repeat_min", "slow_threshold_ms", "slow_confirm_count" }`, any of them; ranges are in [Configuration](configuration.md#settings-in-the-database) |
 | `GET`, `PUT /api/settings/second-location` | `{ "enabled": true }` |
 | `GET`, `PUT /api/settings/spam-keywords` | `{ "keywords": "one phrase per line" }` |
 
@@ -144,6 +145,8 @@ curl -X POST https://sentinel-panel.pages.dev/api/sites \
 | `GET /status/api/sites` | the customer's own sites, with only the shared fields |
 | `GET /status/api/sites/:id?tz=<offset>` | uptime bars, response chart and incidents, when shared |
 | `GET /status/api/sites/:id/report` | last month's report, when shared |
+
+`/status/assets/*` serves the page's style, chart code, texts and fonts from a fixed list, so that they are covered by the customers' Access application.
 
 A site that is not assigned to the customer answers `404`, the same as one that does not exist.
 

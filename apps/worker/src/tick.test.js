@@ -367,6 +367,53 @@ describe('alerts', () => {
     expect(incidents).toEqual([{ open: 0 }, { open: 1 }]);
   });
 
+  it('sends one slow response alert and one resolved message', async () => {
+    addSite('https://shop.example', 1);
+    db.raw.prepare("UPDATE settings SET value = 'en' WHERE key = 'language'").run();
+    addEmailChannel();
+    const email = EMAIL();
+    let ms = 2000;
+    const spy = vi.spyOn(performance, 'now');
+    const clock = vi.spyOn(Date, 'now');
+    let time = t0;
+    spy.mockImplementation(() => time);
+    clock.mockImplementation(() => time);
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      time += ms;
+      return new Response('ok');
+    }));
+    const run = async (from, to) => {
+      for (let m = from; m < to; m++) {
+        time = t0 + m * MINUTE;
+        await runTick(envWith(email), time, { dailyJobs: false, sleep: async () => {} });
+      }
+    };
+    const open = () => db.raw.prepare("SELECT cause, severity, closed_at IS NULL AS open FROM incidents WHERE kind = 'slow'").all();
+    try {
+      await run(0, 2);
+      expect(open()).toEqual([]);
+      await run(2, 5);
+      expect(open()).toEqual([{ cause: '2000 ms', severity: 'medium', open: 1 }]);
+      expect(subjects(email)).toEqual(['[Sentinel] Slow response: s']);
+      expect(email.send.mock.calls[0][0].text).toContain('2000 ms');
+      ms = 100;
+      await run(5, 9);
+      expect(subjects(email)).toEqual(['[Sentinel] Slow response: s', '[Sentinel] Resolved: s']);
+      expect(open()[0].open).toBe(0);
+
+      // Switched off while open: closed without a message.
+      ms = 2000;
+      await run(9, 12);
+      db.raw.prepare("UPDATE settings SET value = '0' WHERE key = 'slow_threshold_ms'").run();
+      await run(12, 14);
+      expect(open().map((r) => r.open)).toEqual([0, 0]);
+      expect(subjects(email)).toHaveLength(3);
+    } finally {
+      spy.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
   it('sends nothing during maintenance and resumes reminders afterwards', async () => {
     const id = addSite('https://shop.example', 1);
     db.raw.prepare('UPDATE sites SET maintenance = 1 WHERE id = ?').run(id);

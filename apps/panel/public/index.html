@@ -460,6 +460,61 @@
         </form>
       </section>
 
+      <section aria-labelledby="alert-settings-heading" class="panel">
+        <div class="panel-head">
+          <h2 id="alert-settings-heading" data-i18n="alertSettings.heading">Uyarı ayarları</h2>
+        </div>
+        <form id="alert-settings-form" class="channel-form" novalidate>
+          <div class="field">
+            <label for="alerts-language" data-i18n="alertSettings.language">Uyarı mesajlarının dili</label>
+            <select id="alerts-language" name="language" aria-describedby="alerts-language-hint alerts-language-error">
+              <option value="tr">Türkçe</option>
+              <option value="en">English</option>
+            </select>
+            <p id="alerts-language-hint" class="hint" data-i18n="alertSettings.languageHint"></p>
+            <p id="alerts-language-error" class="field-error" hidden></p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="alerts-fail_confirm_count" data-i18n="alertSettings.fail_confirm_count">Çöktü demeden önce art arda başarısız kontrol</label>
+              <input id="alerts-fail_confirm_count" name="fail_confirm_count" type="number" class="num" inputmode="numeric" required min="1" max="10" step="1" aria-describedby="alerts-fail_confirm_count-error">
+              <p id="alerts-fail_confirm_count-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="alerts-recover_confirm_count" data-i18n="alertSettings.recover_confirm_count">Düzeldi demeden önce art arda başarılı kontrol</label>
+              <input id="alerts-recover_confirm_count" name="recover_confirm_count" type="number" class="num" inputmode="numeric" required min="1" max="10" step="1" aria-describedby="alerts-recover_confirm_count-error">
+              <p id="alerts-recover_confirm_count-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="alerts-reminder_first_min" data-i18n="alertSettings.reminder_first_min">İlk "hâlâ çökük" hatırlatması (dakika)</label>
+              <input id="alerts-reminder_first_min" name="reminder_first_min" type="number" class="num" inputmode="numeric" required min="5" max="1440" step="1" aria-describedby="alerts-reminder_first_min-error">
+              <p id="alerts-reminder_first_min-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="alerts-reminder_repeat_min" data-i18n="alertSettings.reminder_repeat_min">Sonraki hatırlatmaların arası (dakika)</label>
+              <input id="alerts-reminder_repeat_min" name="reminder_repeat_min" type="number" class="num" inputmode="numeric" required min="15" max="10080" step="1" aria-describedby="alerts-reminder_repeat_min-error">
+              <p id="alerts-reminder_repeat_min-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="alerts-slow_threshold_ms" data-i18n="alertSettings.slow_threshold_ms">Yavaş yanıt sınırı (ms)</label>
+              <input id="alerts-slow_threshold_ms" name="slow_threshold_ms" type="number" class="num" inputmode="numeric" required min="0" max="9500" step="1" aria-describedby="alerts-slow_threshold_ms-error">
+              <p id="alerts-slow_threshold_ms-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="alerts-slow_confirm_count" data-i18n="alertSettings.slow_confirm_count">Uyarıdan önce art arda yavaş kontrol</label>
+              <input id="alerts-slow_confirm_count" name="slow_confirm_count" type="number" class="num" inputmode="numeric" required min="1" max="10" step="1" aria-describedby="alerts-slow_confirm_count-error">
+              <p id="alerts-slow_confirm_count-error" class="field-error" hidden></p>
+            </div>
+          </div>
+          <p class="hint" data-i18n="alertSettings.slowHint"></p>
+          <button type="submit" class="button button-primary" data-i18n="action.save">Kaydet</button>
+        </form>
+      </section>
+
       <section aria-labelledby="second-heading" class="panel">
         <div class="panel-head">
           <h2 id="second-heading" data-i18n="second.heading">İkinci konumdan doğrulama</h2>

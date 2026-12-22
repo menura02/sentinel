@@ -3,7 +3,7 @@
  * customer. Plain JavaScript, no build step; data is rendered with textContent.
  */
 
-import { responseChart, uptimeBars } from '/charts.js';
+import { responseChart, uptimeBars } from '/status/assets/charts.js';
 
 const LANGS = ['tr', 'en'];
 const REFRESH_MS = 60_000;
@@ -42,7 +42,7 @@ function pickLanguage() {
 
 /** @param {string} next */
 async function setLanguage(next) {
-  strings = await (await fetch(`/i18n/${next}.json`)).json();
+  strings = await (await fetch(`/status/assets/i18n/${next}.json`)).json();
   lang = next;
   document.documentElement.lang = next;
   /** @type {HTMLSelectElement} */ ($('lang-select')).value = next;

@@ -9,6 +9,7 @@ import { setPublicSite } from '../../../../packages/core/public-status.js';
 import { createTestD1 } from '../../../../test/d1.js';
 import * as status from './api/status.js';
 import * as assets from './assets/[[path]].js';
+import * as customerAssets from '../status/assets/[[path]].js';
 
 const publicDir = fileURLToPath(new URL('../../public/', import.meta.url));
 let db;
@@ -46,10 +47,10 @@ describe('GET /durum/api/status', () => {
   });
 });
 
-describe('GET /durum/assets', () => {
+describe.each([['/durum/assets', assets], ['/status/assets', customerAssets]])('GET %s', (_name, route) => {
   const get = (path, ok = true) => {
     const fetch = vi.fn(async () => (ok ? new Response('body', { headers: { 'Content-Type': 'text/css' } }) : new Response('', { status: 404 })));
-    return assets.onRequestGet(/** @type {any} */ ({ request: new Request('https://panel.example/durum/assets/x'), env: { ASSETS: { fetch } }, params: { path: path?.split('/') } }))
+    return route.onRequestGet(/** @type {any} */ ({ request: new Request('https://panel.example/durum/assets/x'), env: { ASSETS: { fetch } }, params: { path: path?.split('/') } }))
       .then((response) => ({ response, fetch }));
   };
 
@@ -79,12 +80,13 @@ it('has only these two routes, both read-only', () => {
   for (const module of [status, assets]) expect(Object.keys(module)).toEqual(['onRequestGet']);
 });
 
-it('loads nothing from outside /durum, which is all that is open without a login', () => {
-  const html = readFileSync(`${publicDir}durum/index.html`, 'utf8');
-  const js = readFileSync(`${publicDir}durum/durum.js`, 'utf8');
+// Visitors of these pages cannot open the dashboard's own files.
+it.each(['durum', 'status'])('/%s loads nothing from outside its own path', (page) => {
+  const html = readFileSync(`${publicDir}${page}/index.html`, 'utf8');
+  const js = readFileSync(`${publicDir}${page}/${page}.js`, 'utf8');
   const css = readFileSync(`${publicDir}styles.css`, 'utf8');
   const paths = [...html.matchAll(/(?:href|src)="([^"#][^"]*)"/g), ...js.matchAll(/(?:from |fetch\()['`]([^'`]+)['`]/g)].map((m) => m[1]);
   expect(paths.length).toBeGreaterThan(4);
-  for (const path of paths) expect(path).toMatch(/^\/durum\//);
+  for (const path of paths) expect(path).toMatch(new RegExp(`^/${page}/`));
   for (const [, url] of css.matchAll(/url\(([^)]+)\)/g)) expect(url).toMatch(/^fonts\//);
 });
