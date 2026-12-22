@@ -25,6 +25,7 @@ describe('security header check', () => {
       metrics: {
         present: ['Content-Security-Policy', 'X-Frame-Options'],
         missing: ['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy'],
+        values: { 'Content-Security-Policy': "default-src 'self'", 'X-Frame-Options': 'DENY' },
       },
       findings: [],
     });
@@ -56,7 +57,7 @@ describe('security header check', () => {
     ['a failed request', { status: null, responseMs: 10, fetchError: 'network', headers: null, body: null }],
   ])('is not evaluated on %s', async (_label, p) => {
     expect(await check(site, {}, { page: p, previous: [...SECURITY_HEADERS] })).toEqual({
-      ok: true, metrics: { present: null, missing: null }, findings: [],
+      ok: true, metrics: { present: null, missing: null, values: null }, findings: [],
     });
   });
 

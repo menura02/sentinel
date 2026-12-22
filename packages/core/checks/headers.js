@@ -1,11 +1,12 @@
 /**
  * Security header check.
  *
- * Records which of six common security headers the page sends, and reports a
+ * Records which of six common security headers the page sends and their values, and reports a
  * finding for each header that was present in the previous check but is missing
  * now. The check runs only on pages that loaded with a status below 400, so an
  * error page from a proxy does not look like a lost header.
  */
+import { MAX_HEADER_VALUE } from '../security/score-rules.js';
 import { fetchPage } from './page.js';
 
 /** The six headers Sentinel looks for, in display order. */
@@ -21,6 +22,7 @@ export const SECURITY_HEADERS = /** @type {const} */ ([
 /**
  * @typedef {object} HeaderMetrics
  * @property {string[] | null} present  security headers the page sent, or null when not evaluated
+ * @property {Record<string, string> | null} values  their values, for the security grade
  * @property {string[] | null} missing  security headers the page did not send, or null when not evaluated
  */
 
@@ -34,15 +36,16 @@ export const SECURITY_HEADERS = /** @type {const} */ ([
 export async function check(site, _env, options = {}) {
   const page = options.page ?? (await fetchPage(site.url));
   if (!page.headers || page.status === null || page.status >= 400) {
-    return { ok: true, metrics: { present: null, missing: null }, findings: [] };
+    return { ok: true, metrics: { present: null, missing: null, values: null }, findings: [] };
   }
 
   const present = SECURITY_HEADERS.filter((name) => hasValue(page.headers, name));
   const missing = SECURITY_HEADERS.filter((name) => !present.includes(name));
+  const values = Object.fromEntries(present.map((name) => [name, String(page.headers?.get(name)).trim().slice(0, MAX_HEADER_VALUE)]));
   const previous = new Set(options.previous ?? []);
   const findings = missing.filter((name) => previous.has(name)).map((header) => ({ type: /** @type {const} */ ('header_lost'), header }));
 
-  return { ok: findings.length === 0, metrics: { present, missing }, findings };
+  return { ok: findings.length === 0, metrics: { present, missing, values }, findings };
 }
 
 /**

@@ -7,6 +7,7 @@
  */
 import { closeIncident, openIncident } from './alerts/security-incidents.js';
 import { check as ctCheck, REQUESTS } from './security/ct.js';
+import { measuredSql } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const RETRY_MS = 6 * 60 * 60 * 1000;
@@ -35,7 +36,7 @@ export async function runCertWatchJob(env, now, budget) {
   if (!site) return { requests: 0, alerts: [] };
 
   const { metrics } = await ctCheck(site, env);
-  const markChecked = db.prepare('UPDATE site_state SET certs_checked_at = ?2, certs_error = ?3 WHERE site_id = ?1').bind(site.id, now, metrics.error);
+  const markChecked = db.prepare(`UPDATE site_state SET certs_checked_at = ?2, certs_error = ?3, ${measuredSql('certs', '?4')} WHERE site_id = ?1`).bind(site.id, now, metrics.error, metrics.issuers && metrics.subdomains ? now : null);
   if (!metrics.issuers || !metrics.subdomains) {
     await markChecked.run();
     return { requests: metrics.requests, alerts: [] };

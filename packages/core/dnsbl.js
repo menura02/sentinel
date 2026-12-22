@@ -6,6 +6,7 @@
 import { check as dnsblCheck, LIST_NAMES, REQUESTS } from './security/dnsbl.js';
 import { resolvedAlert } from './alerts/security-incidents.js';
 import { recordFindings } from './findings.js';
+import { measuredSql } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -30,7 +31,9 @@ export async function runDnsblJob(env, now, budget) {
   if (!site) return { requests: 0, alerts: [] };
 
   const { metrics, findings } = await dnsblCheck(/** @type {{ url: string }} */ (site), env);
-  await db.prepare('UPDATE site_state SET dnsbl_checked_at = ?2 WHERE site_id = ?1').bind(site.id, now).run();
+  // Lists that did not answer are neither clean nor listed.
+  const conclusive = metrics.clean.length + findings.length > 0;
+  await db.prepare(`UPDATE site_state SET dnsbl_checked_at = ?2, ${measuredSql('dnsbl', '?3')} WHERE site_id = ?1`).bind(site.id, now, conclusive ? now : null).run();
   if (!metrics.checked) return { requests: metrics.requests, alerts: [] };
 
   const siteId = Number(site.id);

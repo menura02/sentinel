@@ -13,6 +13,7 @@
  * A flagged site is a critical "unsafe" finding, which also caps its grade.
  */
 import { recordScans } from '../findings.js';
+import { measuredSql } from '../db.js';
 
 export const REQUESTS = 10;
 const MAX_WEBRISK = REQUESTS;
@@ -116,6 +117,7 @@ export async function check(config, env, options = {}) {
   const search = api === 'webrisk' ? await searchWebRisk(urls, key) : await searchSafeBrowsing(urls, key);
   if (!search.ok) return { status: 'error', metrics: { error: search.error }, alerts: [], requests: search.requests };
 
+  const measured = env.DB.prepare(`UPDATE site_state SET ${measuredSql('unsafe', '?2')} WHERE site_id = ?1`);
   const flagged = [];
   const scans = [];
   for (const site of sites) {
@@ -125,7 +127,7 @@ export async function check(config, env, options = {}) {
     scans.push({ siteId: site.id, found: threats.length ? [{ subject: 'google', severity: 'critical' }] : [], clean: threats.length ? [] : ['google'] });
     if (threats.length) flagged.push({ site_id: site.id, site: site.name, threats });
   }
-  await recordScans(env.DB, 'unsafe', scans, now);
+  await recordScans(env.DB, 'unsafe', scans, now, sites.map((s) => measured.bind(s.id, now)));
   return {
     status: flagged.length ? 'warn' : 'ok',
     metrics: { api, checked: sites.length, flagged },

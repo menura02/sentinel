@@ -1431,6 +1431,80 @@ function formatDay(day) {
 /** @param {number} ms */
 const formatHour = (ms) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 
+/** Settings to copy for the items of the security grade; the same in every language. */
+const SCORE_EXAMPLES = {
+  hsts: 'Strict-Transport-Security: max-age=31536000',
+  csp: "Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+  x_frame_options: 'X-Frame-Options: SAMEORIGIN',
+  x_content_type_options: 'X-Content-Type-Options: nosniff',
+  referrer_policy: 'Referrer-Policy: strict-origin-when-cross-origin',
+  permissions_policy: 'Permissions-Policy: camera=(), microphone=(), geolocation=()',
+  cookies: 'Set-Cookie: session=…; Secure; HttpOnly; SameSite=Lax',
+  version_leak: 'server_tokens off;',
+  spf: 'v=spf1 -all',
+  dmarc: 'v=DMARC1; p=reject',
+};
+
+/** @param {{ code: string, detail?: string }} issue */
+function scoreIssueText(issue) {
+  const detail = issue.detail ?? '';
+  return t(`score.issue.${issue.code}`, { detail: issue.code === 'seo_spam' ? t(`spam.reason.${detail}`) : issue.code === 'dnsbl' ? detail.replace(' ', ' · ') : detail });
+}
+
+/**
+ * The result of every item behind the grade: what to fix first, then what
+ * could not be measured, then the rest.
+ * @param {any} score
+ */
+function renderScoreChecks(score) {
+  const weight = (w) => h('span', { class: `badge weight-${w}`, text: t(`score.weight.${w}`) });
+  const checks = score?.checks;
+  $('score-coverage').hidden = !checks;
+  if (!checks) {
+    // Grades given before the items were stored list only the problems.
+    $('score-checks').replaceChildren(h('ul', { class: 'score-issues' }, (score?.issues ?? []).map((i) => h('li', {}, [weight(i.weight), ' ', scoreIssueText(i)]))));
+    return;
+  }
+  const by = (result) => checks.filter((c) => c.result === result);
+  const applicable = checks.length - by('na').length;
+  $('score-coverage').textContent = t('score.coverage', { applicable, measured: applicable - by('unknown').length });
+
+  const order = ['critical', 'high', 'medium', 'low'];
+  const failed = by('fail').sort((a, b) => order.indexOf(a.weight) - order.indexOf(b.weight));
+  const failedList = h('ul', { class: 'score-issues' }, failed.map((c) =>
+    h('li', { class: 'score-item' }, [
+      h('div', { class: 'score-item-head' }, [
+        weight(c.weight),
+        h('strong', { text: t(`score.check.${c.id}`) }),
+        h('span', { class: 'num score-lost', text: c.weight === 'critical' ? t('score.capsAtF') : t('score.lost', { n: c.lost }) }),
+      ]),
+      ...(c.details?.length ? c.details : [undefined]).map((detail) => h('p', { class: 'score-what', text: scoreIssueText({ code: c.code, detail }) })),
+      strings[`score.fix.${c.id}`]
+        ? h('details', {}, [
+            h('summary', { text: t('score.fixHow') }),
+            h('p', { text: t(`score.fix.${c.id}`) }),
+            SCORE_EXAMPLES[c.id] ? h('p', {}, [`${t('score.example')}: `, h('code', { text: SCORE_EXAMPLES[c.id] })]) : null,
+          ])
+        : null,
+    ])));
+  const group = (result, open) => {
+    const items = by(result);
+    if (!items.length) return null;
+    return h('details', { class: 'score-group', open }, [
+      h('summary', { text: t(`score.group.${result}`, { n: items.length }) }),
+      h('ul', { class: 'score-issues' }, items.map((c) =>
+        h('li', {}, [h('strong', { text: t(`score.check.${c.id}`) }), c.reason ? h('span', { class: 'muted', text: ` · ${t(`score.reason.${c.reason}`)}` }) : null]))),
+    ]);
+  };
+  $('score-checks').replaceChildren(...[
+    failed.length ? h('h4', { text: t('score.group.fail', { n: failed.length }) }) : h('p', { text: t('score.allPassed') }),
+    failed.length ? failedList : null,
+    group('unknown', true),
+    group('pass', false),
+    group('na', false),
+  ].filter((el) => el !== null));
+}
+
 function renderDetail() {
   const { site } = detail;
   document.title = `${site.name} · ${t('app.title')}`;
@@ -1447,14 +1521,7 @@ function renderDetail() {
 
   const score = site.score;
   $('score-summary').textContent = score ? t('score.summary', { grade: score.grade, points: score.points, day: formatDay(score.day) }) : t('score.none');
-  $('score-issues').replaceChildren(
-    ...(score?.issues ?? []).map((issue) =>
-      h('li', {}, [
-        h('span', { class: `badge weight-${issue.weight}`, text: t(`score.weight.${issue.weight}`) }),
-        ' ',
-        t(`score.issue.${issue.code}`, { detail: issue.code === 'seo_spam' ? t(`spam.reason.${issue.detail}`) : issue.code === 'dnsbl' ? String(issue.detail ?? '').replace(' ', ' · ') : issue.detail ?? '' }),
-      ])),
-  );
+  renderScoreChecks(score);
 
   const answered = detail.response.filter((p) => p.avg_ms != null);
   const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);

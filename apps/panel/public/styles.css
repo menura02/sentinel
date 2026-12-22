@@ -328,6 +328,17 @@ dialog::backdrop {
   display: grid;
   gap: .375rem;
 }
+.score-section {
+  summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .875rem; }
+  h4 { margin: 1rem 0 0; font-size: 1rem; }
+  code { font-family: var(--font-mono); font-size: .8125rem; overflow-wrap: anywhere; }
+  details p { margin: .375rem 0 0; max-inline-size: 70ch; font-size: .9375rem; }
+}
+.score-item { padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.score-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; }
+.score-lost { margin-inline-start: auto; font-size: .875rem; color: var(--text-muted); }
+.score-what { margin: .375rem 0; overflow-wrap: anywhere; }
+.score-group { margin-block-start: 1rem; }
 .weight-critical, .weight-high { background: var(--down-bg); color: var(--down); }
 .weight-medium { background: var(--warn-bg); color: var(--warn); }
 .weight-low { background: var(--neutral-bg); color: var(--text-muted); }
