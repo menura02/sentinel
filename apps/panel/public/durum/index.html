@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("color-scheme")??"light dark"}catch(e){}</script>
+    <meta name="robots" content="noindex">
+    <title>Hizmet durumu</title>
+    <link rel="preload" href="/durum/assets/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/durum/assets/styles.css">
+    <script type="module" src="/durum/durum.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="app.skip">İçeriğe geç</a>
+    <header class="topbar">
+      <h1 class="brand"><span data-i18n="publicPage.title">Hizmet durumu</span></h1>
+      <div class="topbar-controls">
+        <label class="lang">
+          <span class="visually-hidden" data-i18n="lang.label">Dil</span>
+          <select id="lang-select">
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button type="button" id="theme-toggle" class="button button-ghost">
+          <span class="when-light" data-i18n="theme.toDark">Koyu tema</span>
+          <span class="when-dark" data-i18n="theme.toLight">Açık tema</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="public-main" tabindex="-1">
+      <p id="overall" class="public-overall" role="status" data-i18n="publicPage.loading">Yükleniyor…</p>
+      <section id="sites" class="site-list" aria-labelledby="sites-heading" hidden>
+        <h2 id="sites-heading" class="visually-hidden" data-i18n="publicPage.sites">Siteler</h2>
+        <ul id="site-list" class="site-list"></ul>
+        <ul id="legend" class="legend"></ul>
+        <p class="hint"><span id="updated"></span> <span data-i18n="publicPage.days">Günler UTC'ye göredir.</span></p>
+      </section>
+    </main>
+  </body>
+</html>

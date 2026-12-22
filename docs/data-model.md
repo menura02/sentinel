@@ -10,6 +10,7 @@ All data lives in one Cloudflare D1 (SQLite) database that the dashboard and the
 erDiagram
     sites ||--o| site_state : "latest results"
     sites ||--o{ checks : "history"
+    sites ||--o{ uptime_daily : "counts per day"
     sites ||--o{ incidents : "problems"
     incidents ||--o| screenshots : "picture"
     sites |o--o{ maintenance_windows : "silenced by"
@@ -138,6 +139,7 @@ erDiagram
     customers ||--o{ site_customers : ""
     sites ||--o{ site_customers : "visible to"
     sites ||--o| site_share : "shared fields"
+    sites ||--o| public_sites : "on the public page"
     channels {
         int id PK
         text type
@@ -182,7 +184,7 @@ erDiagram
     }
 ```
 
-`heartbeats`, `port_monitors` and `settings` stand on their own.
+`heartbeats`, `port_monitors`, `public_snapshot` and `settings` stand on their own.
 
 ## Table reference
 
@@ -191,6 +193,7 @@ erDiagram
 | `sites` | what to check and how, including API check options | until deleted |
 | `site_state` | latest result of every check, one row per site | with the site |
 | `checks` | one row per check | 30 days (`checks_retention_days`) |
+| `uptime_daily` | checks and failures per UTC day, counted once an hour | 400 days |
 | `incidents` | opened and closed problems | with the site |
 | `screenshots` | picture taken when an outage began | 30 days |
 | `maintenance_windows` | planned maintenance | one-off windows: 30 days after they end |
@@ -217,6 +220,8 @@ erDiagram
 | `customers` | name, hashed and masked email | until deleted |
 | `site_customers` | which customer sees which site | with either side |
 | `site_share` | what customers see for a site | with the site |
+| `public_sites` | which sites are on the public page, with name and order | with the site |
+| `public_snapshot` | one row: the summary the public page shows | replaced every five minutes |
 | `settings` | [settings](configuration.md#settings-in-the-database), cached values and the last tick | until changed |
 
 Deleting a site deletes its history (`ON DELETE CASCADE`). Its rows in `events` stay, without the link to the site.
@@ -230,7 +235,7 @@ Deleting a site deletes its history (`ON DELETE CASCADE`). Its rows in `events` 
 
 ## Changing the schema
 
-1. Add the next numbered file, for example `migrations/0036_<name>.sql`. Never edit a migration that is already merged.
+1. Add the next numbered file, for example `migrations/0038_<name>.sql`. Never edit a migration that is already merged.
 2. Apply it locally: `npm run db:migrate:local`.
 3. A new value in a `CHECK (… IN (…))` list needs a table rebuild, because SQLite cannot alter the constraint. `0021_safe_browsing.sql` is an example.
 4. Add the table to this page. A test fails if one is missing.

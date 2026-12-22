@@ -219,6 +219,32 @@ An explicit `/fail` ping alerts right away. Success pings closer together than 1
 - **CSV export:** hourly uptime and response time, and the incident list, for up to 30 days, from the site detail page.
 - **Screenshot on failure** *(optional)*: when a site goes down, a JPEG of its first screen is taken through Cloudflare Browser Rendering and linked from the incident. At most one per minute and 40 a day, only for outages opened in the last 15 minutes, kept for 30 days. It needs `CF_ACCOUNT_ID` and `CF_BROWSER_TOKEN` (see [Configuration](configuration.md)).
 
+## Incident history
+
+**Incident history** in the dashboard lists outages, keyword problems and security problems together, with start, end, length and severity. A chart shows how many began each day (or each week, for 90 days and a year). Filters for period, site, severity and type apply to the list, the numbers and the chart alike. An incident that began earlier but was still open in the period is listed, and not counted as new.
+
+At most the 200 newest incidents are listed; the numbers and the chart count all of them. Security problems are recorded since version 0.9.
+
+## Public status page
+
+`/durum` needs no login. It shows the sites you switch on in the site form, under **Public status page**, and for each one only:
+
+- a name, which can differ from the one in the dashboard
+- the current state
+- uptime over 90 days, one bar per UTC day
+- when each outage began and how long it lasted
+
+It never shows an address, the reason of an outage, security findings or a grade. **No site is on the page until you switch it on**, and at most 20 can be. The page also needs its own Access application ([setup](deployment.md#3-protect-the-dashboard-with-cloudflare-access)).
+
+```mermaid
+flowchart LR
+    w[Worker] -- every 5 minutes, and when<br/>an outage begins or ends --> s[(Summary:<br/>one row)]
+    s --> a["/durum/api/status"] --> v([Visitors])
+    f[(Findings, addresses,<br/>error causes)] -. never read by the public page .- a
+```
+
+Uptime days are counted once an hour and kept for 400 days, longer than the checks themselves. When the worker stops for more than 15 minutes, the page says that its information is old instead of claiming that all is well. Switching a site off or deleting it removes it: at once when you switch it off, on the next tick when you delete it.
+
 ## Customer status page
 
 `/status` is a separate page for your customers. You keep seeing every site in the dashboard; a customer sees only the sites you assign to them.

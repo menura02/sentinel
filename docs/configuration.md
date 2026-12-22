@@ -95,7 +95,7 @@ Push alerts carry a priority: outages (down, still down, port down, late or fail
 
 Slack, Discord and webhook URLs are credentials: anyone who has one can post to your channel, so they live only in Wrangler secrets and are never shown in the dashboard. Redirects are not followed; 429 and 5xx answers are retried with backoff.
 
-Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of defence.
+Optionally, add a Cloudflare rate limiting rule for `/hb/*` (and `/durum/*`, if you use the public page) as a second line of defence.
 
 ## Team members and roles
 

@@ -157,7 +157,7 @@ export async function runExposedFilesJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1 AND s.private_dns = 0 AND (st.exposed_checked_at IS NULL OR st.exposed_checked_at <= ?1)
+      WHERE s.active = 1 AND s.private_dns = 0 AND s.check_exposed = 1 AND (st.exposed_checked_at IS NULL OR st.exposed_checked_at <= ?1)
       ORDER BY COALESCE(st.exposed_checked_at, 0), s.id
       LIMIT 1`,
   )
@@ -189,7 +189,7 @@ export async function runSeoSpamJob(env, now, budget) {
   const site = await env.DB.prepare(
     `SELECT s.id, s.url
        FROM sites s JOIN site_state st ON st.site_id = s.id
-      WHERE s.active = 1 AND s.private_dns = 0 AND (st.spam_checked_at IS NULL OR st.spam_checked_at <= ?1)
+      WHERE s.active = 1 AND s.private_dns = 0 AND s.check_spam = 1 AND (st.spam_checked_at IS NULL OR st.spam_checked_at <= ?1)
       ORDER BY COALESCE(st.spam_checked_at, 0), s.id
       LIMIT 1`,
   )

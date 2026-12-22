@@ -2,12 +2,13 @@
 
 # REST API
 
-The dashboard, the customer status page and your own scripts use the same style of JSON API. There are three groups of routes:
+The dashboard, the customer status page and your own scripts use the same style of JSON API. There are four groups of routes:
 
 | Routes | Who | Protected by |
 |---|---|---|
 | `/api/*` | you, your team, your scripts | Cloudflare Access + JWT check (`ACCESS_AUD`) + role |
 | `/status/api/*` | your customers | a separate Access application + JWT check (`STATUS_ACCESS_AUD`) |
+| `/durum/api/status` | everyone | nothing: it returns only the [public summary](monitoring.md#public-status-page) |
 | `/hb/<token>` | your scheduled jobs | the secret token in the address |
 
 ```mermaid
@@ -44,7 +45,7 @@ When `PANEL_ADMINS` is set, a service token is read-only unless its Client ID (`
 ## Conventions
 
 - Bodies are JSON in both directions. Times are Unix epoch **milliseconds** (UTC).
-- Responses are never cached and never contain secrets; channels and integrations name the secret, not its value. The only exception to caching is a failure screenshot, which the browser may keep privately for a day.
+- Responses never contain secrets; channels and integrations name the secret, not its value. They are never cached, with two exceptions: the browser may keep a failure screenshot privately for a day, and the public status for a minute.
 
 | Status | Body | Meaning |
 |---|---|---|
@@ -68,6 +69,8 @@ When `PANEL_ADMINS` is set, a service token is read-only unless its Client ID (`
 | `GET /api/sites/:id/export?type=uptime\|incidents&days=30` | CSV download, 1 to 30 days |
 | `PUT /api/sites/:id/maintenance` | `{ "enabled": true }` |
 | `GET`, `PUT /api/sites/:id/share` | what customers see: `uptime`, `response`, `incidents`, `ssl`, `domain`, `grade`, `findings`, `report` |
+| `GET`, `PUT /api/sites/:id/public` | the [public page](monitoring.md#public-status-page): `{ "enabled": true, "label"?: "Shop", "position"?: 0–999 }`; at most 20 sites |
+| `GET /api/sites/:id/grades` | the daily grades of the last 90 days |
 
 Fields of a site:
 
@@ -78,6 +81,7 @@ Fields of a site:
 | `interval_min` | number | `1`, `5` (default), `15`, `30` or `60` |
 | `keyword`, `error_keyword` | text or null | must appear / must not appear |
 | `active`, `maintenance` | boolean | pause and maintenance mode |
+| `check_exposed`, `check_spam` | boolean | the [exposed file scan](security-checks.md#exposed-file-scan) and the [SEO spam check](security-checks.md#seo-spam-and-cloaking-detection); both on by default |
 | `channel_ids` | numbers | up to 20; empty means the default channels |
 | `http_method`, `request_headers`, `request_body`, `auth_secret`, `expected_status`, `json_assertions` | | see [API checks](monitoring.md#api-checks); headers and assertions are text, one per line |
 
@@ -128,6 +132,7 @@ curl -X POST https://sentinel-panel.pages.dev/api/sites \
 |---|---|
 | `GET /api/me` | the caller's role (`admin` or `viewer`) and kind (`user` or `service`) |
 | `GET /api/worker` | the worker's last tick and latest job error |
+| `GET /api/incidents?days=30\|90\|365` | outages and security problems with start, end and severity, the newest 200, plus the numbers for the chart; optional `site`, `severity`, `type=availability\|security`, `tz` |
 | `GET /api/incidents/:id/screenshot` | the failure screenshot |
 | `GET`, `PUT /api/settings/second-location` | `{ "enabled": true }` |
 | `GET`, `PUT /api/settings/spam-keywords` | `{ "keywords": "one phrase per line" }` |
@@ -141,6 +146,24 @@ curl -X POST https://sentinel-panel.pages.dev/api/sites \
 | `GET /status/api/sites/:id/report` | last month's report, when shared |
 
 A site that is not assigned to the customer answers `404`, the same as one that does not exist.
+
+## Public status API
+
+`GET /durum/api/status` needs no login:
+
+```json
+{
+  "updated_at": 1782043200000,
+  "stale": false,
+  "from": "2026-03-24",
+  "sites": [
+    { "name": "Shop", "status": "UP", "uptime": 99.98, "days": [null, 100, 99.65],
+      "outages": [{ "opened_at": 1781950000000, "closed_at": 1781951200000 }] }
+  ]
+}
+```
+
+`days` holds 90 values, one per UTC day beginning with `from`; `null` means no data. `stale` is true when the summary is older than 15 minutes, so the worker has probably stopped. `/durum/assets/*` serves the page's style, chart code, texts and fonts from a fixed list.
 
 ## Heartbeat endpoint
 

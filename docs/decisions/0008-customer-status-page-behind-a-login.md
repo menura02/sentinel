@@ -2,7 +2,7 @@
 
 # 0008: Customer status page behind a login
 
-**Status:** accepted
+**Status:** accepted; extended by [0011](0011-a-public-page-that-reads-only-a-prepared-summary.md), which adds a public page beside this one
 
 ## Context
 

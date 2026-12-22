@@ -30,6 +30,8 @@ Press **Add site**. Only the name and the address are required.
 | **API check** | for addresses that return data instead of a page ([details](monitoring.md#api-checks)) |
 | **Alert channels** | pick some to send this site's alerts *only* there |
 | **What customers can see** | used by the [status page](#7-share-with-a-customer) |
+| **Public status page** | shows the site to everyone at `/durum`, availability only ([details](monitoring.md#public-status-page)) |
+| **Optional checks** | switch off the exposed file scan or the request made as a search engine |
 
 ## 3. Read a site card
 
@@ -52,6 +54,8 @@ Click the site's name.
 ![Site detail page with response chart, uptime bars and incidents](images/site-detail-en.png)
 
 The page shows the last 24 hours of response times, 30 days of uptime, every incident, and every item behind the grade with its result and how to fix it. **p95** means that 95 % of requests were at least this fast. The CSV links download the same data.
+
+**Incident history** at the top of the site list shows the outages and security problems of all sites, with a chart and filters for period, site, severity and type.
 
 ## 5. React to an alert
 

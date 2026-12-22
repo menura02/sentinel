@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const read = (f) => readFileSync(new URL(`./public/${f.replace(/^\.\//, '')}`, import.meta.url), 'utf8');
 
 describe('dashboard static files', () => {
-  it.each(['./index.html', './status/index.html'])('%s allows the inline theme script by its hash and nothing else inline', (page) => {
+  it.each(['./index.html', './status/index.html', './durum/index.html'])('%s allows the inline theme script by its hash and nothing else inline', (page) => {
     const html = read(page);
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(inline).toHaveLength(1);
@@ -31,8 +31,8 @@ describe('dashboard static files', () => {
 
   it('translates every key the page and script use', () => {
     const en = JSON.parse(read('./i18n/en.json'));
-    const html = read('./index.html') + read('./status/index.html');
-    const js = read('./app.js') + read('./status/status.js');
+    const html = read('./index.html') + read('./status/index.html') + read('./durum/index.html');
+    const js = read('./app.js') + read('./status/status.js') + read('./durum/durum.js');
     const keys = new Set([
       ...[...html.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]),
       ...[...js.matchAll(/\bt\('([a-zA-Z]+\.[a-zA-Z_.]+)'/g)].map((m) => m[1]),
@@ -45,7 +45,7 @@ describe('dashboard static files', () => {
   });
 
   it('never renders with innerHTML', () => {
-    for (const file of ['./app.js', './status/status.js']) {
+    for (const file of ['./app.js', './status/status.js', './durum/durum.js']) {
       expect(read(file)).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
     }
   });

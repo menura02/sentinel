@@ -6,7 +6,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url(/fonts/public-sans-latin-ext.woff2) format('woff2');
+  src: url(fonts/public-sans-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -14,7 +14,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url(/fonts/public-sans-latin.woff2) format('woff2');
+  src: url(fonts/public-sans-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -22,7 +22,7 @@
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
-  src: url(/fonts/jetbrains-mono-latin-ext.woff2) format('woff2');
+  src: url(fonts/jetbrains-mono-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -30,7 +30,7 @@
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
-  src: url(/fonts/jetbrains-mono-latin.woff2) format('woff2');
+  src: url(fonts/jetbrains-mono-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -64,6 +64,11 @@
   --neutral-bg: light-dark(#eceff3, #262c35);
   --danger: light-dark(#b42318, #ff8a80);
   --danger-text: light-dark(#ffffff, #2a0a07);
+  /* Severity in charts: one hue, darker or brighter with rank. */
+  --sev-critical: light-dark(#6b130c, #ffc9c2);
+  --sev-high: light-dark(#a82a1f, #f0857a);
+  --sev-medium: light-dark(#d25a4e, #c4564b);
+  --sev-low: light-dark(#e8958c, #8f3a32);
   --backdrop: light-dark(rgb(15 18 22 / 45%), rgb(0 0 0 / 65%));
 
   --font-ui: 'Public Sans', system-ui, sans-serif;
@@ -399,6 +404,14 @@ dialog::backdrop {
 .chart-fail { fill: var(--down); }
 .chart-cross { stroke: var(--text-muted); stroke-width: 1; }
 .chart-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.chart-ref { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart-hit { fill: transparent; }
+.sev-critical { fill: var(--sev-critical); background: var(--sev-critical); }
+.sev-high { fill: var(--sev-high); background: var(--sev-high); }
+.sev-medium { fill: var(--sev-medium); background: var(--sev-medium); }
+.sev-low { fill: var(--sev-low); background: var(--sev-low); }
+g.bar:hover, g.bar:focus-visible { stroke: none; }
+g.bar:hover .chart-hit, g.bar:focus-visible .chart-hit { fill: var(--neutral-bg); }
 .chart-tip[hidden] { display: none; }
 .chart-tip {
   position: absolute;
@@ -450,6 +463,22 @@ dialog::backdrop {
   p { margin: .25rem 0 0; font-size: .875rem; }
 }
 .incident-open { border-inline-start-color: var(--down); }
+.incident-subject { overflow-wrap: anywhere; }
+.incident a, .detail .hint a { color: var(--accent); }
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+#history-body[aria-busy="true"] { opacity: .6; }
+
+/* ---------- public status page ---------- */
+
+.public-main { max-width: 52rem; }
+.public-site { display: grid; gap: .75rem; }
+.public-uptime { margin-inline-start: auto; }
+.public-site h3 { margin: 0; font-size: 1.125rem; }
+.public-site h4 { margin: 0; font-size: .9375rem; }
+.public-overall { margin: 0; padding: 1rem 1.25rem; border-radius: var(--radius); font-size: 1.125rem; font-weight: 600; background: var(--neutral-bg); color: var(--neutral); }
+.public-overall.is-up { background: var(--up-bg); color: var(--up); }
+.public-overall.is-down { background: var(--down-bg); color: var(--down); }
+.public-overall.is-warn { background: var(--warn-bg); color: var(--warn); }
 .incident-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
 /* ---------- checkboxes ---------- */

@@ -4,7 +4,7 @@
  * textContent, never as HTML.
  */
 
-import { responseChart, uptimeBars } from './charts.js';
+import { gradeChart, responseChart, severityBars, uptimeBars } from './charts.js';
 
 const INTERVALS = [1, 5, 15, 30, 60];
 const REFRESH_MS = 60_000;
@@ -178,6 +178,7 @@ function render() {
   renderChannels();
   renderCustomers();
   if (detail) renderDetail();
+  if (historyData) renderHistory();
 }
 
 /** Warns when the cron worker has stopped or a background job failed. */
@@ -259,6 +260,7 @@ function renderSites() {
           site.dns_pending > 0 && h('span', { class: 'badge badge-review', text: t('dns.review', { n: site.dns_pending }) }),
           site.certs_pending > 0 && h('span', { class: 'badge badge-review', text: t('certs.review', { n: site.certs_pending }) }),
           site.vulnerable_libraries > 0 && h('span', { class: 'badge badge-review', text: t('libraries.badge', { n: site.vulnerable_libraries }) }),
+          site.on_public_page && h('span', { class: 'badge', text: t('public.badge') }),
           site.exposed_files?.length > 0 && h('span', { class: 'badge badge-DOWN', text: t('exposed.badge', { n: site.exposed_files.length }) }),
         ]),
         h('a', { class: 'site-url', href: site.url, target: '_blank', rel: 'noopener noreferrer', text: site.url }),
@@ -637,6 +639,10 @@ async function openSiteDialog(site = null) {
   // Open the API options when the site uses any of them.
   /** @type {HTMLDetailsElement} */ ($('site-api')).open = Boolean(site && (site.http_method !== 'GET' || site.expected_status
     || site.request_headers || site.auth_secret || site.request_body || site.json_assertions));
+  form.elements.namedItem('check_exposed').checked = site?.check_exposed ?? true;
+  form.elements.namedItem('check_spam').checked = site?.check_spam ?? true;
+  editingPublic = null;
+  fillPublic({ enabled: false, label: null, position: 0 });
   const chosen = new Set(site?.channel_ids ?? []);
   $('site-channels').replaceChildren(
     ...(channels.length === 0
@@ -651,12 +657,28 @@ async function openSiteDialog(site = null) {
   renderShareChecks(SHARE_DEFAULTS);
   /** @type {HTMLDialogElement} */ ($('site-dialog')).showModal();
   if (site) {
-    const result = await api(`/sites/${site.id}/share`);
-    if (result.ok && editingId === site.id) {
+    const [result, page] = await Promise.all([api(`/sites/${site.id}/share`), api(`/sites/${site.id}/public`)]);
+    if (editingId !== site.id) return;
+    if (result.ok) {
       editingShare = result.data.share;
       renderShareChecks(editingShare);
     }
+    if (page.ok) {
+      editingPublic = page.data.public;
+      fillPublic(editingPublic);
+    }
   }
+}
+
+/** @type {{ enabled: boolean, label: string | null, position: number } | null} */
+let editingPublic = null;
+
+/** @param {{ enabled: boolean, label: string | null, position: number }} page */
+function fillPublic(page) {
+  /** @type {HTMLInputElement} */ ($('site-public')).checked = page.enabled;
+  /** @type {HTMLInputElement} */ ($('site-public-label')).value = page.label ?? '';
+  /** @type {HTMLInputElement} */ ($('site-public-position')).value = String(page.position);
+  $('site-public-options').hidden = !page.enabled;
 }
 
 /** @param {Record<string, boolean>} share */
@@ -683,6 +705,8 @@ async function submitSite(event) {
     keyword: String(data.get('keyword') ?? ''),
     error_keyword: String(data.get('error_keyword') ?? ''),
     channel_ids: data.getAll('channel_ids').map(Number),
+    check_exposed: data.has('check_exposed'),
+    check_spam: data.has('check_spam'),
     http_method: String(data.get('http_method') ?? 'GET'),
     expected_status: String(data.get('expected_status') ?? ''),
     request_headers: String(data.get('request_headers') ?? ''),
@@ -714,6 +738,25 @@ async function submitSite(event) {
       $('site-form-error').textContent = t('error.generic');
       $('site-form-error').hidden = false;
       editingId = siteId ?? editingId;
+      return;
+    }
+  }
+  const page = {
+    enabled: data.has('public'),
+    label: String(data.get('public_label') ?? '').trim() || null,
+    position: Number(data.get('public_position') || 0),
+  };
+  const shown = editingPublic ?? { enabled: false, label: null, position: 0 };
+  if (page.enabled !== shown.enabled || (page.enabled && (page.label !== shown.label || page.position !== shown.position))) {
+    const siteId = editingId ?? result.data.site?.id;
+    const saved = siteId ? await api(`/sites/${siteId}/public`, { method: 'PUT', body: page }) : { ok: false, status: 0, data: {} };
+    if (!saved.ok) {
+      editingId = siteId ?? editingId;
+      if (saved.status === 422) showFieldErrors('site', saved.data.fields ?? {});
+      else {
+        $('site-form-error').textContent = t('error.generic');
+        $('site-form-error').hidden = false;
+      }
       return;
     }
   }
@@ -1376,8 +1419,16 @@ function detailId() {
 
 async function route() {
   const id = detailId();
-  $('overview').hidden = id !== null;
+  const history = historyRoute();
+  $('overview').hidden = id !== null || history !== null;
   $('detail-view').hidden = id === null;
+  $('history-view').hidden = history === null;
+  historyData = null;
+  if (history !== null) {
+    detail = null;
+    await openHistory(history);
+    return;
+  }
   if (id === null) {
     detail = null;
     document.title = t('app.title');
@@ -1409,6 +1460,10 @@ async function loadDetail() {
   if (detailId() !== id || !detail) return;
   detail.libraries = libraries.ok ? libraries.data : null;
   renderLibraries();
+  const grades = await api(`/sites/${id}/grades`);
+  if (detailId() !== id || !detail) return;
+  detail.grades = grades.ok ? grades.data : null;
+  renderGrades();
 }
 
 /** @param {number | null} n */
@@ -1544,6 +1599,38 @@ function renderLibraries() {
     ])));
 }
 
+/** @param {string} id @param {string[]} head @param {string[][]} rows  the first cell names the row */
+function table(id, head, rows) {
+  $(id).replaceChildren(
+    h('thead', {}, [h('tr', {}, head.map((c) => h('th', { scope: 'col', text: c })))]),
+    h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h(i === 0 ? 'th' : 'td', i === 0 ? { scope: 'row', text: c } : { class: 'num', text: c }))))),
+  );
+}
+
+/** The grade of the open site over time; shown once there are two days to compare. */
+function renderGrades() {
+  const data = detail.grades;
+  const grades = data?.grades ?? [];
+  $('grades-figure').hidden = grades.length < 2;
+  if (grades.length < 2) return;
+  const first = grades[0];
+  const last = grades.at(-1);
+  const newRules = grades.some((g, i) => i > 0 && g.rules_version !== grades[i - 1].rules_version);
+  $('grades-summary').textContent = [
+    t('grades.summary', { from: first.grade, fromDay: formatDay(first.day), to: last.grade, toDay: formatDay(last.day) }),
+    newRules ? t('grades.rulesNote') : null,
+  ].filter(Boolean).join(' ');
+  table('grades-table', [t('detail.day'), t('score.heading'), t('grades.points')], [...grades].reverse().map((g) => [formatDay(g.day), g.grade, String(g.points)]));
+  gradeChart($('grades-chart'), grades, {
+    from: data.from,
+    days: data.days,
+    label: $('grades-summary').textContent,
+    formatDay,
+    rulesLabel: t('grades.newRules'),
+    describe: (g) => [t('grades.value', { grade: g.grade, points: g.points }), formatDay(g.day)],
+  });
+}
+
 function renderDetail() {
   const { site } = detail;
   document.title = `${site.name} · ${t('app.title')}`;
@@ -1562,6 +1649,8 @@ function renderDetail() {
   $('score-summary').textContent = score ? t('score.summary', { grade: score.grade, points: score.points, day: formatDay(score.day) }) : t('score.none');
   renderScoreChecks(score);
   renderLibraries();
+  renderGrades();
+  /** @type {HTMLAnchorElement} */ ($('detail-history')).href = `#/incidents?site=${site.id}`;
 
   const answered = detail.response.filter((p) => p.avg_ms != null);
   const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);
@@ -1591,12 +1680,6 @@ function renderDetail() {
     ...['ok', 'partial', 'bad', 'none'].map((level) => h('li', {}, [h('span', { class: `swatch bar-${level}`, 'aria-hidden': 'true' }), t(`detail.legend.${level}`)])),
   );
 
-  const table = (id, head, rows) => {
-    $(id).replaceChildren(
-      h('thead', {}, [h('tr', {}, head.map((c) => h('th', { scope: 'col', text: c })))]),
-      h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h(i === 0 ? 'th' : 'td', i === 0 ? { scope: 'row', text: c } : { class: 'num', text: c }))))),
-    );
-  };
   table('response-table', [t('detail.time'), t('detail.avgMs'), t('detail.checks'), t('detail.failed')],
     detail.response.map((p) => [formatHour(p.ts), p.avg_ms == null ? '—' : String(p.avg_ms), String(p.checks), String(p.failed)]));
   table('uptime-table', [t('detail.day'), t('detail.uptime'), t('detail.checks'), t('detail.failed')],
@@ -1625,6 +1708,7 @@ function drawCharts() {
   const width = $('response-chart').clientWidth;
   if (!detail || width === lastWidth) return;
   lastWidth = width;
+  if (detail.grades) renderGrades();
   responseChart($('response-chart'), detail.response, {
     since: detail.since,
     bucketMs: detail.bucket_ms,
@@ -1642,6 +1726,116 @@ function drawCharts() {
       d.uptime == null ? t('detail.noChecks') : pct(d.uptime),
       `${formatDay(d.day)}${d.failed ? ` · ${t('detail.failedChecks', { n: d.failed })}` : ''}`,
     ],
+  });
+}
+
+/* ---------- incident history ---------- */
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+/** @type {any} */
+let historyData = null;
+let historyRequest = 0;
+
+/** The site id in "#/incidents?site=1" ('' without one), or null on another page. */
+function historyRoute() {
+  const m = location.hash.match(/^#\/incidents(?:\?site=(\d{1,10}))?$/);
+  return m ? (m[1] ?? '') : null;
+}
+
+/** @param {string} site */
+async function openHistory(site) {
+  document.title = `${t('history.heading')} · ${t('app.title')}`;
+  renderHistorySites(site);
+  await loadHistory();
+  $('history-heading').focus();
+}
+
+/** @param {string} chosen */
+function renderHistorySites(chosen) {
+  const select = /** @type {HTMLSelectElement} */ ($('history-site'));
+  select.replaceChildren(h('option', { value: '', text: t('history.allSites') }), ...sites.map((s) => h('option', { value: String(s.id), text: s.name })));
+  select.value = chosen;
+  if (select.selectedIndex < 0) select.value = '';
+}
+
+async function loadHistory() {
+  const filter = new FormData(/** @type {HTMLFormElement} */ ($('history-filter')));
+  const query = new URLSearchParams({ tz: String(new Date().getTimezoneOffset()) });
+  for (const [key, value] of filter) if (value) query.set(key, String(value));
+  const request = ++historyRequest;
+  $('history-body').setAttribute('aria-busy', 'true');
+  const result = await api(`/incidents?${query}`);
+  if (request !== historyRequest || historyRoute() === null) return;
+  $('history-body').removeAttribute('aria-busy');
+  $('history-message').hidden = result.ok;
+  $('history-message').textContent = result.ok ? '' : t('sites.loadError');
+  $('history-body').hidden = !result.ok;
+  if (!result.ok) return;
+  historyData = result.data;
+  renderHistory();
+}
+
+/** What an incident is about; most subjects are names, a few are codes. @param {any} i */
+function incidentSubject(i) {
+  if (i.type === 'availability') return i.cause;
+  if (i.kind === 'seo_spam') return t(`spam.reason.${i.subject}`);
+  if (i.kind === 'search_blocked') return t(`search.reason.${i.subject}`);
+  if (i.kind === 'page_resource') {
+    const [kind, ...name] = i.subject.split(' ');
+    return `${t(`resources.kind.${kind}`)}: ${name.join(' ')}`;
+  }
+  if (i.kind === 'integration') {
+    const [type, ...rest] = i.subject.split(':');
+    return `${t(`int.type.${type}`)}: ${rest.join(' ')}`;
+  }
+  return i.subject || null;
+}
+
+function renderHistory() {
+  const { summary, chart, bar_days: barDays, items } = historyData;
+  renderHistorySites(/** @type {HTMLSelectElement} */ ($('history-site')).value);
+  const stat = (label, value) => h('div', { class: 'stat' }, [h('dt', { text: label }), h('dd', { text: value })]);
+  $('history-stats').replaceChildren(
+    stat(t('history.openNow'), String(summary.open)),
+    stat(t('history.opened'), String(summary.opened)),
+    stat(t('history.closed'), String(summary.closed)),
+    stat(t('history.average'), summary.avg_ms == null ? '—' : formatDuration(summary.avg_ms)),
+  );
+  const total = (b) => SEVERITIES.reduce((a, s) => a + b[s], 0);
+  const day = (ms) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(new Date(ms));
+  const range = (b) => (barDays === 1 ? day(b.start) : `${day(b.start)} – ${day(b.start + barDays * 86_400_000 - 1)}`);
+  $('history-chart-heading').textContent = t(barDays === 1 ? 'history.perDay' : 'history.perWeek');
+  const busiest = chart.reduce((a, b) => (total(b) > total(a) ? b : a), chart[0]);
+  $('history-summary').textContent = total(busiest) ? t('history.busiest', { when: range(busiest), n: total(busiest) }) : t('history.nothingBegan');
+  $('history-legend').replaceChildren(
+    ...SEVERITIES.map((s) => h('li', {}, [h('span', { class: `swatch sev-${s}`, 'aria-hidden': 'true' }), t(`score.weight.${s}`)])),
+  );
+  table('history-table', [t(barDays === 1 ? 'detail.day' : 'history.week'), ...SEVERITIES.map((s) => t(`score.weight.${s}`))],
+    [...chart].reverse().filter((b) => total(b) > 0).map((b) => [range(b), ...SEVERITIES.map((s) => String(b[s]))]));
+
+  $('history-list').replaceChildren(...items.map((i) => {
+    const subject = incidentSubject(i);
+    return h('li', { class: i.closed_at ? 'incident' : 'incident incident-open' }, [
+      h('div', { class: 'incident-head' }, [
+        h('span', { class: `badge ${i.closed_at ? 'badge-UP' : 'badge-DOWN'}`, text: t(i.closed_at ? 'history.ended' : 'detail.ongoing') }),
+        h('span', { class: `badge weight-${i.severity}`, text: t(`score.weight.${i.severity}`) }),
+        h('strong', { text: t(`incident.${i.kind}`) }),
+        h('a', { href: `#/site/${i.site_id}`, text: i.site_name }),
+      ]),
+      subject && h('p', { class: 'num incident-subject', text: subject }),
+      h('p', { class: 'muted', text: i.closed_at
+        ? t('history.time', { from: formatTime(i.opened_at), to: formatTime(i.closed_at), duration: formatDuration(i.duration_ms) })
+        : t('history.timeOpen', { from: formatTime(i.opened_at), duration: formatDuration(i.duration_ms) }) }),
+      i.has_screenshot && h('a', { href: `/api/incidents/${i.id}/screenshot`, target: '_blank', rel: 'noopener', text: t('detail.screenshot') }),
+    ]);
+  }));
+  $('history-empty').hidden = items.length > 0;
+  $('history-more').hidden = !historyData.more;
+  $('history-more').textContent = t('history.more', { n: items.length });
+  severityBars($('history-chart'), chart, {
+    label: `${$('history-chart-heading').textContent}. ${$('history-summary').textContent}`,
+    formatDay: day,
+    describe: (b) => [t('history.count', { n: total(b) }), [range(b), ...SEVERITIES.filter((s) => b[s]).map((s) => `${t(`score.weight.${s}`)} ${b[s]}`)].join(' · ')],
   });
 }
 
@@ -1681,6 +1875,18 @@ window.addEventListener('hashchange', route);
 new ResizeObserver(() => {
   if (detail) drawCharts();
 }).observe($('detail-view'));
+let historyWidth = 0;
+new ResizeObserver(() => {
+  const width = $('history-chart').clientWidth;
+  if (!historyData || width === historyWidth) return;
+  historyWidth = width;
+  renderHistory();
+}).observe($('history-view'));
+$('history-filter').addEventListener('change', loadHistory);
+$('history-filter').addEventListener('submit', (event) => event.preventDefault());
+$('site-public').addEventListener('change', (event) => {
+  $('site-public-options').hidden = !(/** @type {HTMLInputElement} */ (event.target).checked);
+});
 
 await setLanguage(pickLanguage());
 await load();
@@ -1690,5 +1896,6 @@ await route();
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
   if (detailId()) loadDetail();
+  else if (historyRoute() !== null) loadHistory();
   else load();
 }, REFRESH_MS);
