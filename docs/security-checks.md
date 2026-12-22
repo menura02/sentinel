@@ -102,6 +102,8 @@ Sentinel checks only whether the response **looks like** the real file (for exam
 
 The scan runs once a day per site, against the site's origin, with one request per path (`/.git/HEAD`, `/.git/config`, `/.env`, `/wp-content/debug.log`, `/.DS_Store`, `/phpinfo.php`, `/info.php`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/dump.sql`). Redirects are not followed and only the first kilobyte is read. A path alerts once when it becomes reachable; when it is blocked again a resolved message is sent, and it alerts again if it comes back.
 
+You can switch this scan off for a site in its form, for example when its firewall blocks the requests. Open findings are then closed without a message, and the grade shows the item as "not applicable".
+
 ## Certificate and subdomain watch
 
 The daily Certificate Transparency lookup used for SSL expiry also reveals:
@@ -145,6 +147,8 @@ Hacked sites often show spam only to search engines. Sentinel fetches the homepa
 - the page contains hidden links or spam keywords from a configurable list, including a Turkish list for illegal betting and gambling spam, a common injection on hacked Turkish sites
 
 The check runs once a day per site (two requests, plus redirects). "Differ markedly" means the visible text of the two versions shares less than half of its words (on pages with at least 40 distinct words), or the crawler version links to three or more other sites that the visitor version does not. A link counts as hidden when it sits inside an element hidden with inline CSS (`display:none`, `visibility:hidden`, zero font size or opacity, or pushed off screen). The keyword list is edited in the dashboard's "SEO spam keywords" panel; matching is case-insensitive on the visible text. Only the reason, a few domain names and the matched phrases are kept, never the page.
+
+Like the exposed file scan, this check can be switched off per site in its form.
 
 ## Search visibility
 
@@ -206,7 +210,7 @@ What some items look at:
 - **SPF and DMARC:** looked up once a day for the site's registered domain (two DNS queries). SPF fails when it is missing, duplicated or allows everyone; DMARC fails when it is missing or `p=none`. On shared hosts such as `pages.dev` they do not apply, unless the site has an email DNS integration.
 - **Daily scans:** an item passes only after a run that could measure something, and turns unknown after 7 days without one.
 
-The grade is computed once a day per site (after the first page check), right after the `security.txt` check: `/.well-known/security.txt`, then `/security.txt`, which counts when it is plain text with a `Contact:` line and an `Expires:` date that has not passed. Each day's grade and items are kept in `scores`.
+The grade is computed once a day per site (after the first page check), right after the `security.txt` check: `/.well-known/security.txt`, then `/security.txt`, which counts when it is plain text with a `Contact:` line and an `Expires:` date that has not passed. Each day's grade and items are kept in `scores`. The detail page charts the last 90 days and marks the day the rules changed.
 
 The items are in `packages/core/security/score-rules.js`. When a change there can move the grade of a site that did not change, raise `RULES_VERSION`: the first grade under new rules never sends a "score dropped" alert.
 

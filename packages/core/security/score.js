@@ -28,6 +28,7 @@ const WEIGHTS = /** @type {const} */ (['critical', 'high', 'medium', 'low']);
  * @property {{ domain: string, spf: string, dmarc: string, checked_at: number } | null} email_auth
  * @property {{ spf: string, dmarc: string } | null} email_integration  result of an email DNS integration for the site
  * @property {Record<string, number> | null} measured  last conclusive run of the daily checks
+ * @property {string[]} [switched_off]  daily checks the owner switched off for this site
  * @property {boolean} scripts_scanned
  * @property {boolean} resources_scanned
  * @property {number} subdomains             subdomains known from certificate logs

@@ -22,6 +22,7 @@ flowchart LR
         b([Browser])
         c([Customer])
         j([Job])
+        v([Visitor])
         s([Monitored sites:<br/>their content is hostile])
     end
     subgraph edge [Cloudflare Access]
@@ -32,6 +33,7 @@ flowchart LR
         api["/api<br/>checks JWT and role"]
         sapi["/status/api<br/>checks JWT and customer"]
         hb["/hb<br/>checks token hash"]
+        pub["/durum<br/>reads one prepared row"]
         w[Worker<br/>no public address]
         db[(D1)]
         sec[[Secrets]]
@@ -39,6 +41,7 @@ flowchart LR
     b --> a1 --> api --> db
     c --> a2 --> sapi --> db
     j --> hb --> db
+    v --> pub --> db
     w --> db
     sec --> w
     s -. responses .-> w
@@ -53,7 +56,8 @@ flowchart LR
 | A customer reaches the dashboard, or another customer's sites | separate Access applications with different audience tags; each query is limited to the customer's own sites; a foreign site answers `404` |
 | A viewer changes something | `403 read_only` for every method that writes |
 | Guessing a heartbeat token | 32 random bytes; stored as a SHA-256 hash; compared in constant time |
-| Flooding the public route | no request body accepted; repeated success pings are refused for 10 seconds; an extra Cloudflare rate limiting rule is recommended |
+| The public page reveals findings or addresses | its API queries only `public_snapshot`, which the worker fills with names, states, uptime and outage times; a test fails when a field is added; no site is shown until switched on |
+| Flooding the public routes | heartbeats: no request body accepted, repeated success pings are refused for 10 seconds; public page: one small query, may be cached for a minute; extra Cloudflare rate limiting rules are recommended, because all Functions share one daily allowance |
 | Calling the worker directly | `workers_dev = false`, no routes; only the dashboard's service binding reaches it |
 | The database leaks | it holds secret *names*, hashes and masked addresses, no credentials |
 | A channel or integration is pointed at another secret | each type accepts only its own name prefix (`ALERT_`, `CHECK_`, `BREVO_`, …) |
@@ -110,4 +114,5 @@ The code is in `packages/core/net/`. Use `safeFetch` or `fetchPublic` for every 
 - Anyone who controls the Cloudflare account controls Sentinel. Protect that account with two-factor login.
 - Until `PANEL_ADMINS` is set, everyone allowed in by the Access policy is an admin.
 - The request body of an API check is stored as written. Never put a secret in it; use a `CHECK_*` secret.
+- The public page tells everyone, attackers included, when a chosen site is down.
 - An ntfy topic on the public server can be read by anyone who knows its name.

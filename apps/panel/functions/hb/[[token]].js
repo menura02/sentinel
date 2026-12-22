@@ -1,6 +1,6 @@
 /**
  * Heartbeat endpoint: GET, POST or HEAD /hb/<token> (success) or /hb/<token>/fail.
- * The only route outside Cloudflare Access. It accepts no request body, reveals
+ * Outside Cloudflare Access, like the public page in /durum. It accepts no request body, reveals
  * nothing about whether a token exists beyond the status code, and ignores
  * success pings that come faster than every 10 seconds.
  */

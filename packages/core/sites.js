@@ -23,6 +23,8 @@ const MAX_KEYWORD = 200;
  * @property {string | null} error_keyword
  * @property {boolean} active
  * @property {boolean} maintenance
+ * @property {boolean} check_exposed  ask for well-known file paths once a day
+ * @property {boolean} check_spam     ask for the homepage as a search engine crawler once a day
  * @property {number[]} channel_ids  channels for this site's alerts; empty means the default channels
  * @property {string} http_method
  * @property {string | null} request_headers   JSON object (the API takes and returns "Name: value" lines)
@@ -74,7 +76,7 @@ export function validateSiteInput(body, options = {}) {
     else value[key] = body[key].trim() || null;
   }
 
-  for (const key of /** @type {const} */ (['active', 'maintenance'])) {
+  for (const key of /** @type {const} */ (['active', 'maintenance', 'check_exposed', 'check_spam'])) {
     if (!has(key)) continue;
     if (typeof body[key] !== 'boolean') errors[key] = 'invalid';
     else value[key] = body[key];
@@ -164,6 +166,7 @@ export async function listSites(db, now = Date.now()) {
     .prepare(
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
               s.http_method, s.request_headers, s.request_body, s.auth_secret, s.expected_status, s.json_assertions,
+              s.check_exposed, s.check_spam,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
@@ -190,6 +193,7 @@ export async function listSites(db, now = Date.now()) {
                 WHERE f.site_id = s.id AND f.kind = 'dnsbl' AND f.resolved_at IS NULL) AS dnsbl,
               (SELECT json_group_array(l.domain) FROM lookalikes l
                 WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes,
+              EXISTS (SELECT 1 FROM public_sites p WHERE p.site_id = s.id) AS on_public_page,
               ${windowOpenSql('s', '?NOW')} AS window_open
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -210,6 +214,7 @@ export async function getSite(db, id, now = Date.now()) {
     .prepare(
       `SELECT s.id, s.name, s.url, s.interval_min, s.keyword, s.error_keyword, s.maintenance, s.active,
               s.http_method, s.request_headers, s.request_body, s.auth_secret, s.expected_status, s.json_assertions,
+              s.check_exposed, s.check_spam,
               s.created_at, s.updated_at,
               st.status AS health, st.last_check_at, st.last_status_code, st.last_response_ms, st.last_error,
               st.keyword_ok, st.headers, st.cookies, st.version_leaks, st.https_redirect_ok,
@@ -236,6 +241,7 @@ export async function getSite(db, id, now = Date.now()) {
                 WHERE f.site_id = s.id AND f.kind = 'dnsbl' AND f.resolved_at IS NULL) AS dnsbl,
               (SELECT json_group_array(l.domain) FROM lookalikes l
                 WHERE l.site_id = s.id AND l.status = 'new') AS lookalikes,
+              EXISTS (SELECT 1 FROM public_sites p WHERE p.site_id = s.id) AS on_public_page,
               ${windowOpenSql('s', '?NOW')} AS window_open
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
@@ -255,8 +261,9 @@ export async function createSite(db, input, now) {
   const row = await db
     .prepare(
       `INSERT INTO sites (name, url, interval_min, keyword, error_keyword, maintenance, active, created_at, updated_at,
-                          http_method, request_headers, request_body, auth_secret, expected_status, json_assertions)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                          http_method, request_headers, request_body, auth_secret, expected_status, json_assertions,
+                          check_exposed, check_spam)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
        RETURNING id`,
     )
     .bind(
@@ -274,6 +281,8 @@ export async function createSite(db, input, now) {
       input.auth_secret ?? null,
       input.expected_status ?? null,
       input.json_assertions ?? null,
+      input.check_exposed === false ? 0 : 1,
+      input.check_spam === false ? 0 : 1,
     )
     .first();
   if (input.channel_ids) await setSiteChannels(db, Number(row.id), input.channel_ids);
@@ -290,7 +299,7 @@ export async function createSite(db, input, now) {
  */
 export async function updateSite(db, id, input, now) {
   const columns = ['name', 'url', 'interval_min', 'keyword', 'error_keyword', 'maintenance', 'active',
-    'http_method', 'request_headers', 'request_body', 'auth_secret', 'expected_status', 'json_assertions'];
+    'http_method', 'request_headers', 'request_body', 'auth_secret', 'expected_status', 'json_assertions', 'check_exposed', 'check_spam'];
   const sets = [];
   const params = [id, now];
   for (const column of columns) {
@@ -309,10 +318,34 @@ export async function updateSite(db, id, input, now) {
   if ('http_method' in input && !BODY_METHODS.has(String(input.http_method))) {
     await db.prepare('UPDATE sites SET request_body = NULL WHERE id = ?1').bind(id).run();
   }
+  await switchChecks(db, id, input, now);
   if ('url' in input || 'interval_min' in input || input.active === true) {
     await db.prepare('UPDATE site_state SET next_check_at = NULL WHERE site_id = ?1').bind(id).run();
   }
   return getSite(db, id);
+}
+
+/**
+ * After a daily check is switched off, its open findings are closed without an
+ * alert: nothing would ever report their end. Its last run is
+ * forgotten, so it is due as soon as it is switched on again.
+ * @param {D1Database} db
+ * @param {number} id
+ * @param {Partial<SiteInput>} input
+ * @param {number} now
+ */
+async function switchChecks(db, id, input, now) {
+  const statements = [];
+  for (const [key, kind, column] of /** @type {const} */ ([['check_exposed', 'exposed_file', 'exposed_checked_at'], ['check_spam', 'seo_spam', 'spam_checked_at']])) {
+    if (input[key] === false) {
+      statements.push(
+        db.prepare('UPDATE findings SET resolved_at = ?3 WHERE site_id = ?1 AND kind = ?2 AND resolved_at IS NULL').bind(id, kind, now),
+        db.prepare('UPDATE security_incidents SET closed_at = MAX(?3, opened_at), clear_since = NULL WHERE site_id = ?1 AND kind = ?2 AND closed_at IS NULL').bind(id, kind, now),
+        db.prepare(`UPDATE site_state SET ${column} = NULL WHERE site_id = ?1`).bind(id),
+      );
+    }
+  }
+  if (statements.length > 0) await db.batch(statements);
 }
 
 /**
@@ -373,6 +406,8 @@ function toApiSite(row) {
     maintenance: row.maintenance === 1,
     maintenance_window: row.window_open === 1,
     active: row.active === 1,
+    check_exposed: row.check_exposed === 1,
+    check_spam: row.check_spam === 1,
     status: displayStatus({ active: row.active, maintenance: row.maintenance === 1 || row.window_open === 1 }, row.health),
     last_check_at: row.last_check_at ?? null,
     last_status_code: row.last_status_code ?? null,
@@ -389,6 +424,7 @@ function toApiSite(row) {
     search_blocked: parseReasons(row.search_blocked) ?? [],
     takeover: (parse(row.takeover) ?? []).sort(),
     vulnerable_libraries: Number(row.vulnerable_libraries ?? 0),
+    on_public_page: row.on_public_page === 1,
     dnsbl: listingsFromSubjects(parse(row.dnsbl) ?? []),
     lookalikes: (parse(row.lookalikes) ?? []).sort(),
     cms: row.cms_name

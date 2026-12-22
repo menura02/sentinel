@@ -33,6 +33,8 @@ import { healthStatus } from '../../../packages/core/status.js';
 import { isEligible, MAX_PER_TICK as MAX_SECOND_OPINIONS, REQUESTS_PER_CONFIRMATION, secondOpinion } from '../../../packages/core/second-location.js';
 import { loadBaselines, scanStatements } from '../../../packages/core/scripts.js';
 import { runLibrariesJob } from '../../../packages/core/libraries.js';
+import { runPublicStatusJob } from '../../../packages/core/public-status.js';
+import { runUptimeDailyJob } from '../../../packages/core/uptime-daily.js';
 import { runResourcesJob } from '../../../packages/core/resources.js';
 import { MAX_REDIRECTS } from '../../../packages/core/net/safe-fetch.js';
 import { pageIncidents } from '../../../packages/core/page-incidents.js';
@@ -172,6 +174,7 @@ export async function runTick(env, tickTime, options = {}) {
 export const JOB_QUERIES = new Map(/** @type {[DailyJob, number][]} */ ([
   [runPortJob, 4],
   [runScreenshotJob, 2],
+  [runPublicStatusJob, 3],
   [runHttpsRedirectJob, 3],
   [runSslJob, 3],
   [runCertWatchJob, 4],
@@ -190,12 +193,17 @@ export const JOB_QUERIES = new Map(/** @type {[DailyJob, number][]} */ ([
   [runLibrariesJob, 6],
   [runScoreJob, 6],
   [runMonthlyReportJob, 6],
+  [runUptimeDailyJob, 2],
 ]));
 /** Assumed for a job without an entry. */
 const MAX_JOB_QUERIES = Math.max(...JOB_QUERIES.values());
 
-/** Jobs that run first on every tick: port monitors have their own intervals, and screenshots must be taken while a site is down. */
-export const FIRST_JOBS = [runPortJob, runScreenshotJob];
+/**
+ * Jobs that run first on every tick: port monitors have their own intervals,
+ * screenshots must be taken while a site is down, and the public page should
+ * show an outage soon.
+ */
+export const FIRST_JOBS = [runPortJob, runScreenshotJob, runPublicStatusJob];
 
 /** Daily jobs, each for at most one site (or a few names) per tick. */
 export const DAILY_JOBS = [
@@ -217,6 +225,7 @@ export const DAILY_JOBS = [
   runLibrariesJob,
   runScoreJob,
   runMonthlyReportJob,
+  runUptimeDailyJob,
 ];
 
 /**

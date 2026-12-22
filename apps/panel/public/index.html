@@ -80,6 +80,17 @@
             <p class="muted" data-i18n="score.howText"></p>
           </details>
           <div id="score-checks"></div>
+          <figure id="grades-figure" class="chart-figure" hidden>
+            <figcaption>
+              <h4 data-i18n="grades.heading">Notun değişimi, son 90 gün</h4>
+              <p id="grades-summary" class="muted"></p>
+            </figcaption>
+            <div id="grades-chart" class="chart-host"></div>
+            <details class="table-view">
+              <summary data-i18n="detail.showTable">Tablo olarak göster</summary>
+              <table id="grades-table"></table>
+            </details>
+          </figure>
         </section>
 
         <section aria-labelledby="libraries-heading" class="score-section">
@@ -93,7 +104,67 @@
           <h3 id="incidents-heading" data-i18n="detail.incidentsHeading">Olaylar, son 30 gün</h3>
           <p id="incidents-empty" class="muted" data-i18n="detail.noIncidents" hidden>Son 30 günde olay yok.</p>
           <ol id="incident-list" class="timeline"></ol>
+          <p><a id="detail-history" class="back-link" data-i18n="history.ofSite">Bu sitenin güvenlik olaylarını da gör</a></p>
         </section>
+      </section>
+
+      <section id="history-view" class="panel detail" aria-labelledby="history-heading" hidden>
+        <a href="#" class="back-link" data-i18n="detail.back">← Tüm siteler</a>
+        <h2 id="history-heading" class="detail-title" tabindex="-1" data-i18n="history.heading">Olay geçmişi</h2>
+        <form id="history-filter" class="field-row" role="search">
+          <div class="field">
+            <label for="history-days" data-i18n="history.period">Dönem</label>
+            <select id="history-days" name="days">
+              <option value="30" data-i18n="history.days30">Son 30 gün</option>
+              <option value="90" data-i18n="history.days90">Son 3 ay</option>
+              <option value="365" data-i18n="history.days365">Son 1 yıl</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="history-site" data-i18n="history.site">Site</label>
+            <select id="history-site" name="site"></select>
+          </div>
+          <div class="field">
+            <label for="history-severity" data-i18n="history.severity">Önem derecesi</label>
+            <select id="history-severity" name="severity">
+              <option value="" data-i18n="history.all">Tümü</option>
+              <option value="critical" data-i18n="score.weight.critical">Kritik</option>
+              <option value="high" data-i18n="score.weight.high">Yüksek</option>
+              <option value="medium" data-i18n="score.weight.medium">Orta</option>
+              <option value="low" data-i18n="score.weight.low">Düşük</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="history-type" data-i18n="history.type">Tür</label>
+            <select id="history-type" name="type">
+              <option value="" data-i18n="history.all">Tümü</option>
+              <option value="availability" data-i18n="history.availability">Erişilebilirlik</option>
+              <option value="security" data-i18n="history.security">Güvenlik</option>
+            </select>
+          </div>
+        </form>
+        <p id="history-message" class="muted" role="status" hidden></p>
+        <div id="history-body" class="detail">
+          <dl id="history-stats" class="stats"></dl>
+          <figure class="chart-figure">
+            <figcaption>
+              <h3 id="history-chart-heading"></h3>
+              <p id="history-summary" class="muted"></p>
+            </figcaption>
+            <div id="history-chart" class="chart-host"></div>
+            <ul class="legend" id="history-legend"></ul>
+            <details class="table-view">
+              <summary data-i18n="detail.showTable">Tablo olarak göster</summary>
+              <table id="history-table"></table>
+            </details>
+          </figure>
+          <section aria-labelledby="history-list-heading">
+            <h3 id="history-list-heading" data-i18n="history.list">Olaylar</h3>
+            <p id="history-empty" class="muted" data-i18n="history.empty" hidden></p>
+            <ol id="history-list" class="timeline"></ol>
+            <p id="history-more" class="muted" hidden></p>
+          </section>
+        </div>
       </section>
 
       <div id="worker-banner" class="banner" role="status" hidden></div>
@@ -103,7 +174,10 @@
       <section aria-labelledby="sites-heading" class="panel">
         <div class="panel-head">
           <h2 id="sites-heading" data-i18n="sites.heading">Siteler</h2>
-          <button type="button" id="add-site" class="button button-primary" data-i18n="sites.add">Site ekle</button>
+          <div class="panel-actions">
+            <a href="#/incidents" class="back-link" data-i18n="history.heading">Olay geçmişi</a>
+            <button type="button" id="add-site" class="button button-primary" data-i18n="sites.add">Site ekle</button>
+          </div>
         </div>
         <p id="sites-message" class="muted" data-i18n="sites.loading">Yükleniyor…</p>
         <ul id="site-list" class="site-list"></ul>
@@ -510,6 +584,39 @@
           <legend data-i18n="form.share">Müşterinin görebilecekleri</legend>
           <p id="site-share-hint" class="hint" data-i18n="form.shareHint"></p>
           <div id="site-share"></div>
+        </fieldset>
+        <fieldset class="field checks" aria-describedby="site-public-hint">
+          <legend data-i18n="public.legend">Herkese açık durum sayfası</legend>
+          <p id="site-public-hint" class="hint" data-i18n="public.hint"></p>
+          <label class="check">
+            <input id="site-public" type="checkbox" name="public" aria-describedby="site-enabled-error">
+            <span data-i18n="public.show">Bu siteyi herkese açık sayfada göster</span>
+          </label>
+          <p id="site-enabled-error" class="field-error" hidden></p>
+          <div id="site-public-options" class="field-row" hidden>
+            <div class="field">
+              <label for="site-public-label" data-i18n="public.label">Görünen ad (isteğe bağlı)</label>
+              <input id="site-public-label" name="public_label" maxlength="100" autocomplete="off" aria-describedby="site-public_label-error">
+              <p id="site-public_label-error" class="field-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="site-public-position" data-i18n="public.position">Sıra</label>
+              <input id="site-public-position" name="public_position" class="mono" type="number" min="0" max="999" step="1" value="0" aria-describedby="site-public_position-error">
+              <p id="site-public_position-error" class="field-error" hidden></p>
+            </div>
+          </div>
+        </fieldset>
+        <fieldset class="field checks" aria-describedby="site-optional-hint">
+          <legend data-i18n="optional.legend">İsteğe bağlı kontroller</legend>
+          <p id="site-optional-hint" class="hint" data-i18n="optional.hint"></p>
+          <label class="check">
+            <input type="checkbox" name="check_exposed" checked>
+            <span data-i18n="optional.exposed">Açıkta kalan dosyaları ara (.env, .git gibi)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="check_spam" checked>
+            <span data-i18n="optional.spam">Ana sayfayı arama motoru kimliğiyle de iste (SEO spam)</span>
+          </label>
         </fieldset>
         <p id="site-form-error" class="field-error" hidden></p>
         <div class="dialog-actions">

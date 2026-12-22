@@ -29,7 +29,7 @@ function parse(json) {
 export async function loadScoreInput(db, siteId, now) {
   const [state, counts, findings, emailDns] = await db.batch([
     db.prepare(
-      `SELECT s.url, st.headers, st.header_values, st.cookies, st.version_leaks, st.https_redirect_ok, st.security_txt,
+      `SELECT s.url, s.check_exposed, s.check_spam, st.headers, st.header_values, st.cookies, st.version_leaks, st.https_redirect_ok, st.security_txt,
               st.last_check_at, st.last_status_code, st.ssl_checked_at, st.ssl_not_after, st.email_auth, st.measured,
               st.scripts_scanned_at, st.resources_scanned_at, st.cms_name, st.cms_version, st.cms_latest
          FROM sites s JOIN site_state st ON st.site_id = s.id WHERE s.id = ?1`,
@@ -70,6 +70,7 @@ export async function loadScoreInput(db, siteId, now) {
       dmarc: dns.dmarc_policy ?? (dns.dmarc ? 'none' : 'missing'),
     },
     measured: parse(st.measured),
+    switched_off: [st.check_exposed === 0 && 'exposed', st.check_spam === 0 && 'spam'].filter((k) => k !== false),
     scripts_scanned: st.scripts_scanned_at != null,
     resources_scanned: st.resources_scanned_at != null,
     subdomains: Number(n.subdomains),

@@ -33,6 +33,7 @@ flowchart TB
     user([You · browser])
     cust([Customer · browser])
     jobs([Your scheduled jobs])
+    visitors([Visitors])
     sites([Monitored sites])
     notify([Alert channels])
 
@@ -43,6 +44,7 @@ flowchart TB
             panel[Dashboard<br/>static files + /api]
             status[Status page<br/>/status + /status/api]
             hb[Heartbeat endpoint<br/>/hb/:token]
+            pub[Public page<br/>/durum]
         end
         worker[Cron Worker: sentinel-worker<br/>runs every minute, no public address]
         db[(D1 database)]
@@ -51,9 +53,11 @@ flowchart TB
     user --> access1 --> panel
     cust --> access2 --> status
     jobs --> hb
+    visitors --> pub
     panel --> db
     status --> db
     hb --> db
+    pub -- one prepared row --> db
     panel -- service binding:<br/>send test message --> worker
     worker --> db
     worker -- checks --> sites
@@ -64,7 +68,8 @@ flowchart TB
 |---|---|---|---|
 | **Dashboard** | Cloudflare Pages | static interface and JSON API on one origin, so no CORS | `apps/panel/public/`, `functions/api/` |
 | **Status page** | Cloudflare Pages | read-only view for customers | `public/status/`, `functions/status/api/` |
-| **Heartbeat endpoint** | Pages Functions | the **only** route outside Access | `functions/hb/` |
+| **Heartbeat endpoint** | Pages Functions | takes pings; outside Access, protected by its token | `functions/hb/` |
+| **Public page** | Cloudflare Pages | availability of the sites you choose; outside Access, reads one prepared row | `public/durum/`, `functions/durum/` |
 | **Cron Worker** | Cloudflare Workers | checks, alert rules, sending | `apps/worker/` |
 | **Database** | Cloudflare D1 | the single source of truth | `migrations/` |
 | **Core package** | both | all shared logic; Wrangler bundles it | `packages/core/` |
@@ -127,7 +132,7 @@ sequenceDiagram
     T->>D: claim reminders, find late heartbeats
     T->>D: queue the alerts in the outbox
     loop jobs that still fit the budget
-        T->>S: ports, screenshots, then daily jobs
+        T->>S: public summary, ports, screenshots, then daily jobs
         T->>D: save results, queue their alerts
     end
     T->>N: send what is in the outbox
@@ -157,7 +162,7 @@ pie showData
 | 5 cron triggers per account | one trigger; daily work is spread over the minutes of the day |
 | 3 MiB worker size | no runtime dependencies; checked in CI |
 
-There are 18 daily jobs. Each handles one site (or a few names) per tick, and the list starts one place later every minute, so on busy ticks every job still gets its turn:
+There are 19 daily jobs. Each handles one site (or a few names) per tick, and the list starts one place later every minute, so on busy ticks every job still gets its turn:
 
 ```mermaid
 flowchart LR
@@ -185,11 +190,13 @@ sentinel/
 │   ├── panel/                  # Cloudflare Pages project
 │   │   ├── public/             # dashboard: HTML, CSS, JavaScript, no build step
 │   │   │   ├── status/         # customer status page
+│   │   │   ├── durum/          # public status page
 │   │   │   ├── i18n/           # tr.json, en.json
 │   │   │   └── _headers        # the dashboard's own security headers
 │   │   └── functions/
 │   │       ├── api/            # dashboard API
 │   │       ├── status/api/     # customer API
+│   │       ├── durum/          # public status API and its assets (public)
 │   │       └── hb/             # heartbeat endpoint (public)
 │   └── worker/src/             # index.js (entry), tick.js (one tick)
 ├── packages/core/              # shared logic: checks, security, alerts, notify, …

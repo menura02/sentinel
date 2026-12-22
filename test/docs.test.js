@@ -55,7 +55,7 @@ describe('documentation', () => {
 
   it('describes every API route', () => {
     const api = read('docs/api.md');
-    for (const dir of ['apps/panel/functions/api', 'apps/panel/functions/status/api']) {
+    for (const dir of ['apps/panel/functions/api', 'apps/panel/functions/status/api', 'apps/panel/functions/durum/api']) {
       for (const file of walk(dir, '.js').filter((f) => !f.endsWith('.test.js') && !f.includes('_middleware'))) {
         const route = `/${relative('apps/panel/functions', file).replace(/(\/index)?\.js$/, '').replace(/\[(\w+)\]/g, ':$1')}`;
         expect(api, route).toMatch(new RegExp(`${route}[\`?]`));

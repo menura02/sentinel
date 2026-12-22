@@ -52,13 +52,14 @@ The worker comes before the dashboard because the dashboard's service binding po
 
 ## 3. Protect the dashboard with Cloudflare Access
 
-One host, three areas, up to three Access applications:
+One host, four areas, up to four Access applications:
 
 ```mermaid
 flowchart LR
     you([You and your team]) --> A1[Application 1<br/>whole host<br/>allow: your emails] --> dash[Dashboard and /api]
     jobs([Your jobs]) --> A2[Application 2<br/>/hb/*<br/>bypass] --> hb[Heartbeats]
     cust([Customers]) --> A3[Application 3, optional<br/>/status<br/>allow: customer emails] --> st[Status page]
+    vis([Everyone]) --> A4[Application 4, optional<br/>/durum<br/>bypass] --> pub[Public page]
 ```
 
 1. In **Zero Trust → Access → Applications**, add a self-hosted application for `sentinel-panel.pages.dev` (and your custom domain, if any) with a policy that allows only your email address.
@@ -66,7 +67,9 @@ flowchart LR
 3. Copy the first application's **Audience (AUD) tag** and your team domain into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`, then run the deploy again (or use `wrangler pages secret put`).
 4. *(Optional, for the customer status page)* Add a third application for the path `/status` on the same host, with the **One-time PIN** login method and a policy that allows your customers' email addresses. Put its Audience tag in `STATUS_ACCESS_AUD`. Then add each customer in the dashboard's **Customers** section with the same email address. Until `STATUS_ACCESS_AUD` is set, the status API refuses every request.
 
-Optionally, add a Cloudflare rate limiting rule for `/hb/*` as a second line of defence.
+5. *(Optional, for the [public status page](monitoring.md#public-status-page))* Add an application for the path `/durum` on the same host with a **Bypass** policy for everyone. Check that its path is exactly `/durum`: a Bypass on the whole host would open the dashboard page (its API would still refuse). Until you add it, visitors see the login instead of the page.
+
+Optionally, add Cloudflare rate limiting rules for `/hb/*` and `/durum/*` as a second line of defence. The free plan counts every request to a Pages Function towards one daily allowance, so a flood on a public path could also slow down the dashboard and the heartbeats.
 
 ## 4. Add an alert channel
 
@@ -81,3 +84,4 @@ Follow the [user guide](user-guide.md). The first result appears within a minute
 - The dashboard loads after login, without a red "worker" banner.
 - The test message arrives.
 - Opening the dashboard address in a private window shows the Access login, not the dashboard.
+- If you use the public page, opening `/durum` in a private window shows it without a login.

@@ -11,7 +11,7 @@ What Sentinel must do and the limits it must stay within. This page describes th
 3. Give clients a view of their own sites, and only those.
 4. Cost nothing to run: stay within Cloudflare's free plan.
 
-**Out of scope:** scanning files on the server, removing malware, testing sites without permission, and a public status page without login.
+**Out of scope:** scanning files on the server, removing malware, and testing sites without permission.
 
 ## Who it is for
 
@@ -55,6 +55,8 @@ flowchart LR
 | F12 | email a monthly report per site | [Reports](monitoring.md#reports-and-exports) | `packages/core/reports/monthly.js` |
 | F13 | read outside services once a day | [Integrations](integrations.md) | `packages/core/integrations/` |
 | F14 | let admins change things and viewers only read | [Roles](configuration.md#team-members-and-roles) | `packages/core/roles.js` |
+| F15 | show visitors the availability of chosen sites, and nothing about security | [Public page](monitoring.md#public-status-page) | `packages/core/public-status.js` |
+| F16 | keep and chart the history of incidents | [Incident history](monitoring.md#incident-history) | `packages/core/incident-history.js` |
 
 ## Quality requirements
 

@@ -58,6 +58,7 @@ describe('secrets', () => {
 describe('browser scripts', () => {
   const scripts = [
     ...list('apps/panel/public').filter((f) => f.endsWith('.js')).map((f) => `apps/panel/public/${f}`),
+    ...list('apps/panel/public/durum').filter((f) => f.endsWith('.js')).map((f) => `apps/panel/public/durum/${f}`),
     ...list('apps/panel/public/status').filter((f) => f.endsWith('.js')).map((f) => `apps/panel/public/status/${f}`),
   ];
 

@@ -146,6 +146,7 @@ function email(input, part) {
  * @returns {Outcome}
  */
 function findings(input, kind, measured, options = {}) {
+  if (input.switched_off?.includes(measured)) return na('switched_off');
   const open = input.findings.filter((f) => f.kind === kind);
   if (open.length) {
     open.sort((a, b) => WEIGHTS.indexOf(a.severity) - WEIGHTS.indexOf(b.severity));

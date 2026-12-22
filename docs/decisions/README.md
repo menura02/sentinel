@@ -11,6 +11,7 @@ flowchart LR
     cron --> outbox[0006 Outbox]
     outbox --> confirm[0007 Confirm first]
     access[0004 API checks the login] --> cust[0008 Customer login]
+    cust --> pub[0011 Public page]
     access --> secrets[0005 Secret names only]
 ```
 
@@ -23,9 +24,10 @@ flowchart LR
 | 0005 | [Store secret names, never values](0005-store-secret-names-never-values.md) | accepted |
 | 0006 | [Send alerts through an outbox](0006-send-alerts-through-an-outbox.md) | accepted |
 | 0007 | [Confirm before alerting](0007-confirm-before-alerting.md) | accepted |
-| 0008 | [Customer status page behind a login](0008-customer-status-page-behind-a-login.md) | accepted |
+| 0008 | [Customer status page behind a login](0008-customer-status-page-behind-a-login.md) | accepted, extended by 0011 |
 | 0009 | [Learn what is normal, then ask](0009-learn-what-is-normal-then-ask.md) | accepted |
 | 0010 | [Run the tests in plain Node](0010-run-the-tests-in-plain-node.md) | accepted |
+| 0011 | [A public page that reads only a prepared summary](0011-a-public-page-that-reads-only-a-prepared-summary.md) | accepted |
 
 ## Adding one
 

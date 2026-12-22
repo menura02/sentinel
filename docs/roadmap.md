@@ -25,6 +25,7 @@ Found while checking the documentation against the code:
 
 - [ ] **Slow response alert.** The settings and the incident type exist, but no code opens a "slow" incident or sends an alert.
 - [ ] **Settings form.** The language of alerts, the confirmation counts and the reminder intervals can only be changed [with SQL](configuration.md#settings-in-the-database).
+- [ ] **Assets of the customer page.** `/status` loads its style, chart code, texts and fonts from addresses that belong to the dashboard's Access application, so a customer who cannot open the dashboard probably does not get them. Found by reading the code, not tried on a real account. `/durum/assets` shows a way to solve it.
 
 ## Milestones
 
@@ -106,4 +107,5 @@ Found while checking the documentation against the code:
 - [x] Change tracking: scripts, iframes and outside domains on the page, with approval
 - [x] Security score: how it is calculated, how to fix each item, and "unknown" for what could not be measured
 - [x] Vulnerability scan: JavaScript libraries and their versions, compared with OSV
-- [ ] Incident history with charts, and a public status page that shows availability only
+- [x] Incident history with charts, and a public status page that shows availability only
+- [x] The exposed file scan and the SEO spam check can be switched off per site

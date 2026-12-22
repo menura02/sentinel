@@ -188,3 +188,150 @@ export function uptimeBars(host, days, opts) {
   });
   host.append(svg);
 }
+
+/**
+ * Stacked columns: how many problems of each severity began per day or week.
+ * The worst severity sits on the baseline. Each column is focusable.
+ * @template {{ start: number, critical: number, high: number, medium: number, low: number }} T
+ * @param {HTMLElement} host
+ * @param {T[]} bars
+ * @param {{ label: string, formatDay: (ms: number) => string, describe: (b: T) => [string, string] }} opts
+ */
+export function severityBars(host, bars, opts) {
+  host.replaceChildren();
+  const width = Math.max(280, host.clientWidth);
+  const height = 200;
+  const pad = { top: 12, right: 8, bottom: 26, left: 36 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const order = /** @type {const} */ (['critical', 'high', 'medium', 'low']);
+  const totals = bars.map((b) => order.reduce((a, k) => a + b[k], 0));
+  // Counts are whole numbers, so the axis is too.
+  const step = Math.max(1, Math.ceil(niceScale(Math.max(1, ...totals)).step));
+  const max = Math.max(step, Math.ceil(Math.max(1, ...totals) / step) * step);
+  const y = (/** @type {number} */ n) => pad.top + plotH - (n / max) * plotH;
+  const slot = plotW / bars.length;
+  const barW = Math.min(24, Math.max(3, slot - 2));
+
+  const svg = s('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': opts.label, class: 'chart' });
+  for (let v = 0; v <= max; v += step) {
+    svg.append(s('line', { x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v), class: v === 0 ? 'chart-axis' : 'chart-grid' }));
+    const label = s('text', { x: pad.left - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'chart-label' });
+    label.textContent = String(v);
+    svg.append(label);
+  }
+  const every = Math.max(1, Math.ceil(bars.length / Math.max(2, Math.floor(plotW / 90))));
+  const tip = tooltip(host);
+  bars.forEach((bar, i) => {
+    const x = pad.left + i * slot + (slot - barW) / 2;
+    if (i % every === 0 && x + 28 < width) {
+      const label = s('text', { x: x + barW / 2, y: height - 8, 'text-anchor': i === 0 ? 'start' : 'middle', class: 'chart-label' });
+      label.textContent = opts.formatDay(bar.start);
+      svg.append(label);
+    }
+    const [value, text] = opts.describe(bar);
+    const group = s('g', { class: 'bar', tabindex: totals[i] ? 0 : -1, role: 'img', 'aria-label': `${text}: ${value}` });
+    // The whole column reacts, not only its painted part.
+    group.append(s('rect', { x: pad.left + i * slot, y: pad.top, width: slot, height: plotH, class: 'chart-hit' }));
+    let below = 0;
+    const parts = order.filter((k) => bar[k] > 0);
+    parts.forEach((k, n) => {
+      const top = y(below + bar[k]);
+      const h = Math.max(1, y(below) - top - (n > 0 ? 2 : 0));
+      const r = n === parts.length - 1 ? Math.min(4, h, barW / 2) : 0;
+      const d = `M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + barW - r}Q${x + barW},${top} ${x + barW},${top + r}V${top + h}Z`;
+      group.append(s('path', { d, class: `sev-${k}` }));
+      below += bar[k];
+    });
+    const show = () => tip.show(x + barW / 2, y(totals[i]), value, text);
+    group.addEventListener('pointerenter', show);
+    group.addEventListener('focus', show);
+    group.addEventListener('pointerleave', () => tip.hide());
+    group.addEventListener('blur', () => tip.hide());
+    svg.append(group);
+  });
+  host.append(svg);
+}
+
+/**
+ * The security grade over time as steps between A and F. A dashed line marks
+ * the day the rules changed. Days without a grade keep the last one.
+ * @template {{ day: string, grade: string, points: number, rules_version: number }} T
+ * @param {HTMLElement} host
+ * @param {T[]} grades  oldest first
+ * @param {{ from: string, days: number, label: string, rulesLabel: string, formatDay: (day: string) => string, describe: (g: T) => [string, string] }} opts
+ */
+export function gradeChart(host, grades, opts) {
+  host.replaceChildren();
+  const letters = ['A', 'B', 'C', 'D', 'F'];
+  const width = Math.max(280, host.clientWidth);
+  const height = 180;
+  const pad = { top: 20, right: 16, bottom: 26, left: 28 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const start = Date.parse(opts.from);
+  const index = (/** @type {string} */ day) => Math.round((Date.parse(day) - start) / 86_400_000);
+  const x = (/** @type {T} */ g) => pad.left + (index(g.day) / (opts.days - 1)) * plotW;
+  const y = (/** @type {string} */ grade) => pad.top + (letters.indexOf(grade) / (letters.length - 1)) * plotH;
+
+  const svg = s('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': opts.label, tabindex: 0, class: 'chart' });
+  for (const letter of letters) {
+    svg.append(s('line', { x1: pad.left, x2: width - pad.right, y1: y(letter), y2: y(letter), class: 'chart-grid' }));
+    const label = s('text', { x: pad.left - 10, y: y(letter) + 4, 'text-anchor': 'end', class: 'chart-label' });
+    label.textContent = letter;
+    svg.append(label);
+  }
+  for (const [at, anchor] of /** @type {const} */ ([[0, 'start'], [Math.floor((opts.days - 1) / 2), 'middle'], [opts.days - 1, 'end']])) {
+    const label = s('text', { x: pad.left + (at / (opts.days - 1)) * plotW, y: height - 6, 'text-anchor': anchor, class: 'chart-label' });
+    label.textContent = opts.formatDay(new Date(start + at * 86_400_000).toISOString().slice(0, 10));
+    svg.append(label);
+  }
+  grades.forEach((g, i) => {
+    if (i === 0 || g.rules_version === grades[i - 1].rules_version) return;
+    const px = x(g);
+    svg.append(s('line', { x1: px, x2: px, y1: pad.top - 6, y2: pad.top + plotH, class: 'chart-ref' }));
+    const label = s('text', { x: px, y: 10, 'text-anchor': px > width - 90 ? 'end' : px < 90 ? 'start' : 'middle', class: 'chart-label' });
+    label.textContent = opts.rulesLabel;
+    svg.append(label);
+  });
+  const d = grades.map((g, i) => (i === 0 ? `M${x(g).toFixed(1)},${y(g.grade).toFixed(1)}` : `H${x(g).toFixed(1)}V${y(g.grade).toFixed(1)}`)).join('');
+  svg.append(s('path', { d, class: 'chart-line' }));
+  const dot = s('circle', { r: 4, class: 'chart-dot' });
+  svg.append(dot);
+  host.append(svg);
+
+  const tip = tooltip(host);
+  let at = grades.length - 1;
+  const place = (/** @type {number} */ i) => {
+    at = Math.max(0, Math.min(grades.length - 1, i));
+    dot.setAttribute('cx', String(x(grades[at])));
+    dot.setAttribute('cy', String(y(grades[at].grade)));
+  };
+  const select = (/** @type {number} */ i) => {
+    place(i);
+    const [value, label] = opts.describe(grades[at]);
+    tip.show(x(grades[at]), y(grades[at].grade), value, label, grades[at].grade === 'A');
+  };
+  const clear = () => {
+    place(grades.length - 1);
+    tip.hide();
+  };
+  place(at);
+  svg.addEventListener('pointermove', (event) => {
+    const px = event.clientX - svg.getBoundingClientRect().left;
+    let best = 0;
+    grades.forEach((g, i) => {
+      if (Math.abs(x(g) - px) < Math.abs(x(grades[best]) - px)) best = i;
+    });
+    select(best);
+  });
+  svg.addEventListener('pointerleave', clear);
+  svg.addEventListener('focus', () => select(at));
+  svg.addEventListener('blur', clear);
+  svg.addEventListener('keydown', (event) => {
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: grades.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    select(to);
+  });
+}

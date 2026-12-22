@@ -4,7 +4,8 @@ Sentinel is a self-hosted website health and security monitor that runs entirely
 
 ## Stack
 - **Dashboard:** Cloudflare Pages. Static files in `apps/panel/public/` (plain HTML, CSS, JavaScript; **no framework, no build step**). JSON API in `apps/panel/functions/api/` (Pages Functions).
-- **Heartbeat endpoint:** `apps/panel/functions/hb/[[token]].js`, the only route outside Cloudflare Access.
+- **Heartbeat endpoint:** `apps/panel/functions/hb/[[token]].js`, outside Cloudflare Access.
+- **Public status page:** static page in `apps/panel/public/durum/`, API and assets in `apps/panel/functions/durum/`, the only other routes outside Cloudflare Access. The API reads `public_snapshot` and no other table; the summary holds only names, states, uptime and outage times. Never add an address, a cause or anything about security to it.
 - **Customer status page:** static page in `apps/panel/public/status/`, API in `apps/panel/functions/status/api/`. It sits behind its own Cloudflare Access application (audience `STATUS_ACCESS_AUD`) and returns only the signed-in customer's sites and only the fields their share settings allow.
 - **Cron Worker:** `apps/worker/`, one cron trigger every minute (`* * * * *`), no public route (`workers_dev = false`).
 - **Shared code:** `packages/core/` (checks, security, alerts, notify, integrations, reports, db). Import it with relative paths; Wrangler bundles it.
