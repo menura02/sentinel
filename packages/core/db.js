@@ -33,6 +33,9 @@ const DAY = 24 * 60 * MINUTE;
  * @property {number} consecutive_successes
  * @property {number} down_open     1 when a down incident is open for the site
  * @property {number} keyword_open  1 when a keyword incident is open for the site
+ * @property {number} slow_open     1 when a slow response incident is open for the site
+ * @property {number} consecutive_slow  slow answers in a row
+ * @property {number} consecutive_fast  fast answers in a row
  * @property {string | null} status  status stored by the previous check
  * @property {number | null} scripts_scanned_at  when the first script scan ran, or null
  * @property {string | null} cookies  JSON cookie flags from the last check
@@ -57,7 +60,11 @@ export async function listDueSites(db, now, limit) {
               EXISTS (SELECT 1 FROM incidents i
                        WHERE i.site_id = s.id AND i.kind = 'down' AND i.closed_at IS NULL) AS down_open,
               EXISTS (SELECT 1 FROM incidents i
-                       WHERE i.site_id = s.id AND i.kind = 'keyword' AND i.closed_at IS NULL) AS keyword_open
+                       WHERE i.site_id = s.id AND i.kind = 'keyword' AND i.closed_at IS NULL) AS keyword_open,
+              EXISTS (SELECT 1 FROM incidents i
+                       WHERE i.site_id = s.id AND i.kind = 'slow' AND i.closed_at IS NULL) AS slow_open,
+              COALESCE(st.consecutive_slow, 0) AS consecutive_slow,
+              COALESCE(st.consecutive_fast, 0) AS consecutive_fast
          FROM sites s
          LEFT JOIN site_state st ON st.site_id = s.id
         WHERE s.active = 1
@@ -94,6 +101,8 @@ export function nextCheckAt(intervalMin, tickTime) {
  * @property {Record<string, string> | null} [headerValues]  values of those headers
  * @property {number} [failures]   consecutive failed checks including this one
  * @property {number} [successes]  consecutive successful checks including this one
+ * @property {number} [slow]       slow answers in a row including this one
+ * @property {number} [fast]       fast answers in a row including this one
  * @property {string} [status]     site status after this check (see status.js)
  * @property {object[] | null} [cookies]       cookie names and flags, or null to keep the previous list
  * @property {object[] | null} [versionLeaks]  version-revealing headers, or null to keep the previous list
@@ -115,8 +124,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
   const upsertState = db.prepare(
     `INSERT INTO site_state (site_id, last_check_at, next_check_at, last_status_code, last_response_ms, last_error,
                              keyword_ok, headers, consecutive_failures, consecutive_successes, status,
-                             cookies, version_leaks, header_values, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?2)
+                             cookies, version_leaks, header_values, consecutive_slow, consecutive_fast, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?2)
      ON CONFLICT (site_id) DO UPDATE SET
        last_check_at    = excluded.last_check_at,
        next_check_at    = excluded.next_check_at,
@@ -131,6 +140,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
        cookies          = COALESCE(excluded.cookies, site_state.cookies),
        version_leaks    = COALESCE(excluded.version_leaks, site_state.version_leaks),
        header_values    = COALESCE(excluded.header_values, site_state.header_values),
+       consecutive_slow = excluded.consecutive_slow,
+       consecutive_fast = excluded.consecutive_fast,
        updated_at       = excluded.updated_at`,
   );
   const statements = rows.flatMap((r) => [
@@ -150,6 +161,8 @@ export async function saveCheckResults(db, rows, tickTime, now) {
       r.cookies ? JSON.stringify(r.cookies) : null,
       r.versionLeaks ? JSON.stringify(r.versionLeaks) : null,
       r.headerValues ? JSON.stringify(r.headerValues) : null,
+      r.slow ?? 0,
+      r.fast ?? 0,
     ),
   ]);
   await db.batch(statements);

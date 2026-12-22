@@ -45,7 +45,7 @@ erDiagram
     incidents {
         int id PK
         int site_id FK
-        text kind "down, keyword"
+        text kind "down, keyword, slow"
         text severity
         text cause
         int opened_at
@@ -235,7 +235,7 @@ Deleting a site deletes its history (`ON DELETE CASCADE`). Its rows in `events` 
 
 ## Changing the schema
 
-1. Add the next numbered file, for example `migrations/0038_<name>.sql`. Never edit a migration that is already merged.
+1. Add the next numbered file, for example `migrations/0039_<name>.sql`. Never edit a migration that is already merged.
 2. Apply it locally: `npm run db:migrate:local`.
 3. A new value in a `CHECK (… IN (…))` list needs a table rebuild, because SQLite cannot alter the constraint. `0021_safe_browsing.sql` is an example.
 4. Add the table to this page. A test fails if one is missing.

@@ -23,9 +23,9 @@ timeline
 
 Found while checking the documentation against the code:
 
-- [ ] **Slow response alert.** The settings and the incident type exist, but no code opens a "slow" incident or sends an alert.
-- [ ] **Settings form.** The language of alerts, the confirmation counts and the reminder intervals can only be changed [with SQL](configuration.md#settings-in-the-database).
-- [ ] **Assets of the customer page.** `/status` loads its style, chart code, texts and fonts from addresses that belong to the dashboard's Access application, so a customer who cannot open the dashboard probably does not get them. Found by reading the code, not tried on a real account. `/durum/assets` shows a way to solve it.
+- [x] **Slow response alert.** The settings and the incident type existed, but no code opened a "slow" incident or sent an alert.
+- [x] **Settings form.** The language of alerts, the confirmation counts and the reminder intervals could only be changed with SQL.
+- [x] **Assets of the customer page.** `/status` loaded its style, chart code, texts and fonts from addresses that belong to the dashboard's Access application, which a customer cannot open. They now come from `/status/assets`.
 
 ## Milestones
 

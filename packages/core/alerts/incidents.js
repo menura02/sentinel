@@ -14,6 +14,9 @@
  * @property {string | null} [cause]  short error code, for 'open'
  */
 
+/** @type {Record<string, string>} */
+const SEVERITY = { down: 'critical', slow: 'medium' };
+
 /**
  * Applies incident changes in one batch. Opening is a no-op when an incident of the
  * same kind is already open (unique index incidents_one_open); closing is a no-op
@@ -36,7 +39,7 @@ export async function applyIncidentChanges(db, changes, now) {
      RETURNING id, opened_at`,
   );
   const results = await db.batch(
-    changes.map((c) => (c.action === 'open' ? open.bind(c.siteId, c.kind, c.cause ?? null, now, c.kind === 'down' ? 'critical' : 'high') : close.bind(c.siteId, c.kind, now))),
+    changes.map((c) => (c.action === 'open' ? open.bind(c.siteId, c.kind, c.cause ?? null, now, SEVERITY[c.kind] ?? 'high') : close.bind(c.siteId, c.kind, now))),
   );
   return changes.map((c, i) => {
     const row = /** @type {{ id: number, opened_at: number } | undefined} */ (results[i].results?.[0]);

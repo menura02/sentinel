@@ -1039,6 +1039,41 @@ async function reviewCert(site, entry, action) {
   await load();
 }
 
+/* ---------- alert settings ---------- */
+
+/** @param {Record<string, string | number>} settings */
+function fillAlertSettings(settings) {
+  for (const [key, value] of Object.entries(settings)) {
+    const field = /** @type {HTMLInputElement | null} */ (document.getElementById(`alerts-${key}`));
+    if (field) field.value = String(value);
+  }
+}
+
+async function loadAlertSettings() {
+  const result = await api('/settings/alerts');
+  if (result.ok) fillAlertSettings(result.data.settings);
+}
+
+/** @param {SubmitEvent} event */
+async function submitAlertSettings(event) {
+  event.preventDefault();
+  const fields = /** @type {HTMLInputElement[]} */ ([.../** @type {HTMLFormElement} */ ($('alert-settings-form')).elements].filter((el) => 'name' in el && el.name));
+  const body = Object.fromEntries(fields.map((f) => [f.name, f.name === 'language' ? f.value : f.value.trim() === '' ? null : Number(f.value)]));
+  const result = await api('/settings/alerts', { method: 'PUT', body });
+  const errors = result.ok ? {} : (result.data?.fields ?? {});
+  for (const field of fields) {
+    const code = errors[field.name];
+    const error = $(`alerts-${field.name}-error`);
+    error.hidden = !code;
+    error.textContent = code ? t(`error.${code}`, { min: field.min, max: field.max }) : '';
+    if (code) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+  if (result.ok) fillAlertSettings(result.data.settings);
+  if (Object.keys(errors).length === 0) toast(t(result.ok ? 'toast.saved' : 'error.generic'));
+  fields.find((f) => errors[f.name])?.focus();
+}
+
 /* ---------- second-location confirmation ---------- */
 
 async function loadSecondLocation() {
@@ -1868,6 +1903,7 @@ $('port-form').addEventListener('submit', submitPort);
 $('mw-form').addEventListener('submit', submitWindow);
 $('int-form').addEventListener('submit', submitIntegration);
 $('spam-form').addEventListener('submit', submitSpamKeywords);
+$('alert-settings-form').addEventListener('submit', submitAlertSettings);
 $('second-form').addEventListener('submit', submitSecondLocation);
 $('int-type').addEventListener('change', toggleSelectors);
 
@@ -1892,6 +1928,7 @@ await setLanguage(pickLanguage());
 await load();
 await loadSpamKeywords();
 await loadSecondLocation();
+await loadAlertSettings();
 await route();
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;

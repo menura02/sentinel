@@ -5,6 +5,7 @@
 import { confirm } from '../../../packages/core/alerts/confirmation.js';
 import { applyIncidentChanges } from '../../../packages/core/alerts/incidents.js';
 import { drainOutbox, enqueueAlerts } from '../../../packages/core/alerts/outbox.js';
+import { DEFAULT_SLOW_CONFIRM, evaluateSpeed, slowThreshold } from '../../../packages/core/alerts/slow.js';
 import { claimDueReminders } from '../../../packages/core/alerts/reminders.js';
 import { check as headersCheck, parseStoredHeaders } from '../../../packages/core/checks/headers.js';
 import { check as cookiesCheck } from '../../../packages/core/checks/cookies.js';
@@ -263,6 +264,8 @@ async function checkDueSites(env, tickTime, now, sleep) {
   const thresholds = {
     failConfirm: intSetting(settings, 'fail_confirm_count', 2),
     recoverConfirm: intSetting(settings, 'recover_confirm_count', 2),
+    slowMs: slowThreshold(settings),
+    slowConfirm: intSetting(settings, 'slow_confirm_count', DEFAULT_SLOW_CONFIRM),
   };
 
   const known = await loadBaselines(env.DB, sites.map((s) => s.id));
@@ -299,6 +302,9 @@ async function checkDueSites(env, tickTime, now, sleep) {
     if (o.keywordChange) {
       changes.push({ siteId: o.row.siteId, kind: 'keyword', action: o.keywordChange, cause: o.keywordReason });
     }
+    if (o.slowChange) {
+      changes.push({ siteId: o.row.siteId, kind: 'slow', action: o.slowChange, cause: `${o.row.responseMs} ms` });
+    }
   }
   const applied = await applyIncidentChanges(env.DB, changes, finishedAt);
   const find = (siteId, kind) => applied.find((a) => a.siteId === siteId && a.kind === kind);
@@ -327,6 +333,15 @@ async function checkDueSites(env, tickTime, now, sleep) {
     }
     if (keyword?.incidentId && keyword.action === 'close' && o.row.keywordOk === true) {
       alerts.push(...resolvedAlert(siteId, [{ kind: 'keyword', subject: '' }], `keyword:${keyword.incidentId}`));
+    }
+    const slow = find(siteId, 'slow');
+    if (slow?.incidentId && slow.action === 'open') {
+      const payload = { response_ms: o.row.responseMs, threshold_ms: thresholds.slowMs, count: o.row.slow };
+      alerts.push({ dedupKey: `slow:${slow.incidentId}`, type: 'slow', siteId, incidentId: slow.incidentId, payload });
+    }
+    // Switching the alert off closes the incident without a message.
+    if (slow?.incidentId && slow.action === 'close' && thresholds.slowMs > 0) {
+      alerts.push(...resolvedAlert(siteId, [{ kind: 'slow', subject: '' }], `slow:${slow.incidentId}`));
     }
     const { findings, resolved } = /** @type {ReturnType<typeof pageIncidents>} */ (problems.get(siteId));
     alerts.push(...resolvedAlert(siteId, resolved, `page:${tickTime}`));
@@ -440,7 +455,7 @@ export function requestPool(total, siteCount) {
  * per-request check on that response.
  * @param {import('../../../packages/core/db.js').DueSite} site
  * @param {object} env
- * @param {{ failConfirm: number, recoverConfirm: number }} thresholds
+ * @param {{ failConfirm: number, recoverConfirm: number, slowMs: number, slowConfirm: number }} thresholds
  * @param {(ms: number) => Promise<void>} sleep
  * @param {string[] | null} baseline  known script domains, or null before the first scan
  * @param {ReturnType<ReturnType<typeof requestPool>['forSite']>} budget
@@ -487,6 +502,12 @@ async function checkSite(site, env, thresholds, sleep, baseline, budget) {
   if (keyword.metrics.keyword_ok === true && site.keyword_open === 1) keywordChange = 'close';
   if (keyword.metrics.keyword_ok === null && site.keyword_open === 1 && !site.keyword?.trim() && !site.error_keyword?.trim()) keywordChange = 'close';
 
+  const speed = evaluateSpeed(
+    { slow: site.consecutive_slow, fast: site.consecutive_fast, open: site.slow_open === 1 },
+    { ok: uptime.ok, responseMs: uptime.metrics.response_ms },
+    thresholds,
+  );
+
   return {
     row: {
       siteId: site.id,
@@ -501,6 +522,8 @@ async function checkSite(site, env, thresholds, sleep, baseline, budget) {
       headerValues: headers.metrics.values,
       failures: confirmation.failures,
       successes: confirmation.successes,
+      slow: speed.slow,
+      fast: speed.fast,
       // site_state.status holds the health (UP, DOWN, UNKNOWN); pause and
       // maintenance are applied on top of it when the status is shown.
       status: healthStatus({
@@ -515,6 +538,7 @@ async function checkSite(site, env, thresholds, sleep, baseline, budget) {
     scripts: scripts.metrics,
     transition: confirmation.transition,
     keywordChange,
+    slowChange: speed.change,
     keywordReason: keyword.findings[0]?.reason ?? null,
   };
 }

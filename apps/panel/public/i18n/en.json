@@ -637,5 +637,16 @@
   "publicPage.noOutages": "No outages in the last 90 days.",
   "publicPage.outage": "{from} – {to} · {duration}",
   "publicPage.outageOpen": "Ongoing since {from} · {duration}",
-  "publicPage.days": "Days follow UTC."
+  "publicPage.days": "Days follow UTC.",
+  "alertSettings.fail_confirm_count": "Failed checks in a row before \"down\"",
+  "alertSettings.recover_confirm_count": "Successful checks in a row before \"recovered\"",
+  "alertSettings.reminder_first_min": "First \"still down\" reminder (minutes)",
+  "alertSettings.reminder_repeat_min": "Time between later reminders (minutes)",
+  "alertSettings.slow_threshold_ms": "Slow response limit (ms)",
+  "alertSettings.slow_confirm_count": "Slow checks in a row before the alert",
+  "alertSettings.heading": "Alert settings",
+  "alertSettings.language": "Language of alert messages",
+  "alertSettings.languageHint": "Independent of the dashboard's language. Monthly reports use it too.",
+  "alertSettings.slowHint": "An alert is sent when this many checks in a row take longer than the limit, and a resolved message after as many fast ones. Set the limit to 0 to switch the alert off.",
+  "error.out_of_range": "Enter a whole number between {min} and {max}."
 }

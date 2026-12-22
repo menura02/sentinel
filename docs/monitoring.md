@@ -52,6 +52,7 @@ stateDiagram-v2
 | **Down** | 2 consecutive checks fail, each after an immediate retry |
 | **Recovered** | 2 consecutive checks succeed; the alert includes total downtime |
 | **Still down** | the site is still down 30 minutes after the first alert, then every 2 hours (configurable) |
+| **Slow response** | 3 successful checks in a row take longer than 1500 ms (both configurable; see [Slow responses](#slow-responses)) |
 | **Keyword** | the expected word is missing, or an error word appears |
 | **API check failed** | counts as **Down**: the status is not one of the expected codes, the response is not JSON, or a JSON assertion does not hold |
 | **Header lost** | a security header present in the previous check is missing |
@@ -81,7 +82,11 @@ stateDiagram-v2
 
 Sites in maintenance mode are still checked, but no alerts are sent for them.
 
-> **Known gap:** response time is measured and charted, but there is no "slow response" alert. The settings `slow_threshold_ms` and `slow_confirm_count` exist and nothing reads them yet. See the [roadmap](roadmap.md#known-gaps).
+### Slow responses
+
+The response time is the time until the response headers arrive, measured from Cloudflare's network. A failed check says nothing about speed and is not counted. After as many fast checks as it took slow ones to raise the alert, one resolved message follows, so a site that hovers around the limit does not send a stream of messages.
+
+The limit applies to every site. You can change it under **Alert settings** in the dashboard; 0 switches the alert off.
 
 ## One alert when it starts, one when it ends
 
