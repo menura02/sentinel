@@ -153,7 +153,8 @@ const libraryStatements = (db, siteId) => [
 ];
 
 /**
- * One entry per package and version, with its vulnerabilities, worst first.
+ * One entry per package and version. Both the libraries and the
+ * vulnerabilities of each come worst first.
  * @param {any[]} rows
  * @param {any[]} advisories
  */
@@ -182,7 +183,8 @@ function combine(rows, advisories) {
       vulnerabilities,
     });
   }
-  return [...out.values()];
+  const rank = (/** @type {{ vulnerabilities: Vulnerability[] }} */ l) => (l.vulnerabilities.length ? ORDER.indexOf(l.vulnerabilities[0].severity) : ORDER.length);
+  return [...out.values()].sort((a, b) => rank(a) - rank(b) || a.package.localeCompare(b.package));
 }
 
 /**
@@ -253,9 +255,6 @@ export async function listLibraries(db, siteId) {
     ...libraryStatements(db, siteId),
     db.prepare('SELECT libraries_scanned_at FROM site_state WHERE site_id = ?1').bind(siteId),
   ]);
-  const rank = (/** @type {{ vulnerabilities: Vulnerability[] }} */ l) => (l.vulnerabilities.length ? ORDER.indexOf(l.vulnerabilities[0].severity) : ORDER.length);
-  const libraries = combine(rows.results, advisories.results)
-    .sort((a, b) => rank(a) - rank(b) || a.package.localeCompare(b.package))
-    .map(({ added_at, ...l }) => l);
+  const libraries = combine(rows.results, advisories.results).map(({ added_at, ...l }) => l);
   return { scanned_at: state.results[0]?.libraries_scanned_at ?? null, libraries };
 }

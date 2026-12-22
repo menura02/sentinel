@@ -110,6 +110,18 @@ describe('vulnerability scan', () => {
     ]);
   });
 
+  it('names the most serious libraries first when the alert is cut short', async () => {
+    osv = { 'GHSA-zzzz': { package: 'zepto', severity: 'HIGH' } };
+    const minor = ['a1', 'a2', 'a3', 'a4', 'a5'];
+    for (const name of minor) osv[`GHSA-${name}`] = { package: name, severity: 'LOW' };
+    await save([...minor, 'zepto'].map((name) => lib(name, '1.0.0')), t0);
+    await tick(t0 + 1);
+    const { alerts } = await tick(t0 + 2);
+    const payload = /** @type {any} */ (alerts[0].payload);
+    expect(payload.libraries.map((l) => l.name)).toEqual(['zepto', 'a1', 'a2', 'a3', 'a4']);
+    expect(payload.more).toBe(1);
+  });
+
   it('drops an advisory that was withdrawn', async () => {
     osv = { 'GHSA-aaaa': { package: 'jquery' } };
     await save([lib('jquery', '3.4.1')], t0);
