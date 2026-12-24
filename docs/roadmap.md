@@ -109,3 +109,4 @@ Found while checking the documentation against the code:
 - [x] Vulnerability scan: JavaScript libraries and their versions, compared with OSV
 - [x] Incident history with charts, and a public status page that shows availability only
 - [x] The exposed file scan and the SEO spam check can be switched off per site
+- [x] Periods for the response time and uptime charts

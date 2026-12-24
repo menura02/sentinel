@@ -47,8 +47,17 @@
 
         <figure class="chart-figure">
           <figcaption>
-            <h3 data-i18n="detail.responseHeading">Yanıt süresi, son 24 saat</h3>
+            <div class="chart-head">
+              <h3 id="response-heading" data-i18n="charts.response">Yanıt süresi</h3>
+              <select id="response-days" aria-labelledby="response-heading">
+                <option value="1" data-i18n="charts.day1">Son 24 saat</option>
+                <option value="7" data-i18n="charts.day7">Son 7 gün</option>
+                <option value="30" data-i18n="history.days30">Son 30 gün</option>
+                <option value="90" data-i18n="history.days90">Son 3 ay</option>
+              </select>
+            </div>
             <p id="response-summary" class="muted"></p>
+            <p id="response-note" class="muted" hidden></p>
           </figcaption>
           <div id="response-chart" class="chart-host"></div>
           <details class="table-view">
@@ -59,8 +68,16 @@
 
         <figure class="chart-figure">
           <figcaption>
-            <h3 data-i18n="detail.uptimeHeading">Çalışma oranı, son 30 gün</h3>
+            <div class="chart-head">
+              <h3 id="uptime-heading" data-i18n="detail.uptime">Çalışma oranı</h3>
+              <select id="uptime-days" aria-labelledby="uptime-heading">
+                <option value="30" data-i18n="history.days30">Son 30 gün</option>
+                <option value="90" data-i18n="history.days90">Son 3 ay</option>
+                <option value="365" data-i18n="history.days365">Son 1 yıl</option>
+              </select>
+            </div>
             <p id="uptime-summary" class="muted"></p>
+            <p id="uptime-note" class="muted" hidden></p>
           </figcaption>
           <div id="uptime-chart" class="chart-host"></div>
           <div class="bar-axis muted"><span id="uptime-first"></span><span data-i18n="detail.today">Bugün</span></div>

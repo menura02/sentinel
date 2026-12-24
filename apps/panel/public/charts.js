@@ -58,11 +58,36 @@ function tooltip(host) {
 }
 
 /**
- * 24-hour response time line. Buckets without an answer break the line and
+ * Where the time axis gets a label, in local time: every 6 hours of a day (12
+ * on narrow screens), or midnights far enough apart for a date to fit.
+ * @param {number} since
+ * @param {number} end
+ * @param {number} plotW  width of the plot in pixels
+ */
+export function timeTicks(since, end, plotW) {
+  const ticks = [];
+  const days = (end - since) / (24 * 3600_000);
+  if (days <= 1) {
+    const every = plotW < 400 ? 12 : 6;
+    for (let ts = Math.ceil(since / 3600_000) * 3600_000; ts <= end; ts += 3600_000) {
+      if (new Date(ts).getHours() % every === 0) ticks.push(ts);
+    }
+    return ticks;
+  }
+  const step = Math.max(1, Math.ceil(days / Math.max(1, Math.floor(plotW / 70))));
+  const date = new Date(since);
+  date.setHours(24, 0, 0, 0);
+  // setDate keeps midnight at midnight when the clocks change.
+  for (; date.getTime() <= end; date.setDate(date.getDate() + step)) ticks.push(date.getTime());
+  return ticks;
+}
+
+/**
+ * Response time line, over 24 hours unless `end` says otherwise. Buckets without an answer break the line and
  * buckets with failed checks get a mark on the baseline.
  * @param {HTMLElement} host
  * @param {{ ts: number, avg_ms: number | null, checks: number, failed: number }[]} points
- * @param {{ since: number, bucketMs: number, label: string, formatTime: (ms: number) => string, formatHour: (ms: number) => string, describe: (p: { ts: number, avg_ms: number | null, checks: number, failed: number }) => [string, string] }} opts
+ * @param {{ since: number, end?: number, bucketMs: number, label: string, formatTime: (ms: number) => string, formatHour: (ms: number) => string, formatDate?: (ms: number) => string, describe: (p: { ts: number, avg_ms: number | null, checks: number, failed: number }) => [string, string] }} opts
  */
 export function responseChart(host, points, opts) {
   host.replaceChildren();
@@ -71,7 +96,7 @@ export function responseChart(host, points, opts) {
   const pad = { top: 12, right: 12, bottom: 28, left: 52 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const end = opts.since + 24 * 3600_000;
+  const end = opts.end ?? opts.since + 24 * 3600_000;
   const values = points.map((p) => p.avg_ms).filter((v) => v != null);
   const { max, step } = niceScale(Math.max(0, ...values));
   const x = (ts) => pad.left + ((ts + opts.bucketMs / 2 - opts.since) / (end - opts.since)) * plotW;
@@ -84,14 +109,10 @@ export function responseChart(host, points, opts) {
     label.textContent = `${v}`;
     svg.append(label);
   }
-  // Hour labels every 6 hours (12 on narrow screens), on local hour boundaries.
-  const every = plotW < 400 ? 12 : 6;
-  const firstHour = Math.ceil(opts.since / 3600_000) * 3600_000;
-  for (let ts = firstHour; ts <= end; ts += 3600_000) {
-    if (new Date(ts).getHours() % every !== 0) continue;
+  for (const ts of timeTicks(opts.since, end, plotW)) {
     const px = pad.left + ((ts - opts.since) / (end - opts.since)) * plotW;
     const label = s('text', { x: px, y: height - 8, 'text-anchor': 'middle', class: 'chart-label' });
-    label.textContent = opts.formatHour(ts);
+    label.textContent = end - opts.since > 24 * 3600_000 && opts.formatDate ? opts.formatDate(ts) : opts.formatHour(ts);
     svg.append(label);
   }
 
@@ -171,7 +192,8 @@ export function uptimeBars(host, days, opts) {
   host.replaceChildren();
   const width = Math.max(280, host.clientWidth);
   const height = 40;
-  const gap = 2;
+  // Many bars on a narrow screen keep more width than gap.
+  const gap = width / days.length < 5 ? 1 : 2;
   const barW = (width - gap * (days.length - 1)) / days.length;
   const svg = s('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': opts.label, class: 'chart' });
   const tip = tooltip(host);
