@@ -24,7 +24,6 @@ import { fileURLToPath } from 'node:url';
 
 export const DATABASE = 'sentinel';
 export const PAGES_PROJECT = 'sentinel-panel';
-const PLACEHOLDER_ID = '00000000-0000-0000-0000-000000000000';
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
