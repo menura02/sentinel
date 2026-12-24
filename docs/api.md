@@ -70,6 +70,8 @@ When `PANEL_ADMINS` is set, a service token is read-only unless its Client ID (`
 | `PUT /api/sites/:id/maintenance` | `{ "enabled": true }` |
 | `GET`, `PUT /api/sites/:id/share` | what customers see: `uptime`, `response`, `incidents`, `ssl`, `domain`, `grade`, `findings`, `report` |
 | `GET`, `PUT /api/sites/:id/public` | the [public page](monitoring.md#public-status-page): `{ "enabled": true, "label"?: "Shop", "position"?: 0–999 }`; at most 20 sites |
+| `GET /api/sites/:id/series?type=response&days=7\|30\|90` | response times over a longer period, in points of 1, 4 or 12 hours |
+| `GET /api/sites/:id/series?type=uptime&days=90\|365` | uptime from the daily counts, one bar per day or per week |
 | `GET /api/sites/:id/grades` | the daily grades of the last 90 days |
 
 Fields of a site:

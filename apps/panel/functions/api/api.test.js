@@ -12,6 +12,7 @@ import * as scriptsRoute from './sites/[id]/scripts.js';
 import * as scriptFilesRoute from './sites/[id]/script-files.js';
 import * as resourcesRoute from './sites/[id]/resources.js';
 import * as detailRoute from './sites/[id]/detail.js';
+import * as seriesRoute from './sites/[id]/series.js';
 import * as dnsRoute from './sites/[id]/dns.js';
 import * as certsRoute from './sites/[id]/certs.js';
 import * as spamRoute from './settings/spam-keywords.js';
@@ -216,6 +217,16 @@ describe('sites and channels API', () => {
     expect(body.site).toMatchObject({ name: 'Shop' });
     expect(body.uptime).toHaveLength(30);
     expect(body).toMatchObject({ response: [], incidents: [], p95_ms: null });
+  });
+
+  it('serves longer chart periods, only the ones on offer', async () => {
+    const { site } = await (await call(sitesRoute.onRequestPost, { method: 'POST', body: { name: 'Shop', url: 'https://shop.example' } })).json();
+    const get = (query, id = String(site.id)) => call(seriesRoute.onRequestGet, { params: { id }, url: `https://panel.example/api/sites/${id}/series?${query}` });
+    expect((await call(seriesRoute.onRequestGet, { auth: false, params: { id: '1' } })).status).toBe(401);
+    for (const query of ['', 'type=response', 'type=response&days=365', 'type=uptime&days=7', 'type=uptime&days=toString', 'type=other&days=90']) expect((await get(query)).status, query).toBe(400);
+    expect((await get('type=response&days=7', '999')).status).toBe(404);
+    expect(await (await get('type=response&days=90')).json()).toMatchObject({ days: 90, points: [] });
+    expect((await (await get('type=uptime&days=365')).json()).bars).toHaveLength(52);
   });
 
   it('stores the channels chosen for a site', async () => {

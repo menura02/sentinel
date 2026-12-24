@@ -66,7 +66,7 @@ Most are in the dashboard under **Alert and history settings**. Any of them can 
 npx wrangler d1 execute sentinel --remote --command "UPDATE settings SET value = '60' WHERE key = 'checks_retention_days'"
 ```
 
-Keeping check rows longer uses more of the database's free storage. Charts and CSV files cover 30 days either way; with more than 31 days, the monthly report's response times cover the whole month. After you shorten the period, old rows are deleted for good, a portion every hour, so it can take days until all are gone. Incidents and daily uptime counts are kept separately.
+Keeping check rows longer uses more of the database's free storage. The response time chart can show up to 90 days, as far as rows are kept; CSV files cover 30 days either way. With more than 31 days, the monthly report's response times cover the whole month. After you shorten the period, old rows are deleted for good, a portion every hour, so it can take days until all are gone. Incidents and daily uptime counts are kept separately.
 
 The dashboard's own language and theme are chosen in its top bar and remembered in each browser.
 

@@ -53,7 +53,9 @@ Click the site's name.
 
 ![Site detail page with response chart, uptime bars and incidents](images/site-detail-en.png)
 
-The page shows the last 24 hours of response times, 30 days of uptime, every incident, and every item behind the grade with its result and how to fix it. **p95** means that 95 % of requests were at least this fast. The CSV links download the same data.
+The page shows the last 24 hours of response times, 30 days of uptime, every incident, and every item behind the grade with its result and how to fix it. **p95** means that 95 % of requests were at least this fast. The CSV links download up to 30 days.
+
+The menu above each chart changes its period: up to 90 days of response times, and up to a year of uptime. Response times reach back only as far as check records are kept (30 days unless you extend it under **Alert and history settings**), and longer periods fill up as data is collected. They are read when you pick them, not every minute.
 
 **Incident history** at the top of the site list shows the outages and security problems of all sites, with a chart and filters for period, site, severity and type.
 

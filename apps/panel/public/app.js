@@ -1446,6 +1446,13 @@ async function confirmDeleteIntegration(item) {
 /** @type {any} */
 let detail = null;
 let lastWidth = 0;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The period each chart shows with the data the page loads anyway. */
+const SHORT_PERIOD = { response: '1', uptime: '30' };
+/** Longer periods picked above the charts of the open site; null means the short one. */
+/** @type {{ response: any, uptime: any }} */
+const series = { response: null, uptime: null };
+const seriesRequest = { response: 0, uptime: 0 };
 
 function detailId() {
   const m = location.hash.match(/^#\/site\/(\d+)$/);
@@ -1470,6 +1477,11 @@ async function route() {
     return;
   }
   detail = null;
+  for (const type of /** @type {const} */ (['response', 'uptime'])) {
+    series[type] = null;
+    seriesRequest[type]++;
+    /** @type {HTMLSelectElement} */ ($(`${type}-days`)).value = SHORT_PERIOD[type];
+  }
   $('detail-heading').textContent = '';
   $('detail-message').hidden = false;
   $('detail-message').textContent = t('sites.loading');
@@ -1687,10 +1699,7 @@ function renderDetail() {
   renderGrades();
   /** @type {HTMLAnchorElement} */ ($('detail-history')).href = `#/incidents?site=${site.id}`;
 
-  const answered = detail.response.filter((p) => p.avg_ms != null);
-  const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);
-  const count = answered.reduce((a, p) => a + (p.checks - p.failed), 0);
-  const avg = count ? Math.round(weighted / count) : null;
+  const { avg } = responseStats(detail.response);
   const stat = (label, value) => h('div', { class: 'stat' }, [h('dt', { text: label }), h('dd', { class: 'num', text: value })]);
   $('detail-stats').replaceChildren(
     stat(t('detail.uptime24h'), pct(detail.uptime_24h)),
@@ -1698,27 +1707,8 @@ function renderDetail() {
     stat(t('detail.avg24h'), avg == null ? '—' : `${avg} ms`),
     stat(t('detail.p95'), detail.p95_ms == null ? '—' : `${detail.p95_ms} ms`),
   );
-
-  // Text descriptions double as the charts' accessible summaries.
-  const slowest = answered.reduce((a, p) => (!a || p.avg_ms > a.avg_ms ? p : a), null);
-  const failedBuckets = detail.response.filter((p) => p.failed > 0).length;
-  $('response-summary').textContent = answered.length
-    ? t('detail.responseSummary', { avg, p95: detail.p95_ms, max: slowest.avg_ms, at: formatHour(slowest.ts) }) + (failedBuckets ? ` ${t('detail.failedSummary', { n: failedBuckets })}` : '')
-    : t('detail.noData');
-  const badDays = detail.uptime.filter((d) => d.uptime != null && d.uptime < 100).length;
-  $('uptime-summary').textContent = detail.uptime_30d == null
-    ? t('detail.noData')
-    : t('detail.uptimeSummary', { uptime: pct(detail.uptime_30d), n: badDays });
-  $('uptime-first').textContent = formatDay(detail.uptime[0].day);
-
-  $('uptime-legend').replaceChildren(
-    ...['ok', 'partial', 'bad', 'none'].map((level) => h('li', {}, [h('span', { class: `swatch bar-${level}`, 'aria-hidden': 'true' }), t(`detail.legend.${level}`)])),
-  );
-
-  table('response-table', [t('detail.time'), t('detail.avgMs'), t('detail.checks'), t('detail.failed')],
-    detail.response.map((p) => [formatHour(p.ts), p.avg_ms == null ? '—' : String(p.avg_ms), String(p.checks), String(p.failed)]));
-  table('uptime-table', [t('detail.day'), t('detail.uptime'), t('detail.checks'), t('detail.failed')],
-    [...detail.uptime].reverse().map((d) => [formatDay(d.day), pct(d.uptime), String(d.checks), String(d.failed)]));
+  renderResponse();
+  renderUptime();
 
   const list = $('incident-list');
   list.replaceChildren(
@@ -1739,27 +1729,140 @@ function renderDetail() {
   drawCharts();
 }
 
+/** @param {{ avg_ms: number | null, checks: number, failed: number }[]} points */
+function responseStats(points) {
+  const answered = points.filter((p) => p.avg_ms != null);
+  const weighted = answered.reduce((a, p) => a + p.avg_ms * (p.checks - p.failed), 0);
+  const count = answered.reduce((a, p) => a + (p.checks - p.failed), 0);
+  return {
+    avg: count ? Math.round(weighted / count) : null,
+    slowest: answered.reduce((a, p) => (!a || p.avg_ms > a.avg_ms ? p : a), null),
+    failedBuckets: points.filter((p) => p.failed > 0).length,
+  };
+}
+
+/** What the response chart shows: the page's own 24 hours, or the period picked above it. */
+function responseView() {
+  return series.response ?? { days: 1, since: detail.since, end: detail.since + DAY_MS, bucket_ms: detail.bucket_ms, p95_ms: detail.p95_ms, points: detail.response };
+}
+
+/** What the uptime chart shows: the page's own 30 days, or the period picked above it. */
+function uptimeView() {
+  return series.uptime ?? {
+    days: 30,
+    bar_days: 1,
+    uptime: detail.uptime_30d,
+    bad_days: detail.uptime.filter((d) => d.uptime != null && d.uptime < 100).length,
+    first_day: null,
+    bars: detail.uptime,
+  };
+}
+
+/** Time of a point: the hour within a day, otherwise with its date. */
+const pointTime = (view, ms) => (view.days === 1 ? formatHour(ms) : new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)));
+
+/** A day, or the first and last day of a bar that covers more. */
+const barDay = (bar) => (bar.last_day && bar.last_day !== bar.day ? `${formatDay(bar.day)} – ${formatDay(bar.last_day)}` : formatDay(bar.day));
+
+// The text descriptions double as the charts' accessible summaries.
+function renderResponse() {
+  const view = responseView();
+  const { avg, slowest, failedBuckets } = responseStats(view.points);
+  $('response-summary').textContent = slowest
+    ? t('detail.responseSummary', { avg, p95: view.p95_ms, max: slowest.avg_ms, at: pointTime(view, slowest.ts) }) + (failedBuckets ? ` ${t('detail.failedSummary', { n: failedBuckets })}` : '')
+    : t('detail.noData');
+  const first = view.points[0];
+  const note = $('response-note');
+  note.hidden = view.days === 1 || !first || first.ts <= view.since + DAY_MS;
+  if (!note.hidden) {
+    note.textContent = t('charts.startsAt', { day: new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(new Date(first.ts)) })
+      + (view.days > view.retention_days ? ` ${t('charts.retention', { n: view.retention_days })}` : '');
+  }
+  table('response-table', [t('detail.time'), t('detail.avgMs'), t('detail.checks'), t('detail.failed')],
+    view.points.map((p) => [pointTime(view, p.ts), p.avg_ms == null ? '—' : String(p.avg_ms), String(p.checks), String(p.failed)]));
+  drawResponse();
+}
+
+function renderUptime() {
+  const view = uptimeView();
+  $('uptime-summary').textContent = view.uptime == null ? t('detail.noData') : t('charts.uptimeSummary', { uptime: pct(view.uptime), n: view.bad_days });
+  const note = $('uptime-note');
+  const notes = [];
+  if (view.first_day && view.first_day > view.bars[0].last_day) notes.push(t('charts.startsAt', { day: formatDay(view.first_day) }));
+  if (view.bar_days > 1) notes.push(t('charts.weekly'));
+  note.hidden = notes.length === 0;
+  note.textContent = notes.join(' ');
+  $('uptime-first').textContent = formatDay(view.bars[0].day);
+  $('uptime-legend').replaceChildren(
+    ...['ok', 'partial', 'bad', 'none'].map((level) => h('li', {}, [h('span', { class: `swatch bar-${level}`, 'aria-hidden': 'true' }), t(`detail.legend.${level}`)])),
+  );
+  table('uptime-table', [t('detail.day'), t('detail.uptime'), t('detail.checks'), t('detail.failed')],
+    [...view.bars].reverse().map((d) => [barDay(d), pct(d.uptime), String(d.checks), String(d.failed)]));
+  drawUptime();
+}
+
+/**
+ * Loads the period picked above a chart. The minute refresh leaves longer
+ * periods alone: reading 90 days of checks every minute would use up the
+ * database's daily read allowance.
+ * @param {'response' | 'uptime'} type
+ */
+async function pickPeriod(type) {
+  const select = /** @type {HTMLSelectElement} */ ($(`${type}-days`));
+  const days = select.value;
+  const id = detailId();
+  const request = ++seriesRequest[type];
+  const render = type === 'response' ? renderResponse : renderUptime;
+  if (days === SHORT_PERIOD[type]) {
+    series[type] = null;
+    if (detail) render();
+    return;
+  }
+  const { ok, data } = await api(`/sites/${id}/series?type=${type}&days=${days}`);
+  if (detailId() !== id || !detail || request !== seriesRequest[type]) return;
+  if (!ok) {
+    // The chart still shows the earlier period, so the choice goes back to it.
+    select.value = String(series[type]?.days ?? SHORT_PERIOD[type]);
+    $(`${type}-note`).hidden = false;
+    $(`${type}-note`).textContent = t('charts.loadError');
+    return;
+  }
+  series[type] = data;
+  render();
+}
+
 function drawCharts() {
   const width = $('response-chart').clientWidth;
   if (!detail || width === lastWidth) return;
   lastWidth = width;
   if (detail.grades) renderGrades();
-  responseChart($('response-chart'), detail.response, {
-    since: detail.since,
-    bucketMs: detail.bucket_ms,
+  drawResponse();
+  drawUptime();
+}
+
+function drawResponse() {
+  const view = responseView();
+  responseChart($('response-chart'), view.points, {
+    since: view.since,
+    end: view.end,
+    bucketMs: view.bucket_ms,
     label: $('response-summary').textContent,
     formatTime,
     formatHour,
+    formatDate: (ms) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(new Date(ms)),
     describe: (p) => [
       p.avg_ms == null ? t('detail.noAnswer') : `${p.avg_ms} ms`,
-      `${formatHour(p.ts)}${p.failed ? ` · ${t('detail.failedChecks', { n: p.failed })}` : ''}`,
+      `${pointTime(view, p.ts)}${p.failed ? ` · ${t('detail.failedChecks', { n: p.failed })}` : ''}`,
     ],
   });
-  uptimeBars($('uptime-chart'), detail.uptime, {
+}
+
+function drawUptime() {
+  uptimeBars($('uptime-chart'), uptimeView().bars, {
     label: $('uptime-summary').textContent,
     describe: (d) => [
       d.uptime == null ? t('detail.noChecks') : pct(d.uptime),
-      `${formatDay(d.day)}${d.failed ? ` · ${t('detail.failedChecks', { n: d.failed })}` : ''}`,
+      `${barDay(d)}${d.failed ? ` · ${t('detail.failedChecks', { n: d.failed })}` : ''}`,
     ],
   });
 }
@@ -1918,6 +2021,8 @@ new ResizeObserver(() => {
   historyWidth = width;
   renderHistory();
 }).observe($('history-view'));
+$('response-days').addEventListener('change', () => pickPeriod('response'));
+$('uptime-days').addEventListener('change', () => pickPeriod('uptime'));
 $('history-filter').addEventListener('change', loadHistory);
 $('history-filter').addEventListener('submit', (event) => event.preventDefault());
 $('site-public').addEventListener('change', (event) => {
