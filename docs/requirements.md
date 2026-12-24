@@ -20,6 +20,7 @@ What Sentinel must do and the limits it must stay within. This page describes th
 | **Owner / admin** | manage sites, channels and customers; approve changes; receive alerts |
 | **Viewer** | see everything in the dashboard, change nothing |
 | **Customer** | see the state of their own sites |
+| **Visitor** | see the availability of the sites the owner made public |
 | **Scheduled job** | report success or failure with one request |
 | **Script** | read or manage data through the API |
 
@@ -34,6 +35,7 @@ flowchart LR
     V --> U6(Export CSV)
     A --> U6
     C([Customer]) --> U7(See own sites on /status)
+    P([Visitor]) --> U9(See public sites on /durum)
     J([Scheduled job]) --> U8(Send a heartbeat)
 ```
 
@@ -49,7 +51,7 @@ flowchart LR
 | F6 | check TCP ports | [Ports](monitoring.md#tcp-port-monitors) | `packages/core/ports.js`, `port-job.js` |
 | F7 | detect scheduled jobs that did not run | [Heartbeats](monitoring.md#heartbeat-monitoring) | `packages/core/heartbeats.js` |
 | F8 | run the daily security checks and give a grade | [Security checks](security-checks.md) | `packages/core/security/` |
-| F9 | ask for approval of new scripts, DNS records and issuers | [Approval pattern](security-checks.md#the-approval-pattern) | `scripts.js`, `dns.js`, `certs.js` |
+| F9 | ask for approval of new or changed page content, DNS records and issuers | [Approval pattern](security-checks.md#the-approval-pattern) | `scripts.js`, `resources.js`, `script-files.js`, `dns.js`, `certs.js` |
 | F10 | hold back alerts during maintenance | [Maintenance](monitoring.md#scheduled-maintenance) | `packages/core/maintenance.js` |
 | F11 | show each customer only their sites and the shared fields | [Status page](monitoring.md#customer-status-page) | `packages/core/customer-view.js` |
 | F12 | email a monthly report per site | [Reports](monitoring.md#reports-and-exports) | `packages/core/reports/monthly.js` |

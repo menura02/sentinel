@@ -2,7 +2,7 @@
 
 # Roadmap
 
-Every milestone up to v0.8 is done; v0.9 is in progress. The versions are planning milestones: there are no tagged releases yet.
+Every milestone up to v0.9 is done. The versions are planning milestones: there are no tagged releases yet.
 
 ```mermaid
 timeline

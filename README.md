@@ -18,7 +18,7 @@ Sentinel tells you when a site goes down, and also when something suggests it ha
 | | |
 |---|---|
 | **Availability** | uptime and response time every 1 to 60 minutes, keywords, JSON APIs, TCP ports, scheduled jobs, SSL expiry, broken links |
-| **Security** | scripts, DNS, certificates, exposed files, subdomain takeover, SEO spam, blocklists, lookalike domains, summed up in an A–F grade |
+| **Security** | scripts, vulnerable JavaScript libraries, DNS, certificates, exposed files, subdomain takeover, SEO spam, blocklists, lookalike domains, summed up in an A–F grade |
 | **Alerts** | Telegram, email, Slack, Discord, webhooks, ntfy and Pushover, confirmed before they are sent |
 | **Sharing** | a private status page for each customer, an optional public one, monthly email reports, CSV export |
 | **Dashboard** | English and Turkish, light and dark, admin and read-only roles, JSON API |

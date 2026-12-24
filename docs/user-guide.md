@@ -69,6 +69,7 @@ flowchart TD
     q -- yes --> ap[Approve it in the<br/>site's dialog]
     q -- no --> hk[Treat it as a break-in:<br/>change passwords, check the site,<br/>then remove the entry]
     k -- Exposed file --> ex[Block the file, then replace every<br/>password and key it contained]
+    k -- Vulnerable library --> li[Update the library to<br/>the version in the alert]
     k -- Expiring soon --> re[Renew it]
     k -- Heartbeat late --> jb[Check the job on your server]
 ```
