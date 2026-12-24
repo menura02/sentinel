@@ -152,7 +152,9 @@ main {
   display: grid;
   gap: 1.5rem;
   &:focus { outline: none; }
-  > #overview { display: grid; gap: 1.5rem; }
+  /* Long names and addresses wrap instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
+  > #overview { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
 }
 
 .panel {
@@ -198,9 +200,10 @@ select, input, textarea {
 }
 .lang select { width: auto; }
 input.mono, textarea.mono { font-family: var(--font-mono); font-size: .9375rem; }
+input.mono[type="datetime-local"] { font-size: .875rem; }
 input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--down); }
 
-.site-list, .channel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.site-list, .channel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
 
 .site {
   border: 1px solid var(--border);
@@ -210,7 +213,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   gap: .5rem;
 }
 .site-head { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
-.site-name { margin: 0; font-size: 1rem; font-weight: 700; }
+.site-name { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 1rem; font-weight: 700; }
 .site-url {
   font-family: var(--font-mono);
   font-size: .875rem;
@@ -261,7 +264,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   border-radius: var(--radius);
   padding: .6rem 1rem;
 }
-.channel-info { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
+.channel-info { min-width: 0; overflow-wrap: anywhere; display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
 
 .channel-form {
   margin-top: 1.25rem;
@@ -270,6 +273,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   h3 { margin: 0 0 .5rem; font-size: 1rem; }
 }
 .field-row { display: grid; align-items: start; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin-bottom: .75rem; }
+
+/* Date and time fields need more room than the other columns. */
+.field-row-wide { grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); }
 
 .field[hidden] { display: none; }
 .field { display: grid; gap: .25rem; margin-bottom: .75rem; }
@@ -368,11 +374,55 @@ dialog::backdrop {
 #resources-approve-all, #resources-known { margin-top: 1rem; }
 .script-domain { font-family: var(--font-mono); overflow-wrap: anywhere; }
 
+/* ---------- jump menu of the overview, on phones and tablets ---------- */
+
+.jump-menu { display: none; }
+@media (max-width: 60rem) {
+  .jump-menu {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    gap: .5rem;
+    margin-inline: calc(-1 * clamp(1rem, 4vw, 2rem));
+    padding: .5rem clamp(1rem, 4vw, 2rem);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    a {
+      flex: none;
+      display: grid;
+      align-items: center;
+      min-height: 2.5rem;
+      padding: 0 .9rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--accent);
+      font-size: .9375rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+  }
+  /* A jump must not end under the menu. */
+  #overview .panel { scroll-margin-top: 4.5rem; }
+}
+
+/* Links and fold-outs are easier to hit with a finger. */
+@media (pointer: coarse) {
+  summary { padding-block: .5rem; }
+  .back-link, .site-url, .export-links a, .site-name a, .broken-links a, .score-section li a {
+    display: inline-block;
+    padding-block: .4rem;
+  }
+}
+
 /* ---------- site detail page ---------- */
 
 .site-name a { color: inherit; text-decoration: none; }
 .site-name a:hover, .site-name a:focus-visible { text-decoration: underline; }
-.detail { display: grid; gap: 1.25rem; }
+.detail { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
 .back-link { color: var(--accent); justify-self: start; }
 .detail-title { margin: 0; font-size: 1.375rem; }
 .detail h3 { margin: 0 0 .25rem; font-size: 1rem; }
@@ -405,7 +455,7 @@ dialog::backdrop {
   select { width: auto; }
 }
 .chart-host { position: relative; min-width: 0; }
-.chart { display: block; overflow: visible; }
+.chart { display: block; overflow: visible; touch-action: pan-y pinch-zoom; }
 .chart:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 .chart-grid { stroke: var(--border); stroke-width: 1; }
 .chart-axis { stroke: var(--text-muted); stroke-width: 1; }
