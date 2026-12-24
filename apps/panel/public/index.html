@@ -188,7 +188,19 @@
       <div id="readonly-banner" class="banner" role="status" hidden><p data-i18n="team.readOnly"></p></div>
 
       <div id="overview">
-      <section aria-labelledby="sites-heading" class="panel">
+      <nav class="jump-menu" aria-label="Bölümler" data-i18n-label="nav.sections">
+        <a href="#sites-section" data-i18n="sites.heading">Siteler</a>
+        <a href="#hb-section" data-i18n="hb.heading">Heartbeat'ler</a>
+        <a href="#port-section" data-i18n="port.heading">Port izleme</a>
+        <a href="#mw-section" data-i18n="mw.heading">Planlı bakım</a>
+        <a href="#int-section" data-i18n="int.heading">Entegrasyonlar</a>
+        <a href="#channels-section" data-i18n="channels.heading">Uyarı kanalları</a>
+        <a href="#customers-section" data-i18n="customers.heading">Müşteriler</a>
+        <a href="#alert-settings-section" data-i18n="alertSettings.heading">Uyarı ve kayıt ayarları</a>
+        <a href="#second-section" data-i18n="second.heading">İkinci konumdan doğrulama</a>
+        <a href="#spam-section" data-i18n="spam.heading">SEO spam kelimeleri</a>
+      </nav>
+      <section id="sites-section" aria-labelledby="sites-heading" class="panel">
         <div class="panel-head">
           <h2 id="sites-heading" data-i18n="sites.heading">Siteler</h2>
           <div class="panel-actions">
@@ -200,7 +212,7 @@
         <ul id="site-list" class="site-list"></ul>
       </section>
 
-      <section aria-labelledby="hb-heading" class="panel">
+      <section id="hb-section" aria-labelledby="hb-heading" class="panel">
         <div class="panel-head">
           <h2 id="hb-heading" data-i18n="hb.heading">Heartbeat'ler</h2>
         </div>
@@ -231,7 +243,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="port-heading" class="panel">
+      <section id="port-section" aria-labelledby="port-heading" class="panel">
         <div class="panel-head">
           <h2 id="port-heading" data-i18n="port.heading">Port izleme</h2>
         </div>
@@ -273,7 +285,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="mw-heading" class="panel">
+      <section id="mw-section" aria-labelledby="mw-heading" class="panel">
         <div class="panel-head">
           <h2 id="mw-heading" data-i18n="mw.heading">Planlı bakım</h2>
         </div>
@@ -283,7 +295,7 @@
 
         <form id="mw-form" class="channel-form" novalidate>
           <h3 data-i18n="mw.add">Bakım penceresi ekle</h3>
-          <div class="field-row">
+          <div class="field-row field-row-wide">
             <div class="field">
               <label for="mw-site" data-i18n="mw.site">Site</label>
               <select id="mw-site" name="site_id" aria-describedby="mw-site_id-error"></select>
@@ -318,7 +330,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="int-heading" class="panel">
+      <section id="int-section" aria-labelledby="int-heading" class="panel">
         <div class="panel-head">
           <h2 id="int-heading" data-i18n="int.heading">Entegrasyonlar</h2>
         </div>
@@ -400,7 +412,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="channels-heading" class="panel">
+      <section id="channels-section" aria-labelledby="channels-heading" class="panel">
         <div class="panel-head">
           <h2 id="channels-heading" data-i18n="channels.heading">Uyarı kanalları</h2>
         </div>
@@ -445,7 +457,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="customers-heading" class="panel">
+      <section id="customers-section" aria-labelledby="customers-heading" class="panel">
         <div class="panel-head">
           <h2 id="customers-heading" data-i18n="customers.heading">Müşteriler</h2>
         </div>
@@ -477,7 +489,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="alert-settings-heading" class="panel">
+      <section id="alert-settings-section" aria-labelledby="alert-settings-heading" class="panel">
         <div class="panel-head">
           <h2 id="alert-settings-heading" data-i18n="alertSettings.heading">Uyarı ve kayıt ayarları</h2>
         </div>
@@ -538,7 +550,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="second-heading" class="panel">
+      <section id="second-section" aria-labelledby="second-heading" class="panel">
         <div class="panel-head">
           <h2 id="second-heading" data-i18n="second.heading">İkinci konumdan doğrulama</h2>
         </div>
@@ -552,7 +564,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="spam-heading" class="panel">
+      <section id="spam-section" aria-labelledby="spam-heading" class="panel">
         <div class="panel-head">
           <h2 id="spam-heading" data-i18n="spam.heading">SEO spam kelimeleri</h2>
         </div>

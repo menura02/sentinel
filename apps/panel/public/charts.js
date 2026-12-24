@@ -29,6 +29,43 @@ export function niceScale(max) {
   return { max: Math.ceil(max / step) * step, step };
 }
 
+/** Narrower hosts than this get a chart that sticks out rather than an unreadable one. */
+const MIN_WIDTH = 220;
+
+/**
+ * Reading a chart by touch: a tap or a sideways drag picks the nearest mark,
+ * and its tooltip stays after the finger is lifted, until something else is
+ * tapped. Dragging up or down still scrolls the page (touch-action in styles.css).
+ * @param {SVGElement} svg
+ * @param {{ pick: (clientX: number) => void, clear: () => void }} on
+ */
+function touchReading(svg, on) {
+  let touching = false;
+  let open = false;
+  const close = (/** @type {Event} */ event) => {
+    if (svg.contains(/** @type {Node} */ (event.target))) return;
+    document.removeEventListener('pointerdown', close, true);
+    open = false;
+    on.clear();
+  };
+  svg.addEventListener('pointerdown', (event) => {
+    touching = event.pointerType === 'touch';
+    if (!touching) return;
+    on.pick(event.clientX);
+    if (!open) document.addEventListener('pointerdown', close, true);
+    open = true;
+  });
+  svg.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch') on.pick(event.clientX);
+  });
+  // The finger scrolls the page instead.
+  svg.addEventListener('pointercancel', on.clear);
+  // The mouse events that follow a tap would focus another mark and show that one.
+  svg.addEventListener('mousedown', (event) => {
+    if (touching) event.preventDefault();
+  });
+}
+
 /**
  * Tooltip shared by both charts: a value line (strong) and a label line.
  * @param {HTMLElement} host  positioned container
@@ -91,7 +128,7 @@ export function timeTicks(since, end, plotW) {
  */
 export function responseChart(host, points, opts) {
   host.replaceChildren();
-  const width = Math.max(280, host.clientWidth);
+  const width = Math.max(MIN_WIDTH, host.clientWidth);
   const height = 220;
   const pad = { top: 12, right: 12, bottom: 28, left: 52 };
   const plotW = width - pad.left - pad.right;
@@ -162,14 +199,19 @@ export function responseChart(host, points, opts) {
     dot.setAttribute('visibility', 'hidden');
     tip.hide();
   };
-  svg.addEventListener('pointermove', (event) => {
-    const rect = svg.getBoundingClientRect();
-    const px = event.clientX - rect.left;
+  const pick = (/** @type {number} */ clientX) => {
+    const px = clientX - svg.getBoundingClientRect().left;
     let best = 0;
     for (let i = 1; i < points.length; i++) if (Math.abs(x(points[i].ts) - px) < Math.abs(x(points[best].ts) - px)) best = i;
     select(best);
+  };
+  svg.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'touch') pick(event.clientX);
   });
-  svg.addEventListener('pointerleave', clear);
+  svg.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'touch') clear();
+  });
+  touchReading(svg, { pick, clear });
   svg.addEventListener('focus', () => select(index));
   svg.addEventListener('blur', clear);
   svg.addEventListener('keydown', (event) => {
@@ -182,6 +224,24 @@ export function responseChart(host, points, opts) {
 }
 
 /**
+ * Touch reading for charts whose bars carry their own tooltip.
+ * @param {SVGElement} svg
+ * @param {(() => void)[]} marks  shows the tooltip of each bar
+ * @param {{ hide: () => void }} tip
+ * @param {(px: number) => number} slotAt  which slot a horizontal position falls in
+ */
+function touchBars(svg, marks, tip, slotAt) {
+  if (marks.length === 0) return;
+  touchReading(svg, {
+    pick(clientX) {
+      const slot = Math.floor(slotAt(clientX - svg.getBoundingClientRect().left));
+      marks[Math.max(0, Math.min(marks.length - 1, slot))]();
+    },
+    clear: () => tip.hide(),
+  });
+}
+
+/**
  * One bar per day; the bar's class says whether the day was clean, had some
  * failed checks or had no data. Each bar is focusable and shows its numbers.
  * @param {HTMLElement} host
@@ -190,13 +250,15 @@ export function responseChart(host, points, opts) {
  */
 export function uptimeBars(host, days, opts) {
   host.replaceChildren();
-  const width = Math.max(280, host.clientWidth);
+  const width = Math.max(MIN_WIDTH, host.clientWidth);
   const height = 40;
   // Many bars on a narrow screen keep more width than gap.
   const gap = width / days.length < 5 ? 1 : 2;
   const barW = (width - gap * (days.length - 1)) / days.length;
   const svg = s('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': opts.label, class: 'chart' });
   const tip = tooltip(host);
+  /** @type {(() => void)[]} */
+  const marks = [];
   days.forEach((day, i) => {
     const level = day.uptime == null ? 'none' : day.uptime >= 100 ? 'ok' : day.uptime >= 99 ? 'partial' : 'bad';
     const [value, label] = opts.describe(day);
@@ -204,10 +266,14 @@ export function uptimeBars(host, days, opts) {
     const show = () => tip.show(i * (barW + gap) + barW / 2, height, value, label, true);
     bar.addEventListener('pointerenter', show);
     bar.addEventListener('focus', show);
-    bar.addEventListener('pointerleave', () => tip.hide());
+    bar.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'touch') tip.hide();
+    });
     bar.addEventListener('blur', () => tip.hide());
     svg.append(bar);
+    marks.push(show);
   });
+  touchBars(svg, marks, tip, (px) => px / (barW + gap));
   host.append(svg);
 }
 
@@ -221,7 +287,7 @@ export function uptimeBars(host, days, opts) {
  */
 export function severityBars(host, bars, opts) {
   host.replaceChildren();
-  const width = Math.max(280, host.clientWidth);
+  const width = Math.max(MIN_WIDTH, host.clientWidth);
   const height = 200;
   const pad = { top: 12, right: 8, bottom: 26, left: 36 };
   const plotW = width - pad.left - pad.right;
@@ -244,6 +310,8 @@ export function severityBars(host, bars, opts) {
   }
   const every = Math.max(1, Math.ceil(bars.length / Math.max(2, Math.floor(plotW / 90))));
   const tip = tooltip(host);
+  /** @type {(() => void)[]} */
+  const marks = [];
   bars.forEach((bar, i) => {
     const x = pad.left + i * slot + (slot - barW) / 2;
     if (i % every === 0 && x + 28 < width) {
@@ -268,10 +336,14 @@ export function severityBars(host, bars, opts) {
     const show = () => tip.show(x + barW / 2, y(totals[i]), value, text);
     group.addEventListener('pointerenter', show);
     group.addEventListener('focus', show);
-    group.addEventListener('pointerleave', () => tip.hide());
+    group.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'touch') tip.hide();
+    });
     group.addEventListener('blur', () => tip.hide());
     svg.append(group);
+    marks.push(show);
   });
+  touchBars(svg, marks, tip, (px) => (px - pad.left) / slot);
   host.append(svg);
 }
 
@@ -286,7 +358,7 @@ export function severityBars(host, bars, opts) {
 export function gradeChart(host, grades, opts) {
   host.replaceChildren();
   const letters = ['A', 'B', 'C', 'D', 'F'];
-  const width = Math.max(280, host.clientWidth);
+  const width = Math.max(MIN_WIDTH, host.clientWidth);
   const height = 180;
   const pad = { top: 20, right: 16, bottom: 26, left: 28 };
   const plotW = width - pad.left - pad.right;
@@ -339,15 +411,21 @@ export function gradeChart(host, grades, opts) {
     tip.hide();
   };
   place(at);
-  svg.addEventListener('pointermove', (event) => {
-    const px = event.clientX - svg.getBoundingClientRect().left;
+  const pick = (/** @type {number} */ clientX) => {
+    const px = clientX - svg.getBoundingClientRect().left;
     let best = 0;
     grades.forEach((g, i) => {
       if (Math.abs(x(g) - px) < Math.abs(x(grades[best]) - px)) best = i;
     });
     select(best);
+  };
+  svg.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'touch') pick(event.clientX);
   });
-  svg.addEventListener('pointerleave', clear);
+  svg.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'touch') clear();
+  });
+  touchReading(svg, { pick, clear });
   svg.addEventListener('focus', () => select(at));
   svg.addEventListener('blur', clear);
   svg.addEventListener('keydown', (event) => {

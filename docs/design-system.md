@@ -41,6 +41,13 @@ Both are open source, support Turkish characters and are served from the site it
 - Colour is never the only signal: states also have a word, charts a summary and a table view.
 - Controls are real buttons and links, reachable by keyboard, with a visible focus outline.
 
+## Small screens
+
+- The layout works from 320 px wide. Grid columns are `minmax(0, 1fr)`, so a long name or address wraps instead of widening the page.
+- Up to 60rem wide, the overview has a jump menu that stays at the top. A new section needs an `id` and a link in that menu; a test checks this.
+- With a touch screen, links and fold-outs get more height.
+- Charts are read by a tap or a sideways drag. Dragging up or down scrolls the page.
+
 ## Languages
 
 Every text exists in both [`tr.json`](../apps/panel/public/i18n/tr.json) and [`en.json`](../apps/panel/public/i18n/en.json) under the same key. Alert messages are separate, in `packages/core/alerts/messages.js`, because the worker sends them.

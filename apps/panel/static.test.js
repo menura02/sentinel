@@ -34,7 +34,7 @@ describe('dashboard static files', () => {
     const html = read('./index.html') + read('./status/index.html') + read('./durum/index.html');
     const js = read('./app.js') + read('./status/status.js') + read('./durum/durum.js');
     const keys = new Set([
-      ...[...html.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]),
+      ...[...html.matchAll(/data-i18n(?:-label)?="([^"]+)"/g)].map((m) => m[1]),
       ...[...js.matchAll(/\bt\('([a-zA-Z]+\.[a-zA-Z_.]+)'/g)].map((m) => m[1]),
     ]);
     for (const key of keys) expect(en, key).toHaveProperty([key]);
@@ -42,6 +42,16 @@ describe('dashboard static files', () => {
     for (const code of ['required', 'too_long', 'invalid_url', 'invalid_interval', 'invalid', 'invalid_secret_name', 'duplicate']) {
       expect(en).toHaveProperty([`error.${code}`]);
     }
+  });
+
+  it('has a jump menu that lists every section of the overview, in order', () => {
+    const html = read('./index.html');
+    const menu = html.match(/<nav class="jump-menu"[\s\S]*?<\/nav>/)[0];
+    const links = [...menu.matchAll(/href="#([^"]+)" data-i18n="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+    const overview = html.slice(html.indexOf('<div id="overview">'), html.indexOf('</main>'));
+    const sections = [...overview.matchAll(/<section id="([^"]+)"[\s\S]*?<h2 [^>]*data-i18n="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(sections).toHaveLength(overview.match(/<section /g).length);
+    expect(links).toEqual(sections);
   });
 
   it('never renders with innerHTML', () => {

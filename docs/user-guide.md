@@ -109,6 +109,10 @@ For backups and other scheduled jobs, add a **heartbeat** with how often the job
 - **Second-location confirmation:** asks probes elsewhere before reporting an outage ([details](monitoring.md#second-location-confirmation)).
 - **SEO spam keywords:** remove words that belong on your own sites.
 
+## On a phone
+
+The dashboard works in a phone's browser. The menu at the top of the overview jumps to a section; swipe it sideways to see the rest. On a chart, tap or drag sideways to read a value, and tap elsewhere to close it.
+
 ## Questions
 
 **My site is down but there is no alert yet.** An outage is confirmed after two failed checks in a row, so with a 5-minute interval it takes 5 to 10 minutes. Use a 1-minute interval for critical sites.

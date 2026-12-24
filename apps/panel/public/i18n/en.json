@@ -4,6 +4,7 @@
   "lang.label": "Language",
   "theme.toDark": "Dark theme",
   "theme.toLight": "Light theme",
+  "nav.sections": "Sections",
   "sites.heading": "Sites",
   "sites.add": "Add site",
   "sites.empty": "No sites yet. Add your first site to start monitoring.",

@@ -67,6 +67,7 @@ async function setLanguage(next) {
   document.documentElement.lang = next;
   /** @type {HTMLSelectElement} */ ($('lang-select')).value = next;
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.getAttribute('data-i18n'));
+  for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.getAttribute('data-i18n-label')));
   fillIntervalOptions();
   render();
 }
