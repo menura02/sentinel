@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestD1 } from '../../test/d1.js';
-import { listDueSites, nextCheckAt, pruneChecks, saveCheckResults } from './db.js';
+import { listDueSites, nextCheckAt, PRUNE_EXTRA, pruneChecks, saveCheckResults } from './db.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -122,6 +122,17 @@ describe('pruneChecks', () => {
     db.raw.prepare("UPDATE settings SET value = '7' WHERE key = 'checks_retention_days'").run();
     expect(await pruneChecks(db, t0)).toBe(1);
     expect(db.raw.prepare('SELECT COUNT(*) AS n FROM checks').get().n).toBe(0);
+  });
+
+  it('deletes a large backlog in portions, oldest first, and faster than new rows arrive', async () => {
+    const id = addSite();
+    const insert = db.raw.prepare('INSERT INTO checks (site_id, ts, ok) VALUES (?, ?, 1)');
+    for (let i = 0; i < PRUNE_EXTRA + 100; i++) insert.run(id, t0 - 40 * DAY + i);
+    for (let i = 0; i < 20; i++) insert.run(id, t0 - i * MINUTE);
+    expect(await pruneChecks(db, t0)).toBe(PRUNE_EXTRA + 40);
+    expect(db.raw.prepare('SELECT MIN(ts) AS ts FROM checks').get().ts).toBe(t0 - 40 * DAY + PRUNE_EXTRA + 40);
+    expect(await pruneChecks(db, t0)).toBe(60);
+    expect(await pruneChecks(db, t0)).toBe(0);
   });
 
   it('falls back to 30 days when the setting is invalid', async () => {

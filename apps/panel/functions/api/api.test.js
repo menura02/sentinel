@@ -524,7 +524,7 @@ describe('alert settings', () => {
       },
     };
   };
-  const defaults = { language: 'tr', fail_confirm_count: 2, recover_confirm_count: 2, reminder_first_min: 30, reminder_repeat_min: 120, slow_threshold_ms: 1500, slow_confirm_count: 3 };
+  const defaults = { language: 'tr', fail_confirm_count: 2, recover_confirm_count: 2, reminder_first_min: 30, reminder_repeat_min: 120, slow_threshold_ms: 1500, slow_confirm_count: 3, checks_retention_days: 30 };
 
   it('returns the values in use, also when a row is missing or broken', async () => {
     const { db, ctx } = setup();
@@ -536,17 +536,17 @@ describe('alert settings', () => {
 
   it('saves what was sent and nothing else', async () => {
     const { db, ctx } = setup();
-    const response = await alertsRoute.onRequestPut(ctx('PUT', { language: 'en', slow_threshold_ms: 0, reminder_first_min: 10, spam_keywords: 'x', second_location: '1' }));
-    expect(await response.json()).toEqual({ settings: { ...defaults, language: 'en', slow_threshold_ms: 0, reminder_first_min: 10 } });
+    const response = await alertsRoute.onRequestPut(ctx('PUT', { language: 'en', slow_threshold_ms: 0, reminder_first_min: 10, checks_retention_days: 365, spam_keywords: 'x', second_location: '1' }));
+    expect(await response.json()).toEqual({ settings: { ...defaults, language: 'en', slow_threshold_ms: 0, reminder_first_min: 10, checks_retention_days: 365 } });
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'second_location'").get().n).toBe(0);
   });
 
   it('refuses values out of range and changes nothing', async () => {
     const { ctx } = setup();
-    const response = await alertsRoute.onRequestPut(ctx('PUT', { language: 'de', fail_confirm_count: 0, recover_confirm_count: 11, reminder_first_min: '30', reminder_repeat_min: null, slow_threshold_ms: 9501, slow_confirm_count: 1.5 }));
+    const response = await alertsRoute.onRequestPut(ctx('PUT', { language: 'de', fail_confirm_count: 0, recover_confirm_count: 11, reminder_first_min: '30', reminder_repeat_min: null, slow_threshold_ms: 9501, slow_confirm_count: 1.5, checks_retention_days: 29 }));
     expect(response.status).toBe(422);
     const out = 'out_of_range';
-    expect((await response.json()).fields).toEqual({ language: 'invalid', fail_confirm_count: out, recover_confirm_count: out, reminder_first_min: out, reminder_repeat_min: out, slow_threshold_ms: out, slow_confirm_count: out });
+    expect((await response.json()).fields).toEqual({ language: 'invalid', fail_confirm_count: out, recover_confirm_count: out, reminder_first_min: out, reminder_repeat_min: out, slow_threshold_ms: out, slow_confirm_count: out, checks_retention_days: out });
     expect((await alertsRoute.onRequestPut(ctx('PUT', { other: 1 }))).status).toBe(400);
     expect(await (await alertsRoute.onRequestGet(ctx('GET'))).json()).toEqual({ settings: defaults });
   });

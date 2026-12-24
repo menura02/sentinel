@@ -86,7 +86,7 @@ Sites in maintenance mode are still checked, but no alerts are sent for them.
 
 The response time is the time until the response headers arrive, measured from Cloudflare's network. A failed check says nothing about speed and is not counted. After as many fast checks as it took slow ones to raise the alert, one resolved message follows, so a site that hovers around the limit does not send a stream of messages.
 
-The limit applies to every site. You can change it under **Alert settings** in the dashboard; 0 switches the alert off.
+The limit applies to every site. You can change it under **Alert and history settings** in the dashboard; 0 switches the alert off.
 
 ## One alert when it starts, one when it ends
 
@@ -220,7 +220,7 @@ An explicit `/fail` ping alerts right away. Success pings closer together than 1
 
 ## Reports and exports
 
-- **Monthly report:** at the start of each month, one email per active site covering the previous calendar month (UTC): uptime, incidents, response times and the current security status. Uptime is calculated from incidents, which are kept for good; response times come from the last 30 days of checks.
+- **Monthly report:** at the start of each month, one email per active site covering the previous calendar month (UTC): uptime, incidents, response times and the current security status. Uptime is calculated from incidents, which are kept for good; response times come from the checks that are still stored (30 days by default).
 - **CSV export:** hourly uptime and response time, and the incident list, for up to 30 days, from the site detail page.
 - **Screenshot on failure** *(optional)*: when a site goes down, a JPEG of its first screen is taken through Cloudflare Browser Rendering and linked from the incident. At most one per minute and 40 a day, only for outages opened in the last 15 minutes, kept for 30 days. It needs `CF_ACCOUNT_ID` and `CF_BROWSER_TOKEN` (see [Configuration](configuration.md)).
 

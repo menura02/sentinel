@@ -134,7 +134,7 @@ curl -X POST https://sentinel-panel.pages.dev/api/sites \
 | `GET /api/worker` | the worker's last tick and latest job error |
 | `GET /api/incidents?days=30\|90\|365` | outages and security problems with start, end and severity, the newest 200, plus the numbers for the chart; optional `site`, `severity`, `type=availability\|security`, `tz` |
 | `GET /api/incidents/:id/screenshot` | the failure screenshot |
-| `GET`, `PUT /api/settings/alerts` | `{ "language": "tr" \| "en", "fail_confirm_count", "recover_confirm_count", "reminder_first_min", "reminder_repeat_min", "slow_threshold_ms", "slow_confirm_count" }`, any of them; ranges are in [Configuration](configuration.md#settings-in-the-database) |
+| `GET`, `PUT /api/settings/alerts` | `{ "language": "tr" \| "en", "fail_confirm_count", "recover_confirm_count", "reminder_first_min", "reminder_repeat_min", "slow_threshold_ms", "slow_confirm_count", "checks_retention_days" }`, any of them; ranges are in [Configuration](configuration.md#settings-in-the-database) |
 | `GET`, `PUT /api/settings/second-location` | `{ "enabled": true }` |
 | `GET`, `PUT /api/settings/spam-keywords` | `{ "keywords": "one phrase per line" }` |
 

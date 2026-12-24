@@ -201,15 +201,28 @@ export async function getIntSetting(db, key, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+export const DEFAULT_RETENTION_DAYS = 30;
+/** Old check rows deleted per hour on top of twice what the last hour added. */
+export const PRUNE_EXTRA = 500;
+
 /**
- * Deletes check rows older than the retention period (settings.checks_retention_days, default 30).
+ * Deletes check rows older than the retention period (settings.checks_retention_days).
+ * Oldest first and in portions: after the period is shortened, deleting everything
+ * at once could use up the free plan's daily allowance of written rows.
  * @param {D1Database} db
  * @param {number} now  epoch ms
  * @returns {Promise<number>} number of rows deleted
  */
 export async function pruneChecks(db, now) {
-  const days = await getIntSetting(db, 'checks_retention_days', 30);
-  const result = await db.prepare('DELETE FROM checks WHERE ts < ?1').bind(now - days * DAY).run();
+  const days = await getIntSetting(db, 'checks_retention_days', DEFAULT_RETENTION_DAYS);
+  const result = await db
+    .prepare(
+      `DELETE FROM checks WHERE id IN (
+         SELECT id FROM checks WHERE ts < ?1 ORDER BY ts
+          LIMIT ${PRUNE_EXTRA} + 2 * (SELECT COUNT(*) FROM checks WHERE ts > ?2))`,
+    )
+    .bind(now - days * DAY, now - 60 * MINUTE)
+    .run();
   return result.meta.changes;
 }
 
