@@ -57,8 +57,8 @@ flowchart TB
     S --> G[Güvende mi?]
     S --> Y[Yakında sorun<br/>çıkar mı?]
     E --> E1[Site ve API'ler<br/>Yanıt süresi<br/>Portlar<br/>Yedek gibi görevler]
-    G --> G1[Yeni ya da değişen script<br/>DNS değişikliği<br/>Açıkta kalmış dosyalar<br/>SEO spam<br/>Sahte alan adları<br/>Kara listeler]
-    Y --> Y1[SSL bitiş tarihi<br/>Alan adı bitiş tarihi<br/>Eski WordPress<br/>Kırık linkler]
+    G --> G1[Yeni ya da değişen script<br/>Açığı bilinen kütüphaneler<br/>DNS değişikliği<br/>Açıkta kalmış dosyalar<br/>SEO spam<br/>Sahte alan adları<br/>Kara listeler]
+    Y --> Y1[SSL bitiş tarihi<br/>Alan adı bitiş tarihi<br/>Eski WordPress<br/>Aramadan gizlenme<br/>Kırık linkler]
 ```
 
 ## Yanlış alarmı nasıl önler?
@@ -91,6 +91,7 @@ sequenceDiagram
 | **Yönetici** | her şeyi; ekler, değiştirir, siler | Cloudflare Access girişi |
 | **İzleyici** (ekip üyesi) | her şeyi, ama değiştiremez | Cloudflare Access girişi |
 | **Müşteri** | yalnızca kendi sitelerini, senin izin verdiğin kadar | `/status` sayfasında, e-postasına gelen kodla |
+| **Ziyaretçi** (isteğe bağlı) | yalnızca herkese açtığın sitelerin çalışma durumunu | `/durum` sayfasında, giriş yapmadan |
 
 Müşterinin gördüğü sayfa:
 
@@ -102,9 +103,11 @@ Müşterinin gördüğü sayfa:
 flowchart LR
     sen([Sen]) --> giris[Cloudflare Access<br/>giriş] --> panel[Panel]
     musteri([Müşteri]) --> giris2[Ayrı giriş] --> durum[Durum sayfası]
+    ziyaretci([Ziyaretçi]) --> acik[Herkese açık sayfa]
     gorev([Yedek görevi]) --> hb[Heartbeat adresi]
     panel --> db[(Veritabanı)]
     durum --> db
+    acik --> db
     hb --> db
     isci[Cron Worker<br/>her dakika uyanır] <--> db
     isci -- kontrol eder --> site([Siteler])

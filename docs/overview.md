@@ -53,6 +53,7 @@ flowchart TB
     owner([Owner or agency]) -->|adds sites, gets alerts| S[Sentinel]
     team([Team member]) -->|manages it or only looks,<br/>depending on their role| S
     client([Client]) -->|sees only their own sites| S
+    visitor([Visitor]) -->|sees the availability<br/>of public sites| S
     job([Backup or scheduled job]) -->|reports that it ran| S
     S -->|watches| web[Websites, APIs, mail servers]
 ```

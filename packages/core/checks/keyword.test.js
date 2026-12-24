@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { check, needsBody } from './keyword.js';
+import { check } from './keyword.js';
 
 const page = (body, status = 200) => ({ status, responseMs: 10, fetchError: null, headers: new Headers(), body });
 const site = (keyword, error_keyword = null) => ({ url: 'https://example.com', keyword, error_keyword });
@@ -53,14 +53,5 @@ describe('keyword check', () => {
   it('fetches the page with its body when none is given', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('all good')));
     expect((await check(site('good'))).ok).toBe(true);
-  });
-});
-
-describe('needsBody', () => {
-  it('is true only when a keyword rule is set', () => {
-    expect(needsBody(site('x'))).toBe(true);
-    expect(needsBody(site(null, 'y'))).toBe(true);
-    expect(needsBody(site(null, null))).toBe(false);
-    expect(needsBody(site(' ', ''))).toBe(false);
   });
 });

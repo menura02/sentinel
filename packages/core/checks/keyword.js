@@ -43,11 +43,6 @@ export async function check(site, _env, options = {}) {
   return { ok, metrics: { keyword_ok: ok, keyword_found, error_keyword_found }, findings };
 }
 
-/** True when the site has a keyword rule, so the page body must be read. */
-export function needsBody(site) {
-  return Boolean(clean(site.keyword) || clean(site.error_keyword));
-}
-
 /** @param {string | null | undefined} value */
 function clean(value) {
   const v = (value ?? '').trim();

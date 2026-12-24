@@ -195,7 +195,7 @@ sentinel/
 │   │   │   └── _headers        # the dashboard's own security headers
 │   │   └── functions/
 │   │       ├── api/            # dashboard API
-│   │       ├── status/api/     # customer API
+│   │       ├── status/         # customer API and its assets
 │   │       ├── durum/          # public status API and its assets (public)
 │   │       └── hb/             # heartbeat endpoint (public)
 │   └── worker/src/             # index.js (entry), tick.js (one tick)

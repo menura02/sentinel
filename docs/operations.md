@@ -33,7 +33,7 @@ flowchart LR
 | Test email fails | recipient not verified | verify it in Cloudflare Email Routing |
 | No alerts, although a site is down | maintenance, a window, or no channel | see the query below |
 | SSL expiry is missing | crt.sh is busy, or the site is on `*.pages.dev` | wait: a failed lookup is retried after 6 hours |
-| Too many outage alerts | unreliable network path, or a slow site | turn on second-location confirmation, or raise `fail_confirm_count` |
+| Too many outage alerts | unreliable network path, or a slow site | turn on second-location confirmation, or raise **Failed checks in a row before "down"** under **Alert and history settings** |
 | Heartbeat answers `429` | pings less than 10 seconds apart | ping once per run |
 
 ### Why was an alert not sent?

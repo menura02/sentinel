@@ -12,7 +12,7 @@ Only the latest state of the `main` branch receives fixes.
 
 ## Scope
 
-In scope: the dashboard, its API, the customer status page, the heartbeat endpoint, the worker, and the setup script. Out of scope: Cloudflare itself, the sites someone monitors, and attacks that need control of the owner's Cloudflare account.
+In scope: the dashboard, its API, the customer and public status pages, the heartbeat endpoint, the worker, and the setup script. Out of scope: Cloudflare itself, the sites someone monitors, and attacks that need control of the owner's Cloudflare account.
 
 How Sentinel protects itself is described in the [security design](docs/security.md).
 
