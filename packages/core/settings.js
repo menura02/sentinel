@@ -6,7 +6,7 @@ import { DEFAULT_FAIL_CONFIRM, DEFAULT_RECOVER_CONFIRM } from './alerts/confirma
 import { normalizeLanguage } from './alerts/messages.js';
 import { DEFAULT_FIRST_MIN, DEFAULT_REPEAT_MIN } from './alerts/reminders.js';
 import { DEFAULT_SLOW_CONFIRM, DEFAULT_SLOW_MS, slowThreshold } from './alerts/slow.js';
-import { getSettings, intSetting } from './db.js';
+import { DEFAULT_RETENTION_DAYS, getSettings, intSetting } from './db.js';
 import { parseKeywords } from './security/seo-spam.js';
 
 /**
@@ -40,9 +40,10 @@ export async function setSpamKeywords(db, keywords) {
 }
 
 /**
- * Alert settings with a form in the dashboard: the default and the allowed
+ * Settings with a form in the dashboard: the default and the allowed
  * range. A `slow_threshold_ms` of 0 switches the alert off; its
- * maximum stays below the 10 second time limit of a check.
+ * maximum stays below the 10 second time limit of a check. Check rows are kept
+ * for at least the 30 days that charts and exports cover.
  */
 export const ALERT_SETTINGS = /** @type {const} */ ({
   fail_confirm_count: { fallback: DEFAULT_FAIL_CONFIRM, min: 1, max: 10 },
@@ -51,6 +52,7 @@ export const ALERT_SETTINGS = /** @type {const} */ ({
   reminder_repeat_min: { fallback: DEFAULT_REPEAT_MIN, min: 15, max: 10080 },
   slow_threshold_ms: { fallback: DEFAULT_SLOW_MS, min: 0, max: 9500 },
   slow_confirm_count: { fallback: DEFAULT_SLOW_CONFIRM, min: 1, max: 10 },
+  checks_retention_days: { fallback: DEFAULT_RETENTION_DAYS, min: 30, max: 365 },
 });
 
 /** @param {D1Database} db */

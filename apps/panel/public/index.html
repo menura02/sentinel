@@ -462,7 +462,7 @@
 
       <section aria-labelledby="alert-settings-heading" class="panel">
         <div class="panel-head">
-          <h2 id="alert-settings-heading" data-i18n="alertSettings.heading">Uyarı ayarları</h2>
+          <h2 id="alert-settings-heading" data-i18n="alertSettings.heading">Uyarı ve kayıt ayarları</h2>
         </div>
         <form id="alert-settings-form" class="channel-form" novalidate>
           <div class="field">
@@ -511,6 +511,12 @@
             </div>
           </div>
           <p class="hint" data-i18n="alertSettings.slowHint"></p>
+          <div class="field">
+            <label for="alerts-checks_retention_days" data-i18n="alertSettings.checks_retention_days">Kontrol kayıtlarının saklanacağı süre (gün)</label>
+            <input id="alerts-checks_retention_days" name="checks_retention_days" type="number" class="num" inputmode="numeric" required min="30" max="365" step="1" aria-describedby="alerts-retention-hint alerts-checks_retention_days-error">
+            <p id="alerts-retention-hint" class="hint" data-i18n="alertSettings.retentionHint"></p>
+            <p id="alerts-checks_retention_days-error" class="field-error" hidden></p>
+          </div>
           <button type="submit" class="button button-primary" data-i18n="action.save">Kaydet</button>
         </form>
       </section>

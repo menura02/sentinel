@@ -111,6 +111,6 @@ For backups and other scheduled jobs, add a **heartbeat** with how often the job
 
 **My site is down but there is no alert yet.** An outage is confirmed after two failed checks in a row, so with a 5-minute interval it takes 5 to 10 minutes. Use a 1-minute interval for critical sites.
 
-**Alerts come in the wrong language.** Their language is separate from the dashboard's. Choose it under **Alert settings**.
+**Alerts come in the wrong language.** Their language is separate from the dashboard's. Choose it under **Alert and history settings**.
 
 **The grade did not change after I fixed something.** The checks behind it and the grade itself run once a day.

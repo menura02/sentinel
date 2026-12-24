@@ -192,7 +192,7 @@ erDiagram
 |---|---|---|
 | `sites` | what to check and how, including API check options | until deleted |
 | `site_state` | latest result of every check, one row per site | with the site |
-| `checks` | one row per check | 30 days (`checks_retention_days`) |
+| `checks` | one row per check | 30 days, adjustable (`checks_retention_days`) |
 | `uptime_daily` | checks and failures per UTC day, counted once an hour | 400 days |
 | `incidents` | opened and closed problems | with the site |
 | `screenshots` | picture taken when an outage began | 30 days |

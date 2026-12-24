@@ -644,9 +644,11 @@
   "alertSettings.reminder_repeat_min": "Time between later reminders (minutes)",
   "alertSettings.slow_threshold_ms": "Slow response limit (ms)",
   "alertSettings.slow_confirm_count": "Slow checks in a row before the alert",
-  "alertSettings.heading": "Alert settings",
+  "alertSettings.heading": "Alert and history settings",
   "alertSettings.language": "Language of alert messages",
   "alertSettings.languageHint": "Independent of the dashboard's language. Monthly reports use it too.",
   "alertSettings.slowHint": "An alert is sent when this many checks in a row take longer than the limit, and a resolved message after as many fast ones. Set the limit to 0 to switch the alert off.",
-  "error.out_of_range": "Enter a whole number between {min} and {max}."
+  "error.out_of_range": "Enter a whole number between {min} and {max}.",
+  "alertSettings.checks_retention_days": "Days to keep check records",
+  "alertSettings.retentionHint": "The result and response time of every check are kept this long. Charts and CSV still cover at most 30 days. If you shorten it, older records are deleted for good. Incident history and daily uptime are not affected."
 }

@@ -54,17 +54,19 @@ Set with `npx wrangler pages secret put <NAME> --project-name sentinel-panel`, o
 | `recover_confirm_count` | `2` | successful checks before it is closed (1 to 10) | dashboard |
 | `reminder_first_min` | `30` | minutes until the first "still down" (5 to 1440) | dashboard |
 | `reminder_repeat_min` | `120` | minutes between later reminders (15 to 10080) | dashboard |
-| `checks_retention_days` | `30` | how long check rows are kept | SQL |
+| `checks_retention_days` | `30` | days each check's result is kept (30 to 365) | dashboard |
 | `second_location` | off | confirm outages from elsewhere | dashboard |
 | `spam_keywords` | built-in list | phrases for the SEO spam check | dashboard |
 | `slow_threshold_ms` | `1500` | response time above which a check is slow (up to 9500); `0` switches the alert off | dashboard |
 | `slow_confirm_count` | `3` | slow checks before the alert, and fast ones before it is resolved (1 to 10) | dashboard |
 
-Most are in the dashboard under **Alert settings**. The one marked SQL has no form. To keep check rows for 60 days, for example, run this in `apps/worker`; keep it at 30 or more, because charts and reports cover 30 days:
+Most are in the dashboard under **Alert and history settings**. Any of them can also be changed without the dashboard; for example, to keep check rows for 60 days, run this in `apps/worker`:
 
 ```sh
 npx wrangler d1 execute sentinel --remote --command "UPDATE settings SET value = '60' WHERE key = 'checks_retention_days'"
 ```
+
+Keeping check rows longer uses more of the database's free storage. Charts and CSV files cover 30 days either way; with more than 31 days, the monthly report's response times cover the whole month. After you shorten the period, old rows are deleted for good, a portion every hour, so it can take days until all are gone. Incidents and daily uptime counts are kept separately.
 
 The dashboard's own language and theme are chosen in its top bar and remembered in each browser.
 

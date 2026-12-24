@@ -644,9 +644,11 @@
   "alertSettings.reminder_repeat_min": "Sonraki hatırlatmaların arası (dakika)",
   "alertSettings.slow_threshold_ms": "Yavaş yanıt sınırı (ms)",
   "alertSettings.slow_confirm_count": "Uyarıdan önce art arda yavaş kontrol",
-  "alertSettings.heading": "Uyarı ayarları",
+  "alertSettings.heading": "Uyarı ve kayıt ayarları",
   "alertSettings.language": "Uyarı mesajlarının dili",
   "alertSettings.languageHint": "Panelin dilinden bağımsızdır. Aylık raporlar da bu dilde gider.",
   "alertSettings.slowHint": "Yanıt süresi art arda bu kadar kontrolde sınırı aşarsa uyarı gelir, aynı sayıda hızlı kontrolden sonra çözüldü mesajı gönderilir. Uyarıyı kapatmak için sınırı 0 yap.",
-  "error.out_of_range": "{min} ile {max} arasında bir tam sayı gir."
+  "error.out_of_range": "{min} ile {max} arasında bir tam sayı gir.",
+  "alertSettings.checks_retention_days": "Kontrol kayıtlarının saklanacağı süre (gün)",
+  "alertSettings.retentionHint": "Her kontrolün sonucu ve yanıt süresi bu kadar gün saklanır. Grafikler ve CSV yine en fazla 30 günü gösterir. Süreyi kısaltırsan eski kayıtlar kalıcı olarak silinir. Olay geçmişi ve günlük çalışma oranı bu ayardan etkilenmez."
 }
